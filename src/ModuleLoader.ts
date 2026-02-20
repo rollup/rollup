@@ -35,6 +35,7 @@ import {
 	logUnresolvedImportTreatedAsExternal,
 	warnDeprecation
 } from './utils/logs';
+import { deserializeLazyAst } from './utils/parseAst';
 import {
 	doAttributesDiffer,
 	getAttributesFromImportExpression
@@ -337,7 +338,7 @@ export class ModuleLoader {
 			if (
 				await this.pluginDriver.hookFirst('shouldTransformCachedModule', [
 					{
-						ast: cached.ast,
+						ast: deserializeLazyAst(cached.astBuffer) as ast.Program,
 						attributes: cached.attributes,
 						code: cached.code,
 						id: cached.id,

@@ -31,7 +31,7 @@ import ObjectPattern from './ObjectPattern';
 import { type ExpressionNode, type IncludeChildren, NodeBase } from './shared/Node';
 import type { PatternNode } from './shared/Pattern';
 
-export default class AssignmentExpression extends NodeBase<ast.AssignmentExpression> {
+export default class AssignmentExpression extends NodeBase {
 	declare parent: nodes.AssignmentExpressionParent;
 	declare left: nodes.DestructuringPattern;
 	declare operator: ast.AssignmentExpression['operator'];
