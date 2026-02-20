@@ -15,11 +15,7 @@ import type { VariableKind } from '../nodes/shared/VariableKinds';
 import type { ObjectPath } from '../utils/PathTracker';
 
 export type UsedPlace =
-	| IdentifierBase<any>
-	| MemberExpression
-	| JSXElementBase<any>
-	| JSXOpeningElement
-	| JSXOpeningFragment;
+	IdentifierBase | MemberExpression | JSXElementBase | JSXOpeningElement | JSXOpeningFragment;
 
 export default class Variable extends ExpressionEntity {
 	alwaysRendered = false;
@@ -56,7 +52,7 @@ export default class Variable extends ExpressionEntity {
 	 * Binds identifiers that reference this variable to this variable.
 	 * Necessary to be able to change variable names.
 	 */
-	addReference(_identifier: IdentifierBase<any>): void {}
+	addReference(_identifier: IdentifierBase): void {}
 
 	private onlyFunctionCallUsed = true;
 	/**
