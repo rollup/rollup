@@ -91,7 +91,8 @@ export default class MetaProperty extends NodeBase {
 		} = this;
 		const {
 			id: moduleId,
-			info: { attributes }
+			rawId: moduleRawId,
+			info: { attributes: moduleAttributes }
 		} = module;
 
 		if (name !== IMPORT) return;
@@ -102,7 +103,16 @@ export default class MetaProperty extends NodeBase {
 			const relativePath = normalize(relative(dirname(chunkId), fileName));
 			const isUrlObject = !!metaProperty?.startsWith(FILE_OBJ_PREFIX);
 			let replacement = pluginDriver.hookFirstSync('resolveFileUrl', [
-				{ attributes, chunkId, fileName, format, moduleId, referenceId, relativePath }
+				{
+					chunkId,
+					fileName,
+					format,
+					moduleAttributes,
+					moduleId,
+					moduleRawId,
+					referenceId,
+					relativePath
+				}
 			]);
 			if (!replacement) {
 				replacement = relativeUrlMechanisms[format](relativePath, isUrlObject);
@@ -115,7 +125,7 @@ export default class MetaProperty extends NodeBase {
 
 		let replacement = pluginDriver.hookFirstSync('resolveImportMeta', [
 			metaProperty,
-			{ attributes, chunkId, format, moduleId }
+			{ chunkId, format, moduleAttributes, moduleId, moduleRawId }
 		]);
 		if (!replacement) {
 			replacement = importMetaMechanisms[format]?.(metaProperty, { chunkId, snippets });
