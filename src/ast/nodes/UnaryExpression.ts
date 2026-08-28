@@ -1,6 +1,7 @@
 import type MagicString from 'magic-string';
 import type { ast } from '../../rollup/types';
 import type { RenderOptions } from '../../utils/renderHelpers';
+import UNASSIGNED from '../../utils/unassigned';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
@@ -40,8 +41,6 @@ const unaryOperators: Record<
 	void: () => undefined,
 	'~': value => ~(value as NonNullable<LiteralValue>)
 };
-
-const UNASSIGNED = Symbol('Unassigned');
 
 export default class UnaryExpression extends NodeBase {
 	declare parent: nodes.UnaryExpressionParent;

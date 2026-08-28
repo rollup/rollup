@@ -2,6 +2,7 @@ import type MagicString from 'magic-string';
 import type { ast } from '../../rollup/types';
 import { BLANK } from '../../utils/blank';
 import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
+import UNASSIGNED from '../../utils/unassigned';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
@@ -83,8 +84,6 @@ const numericOperators: Record<ast.BinaryExpression['operator'], boolean> = {
 	instanceof: false,
 	'|': true
 };
-
-const UNASSIGNED = Symbol('Unassigned');
 
 export default class BinaryExpression extends NodeBase implements DeoptimizableEntity {
 	declare parent: nodes.BinaryExpressionParent;

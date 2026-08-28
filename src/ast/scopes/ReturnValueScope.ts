@@ -1,6 +1,7 @@
 import type { NodeInteractionCalled } from '../NodeInteractions';
 import type { IdentifierWithVariable } from '../nodes/Identifier';
-import { type ExpressionEntity, UNKNOWN_EXPRESSION } from '../nodes/shared/Expression';
+import { type ExpressionEntity } from '../nodes/shared/Expression';
+import { MultiExpression } from '../nodes/shared/MultiExpression';
 import { ReturnedIdentifier } from '../nodes/shared/ReturnedIdentifier';
 import SpreadElement from '../nodes/SpreadElement';
 import { isIdentifierNode } from '../utils/identifyNode';
@@ -88,10 +89,7 @@ export default class ReturnValueScope extends ParameterScope {
 		} else if (returnExpressions.length === 1) {
 			this.returnExpression = firstExpression;
 		} else {
-			this.returnExpression = UNKNOWN_EXPRESSION;
-			for (const expression of returnExpressions) {
-				expression.deoptimizePath(UNKNOWN_PATH);
-			}
+			this.returnExpression = new MultiExpression(returnExpressions);
 		}
 	}
 

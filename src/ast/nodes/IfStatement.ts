@@ -1,5 +1,6 @@
 import type MagicString from 'magic-string';
 import type { RenderOptions } from '../../utils/renderHelpers';
+import UNASSIGNED from '../../utils/unassigned';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import { type HasEffectsContext, type InclusionContext } from '../ExecutionContext';
 import type TrackingScope from '../scopes/TrackingScope';
@@ -9,15 +10,13 @@ import type Variable from '../variables/Variable';
 import type Identifier from './Identifier';
 import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
-import { type LiteralValueOrUnknown, UnknownValue } from './shared/Expression';
+import type { LiteralValueOrUnknown } from './shared/Expression';
 import {
 	doNotDeoptimize,
 	type IncludeChildren,
 	NodeBase,
 	onlyIncludeSelfNoDeoptimize
 } from './shared/Node';
-
-const unset = Symbol('unset');
 
 export default class IfStatement extends NodeBase implements DeoptimizableEntity {
 	declare parent: nodes.IfStatementParent;
@@ -28,10 +27,10 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 
 	alternateScope?: TrackingScope;
 	declare consequentScope: TrackingScope;
-	private testValue: LiteralValueOrUnknown | typeof unset = unset;
+	private testValue: LiteralValueOrUnknown | typeof UNASSIGNED = UNASSIGNED;
 
 	deoptimizeCache(): void {
-		this.testValue = UnknownValue;
+		this.testValue = UNASSIGNED;
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
@@ -109,10 +108,10 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 	}
 
 	private getTestValue(): LiteralValueOrUnknown {
-		if (this.testValue === unset) {
-			return (this.testValue = tryCastLiteralValueToBoolean(
+		if (this.testValue === UNASSIGNED) {
+			this.testValue = tryCastLiteralValueToBoolean(
 				this.test.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
-			));
+			);
 		}
 		return this.testValue;
 	}
