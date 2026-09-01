@@ -89,7 +89,7 @@ export default class ReturnValueScope extends ParameterScope {
 		} else if (returnExpressions.length === 1) {
 			this.returnExpression = firstExpression;
 		} else {
-			this.returnExpression = new MultiExpression(returnExpressions);
+			this.returnExpression = MultiExpression.of(returnExpressions);
 		}
 	}
 
