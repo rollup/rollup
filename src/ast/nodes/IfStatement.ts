@@ -31,6 +31,9 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 
 	deoptimizeCache(): void {
 		this.testValue = UNASSIGNED;
+		// Request another pass so that the inclusion decisions are based on the
+		// recomputed test value before "render" observes it
+		this.scope.context.requestTreeshakingPass();
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
