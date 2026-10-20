@@ -54,6 +54,7 @@ export default {
 
 	// advanced input options
 	cache,
+	fs,
 	logLevel,
 	makeAbsoluteExternalsRelative,
 	maxParallelFileOps,
@@ -72,7 +73,6 @@ export default {
 	// experimental
 	experimentalCacheExpiry,
 	experimentalLogSideEffects,
-	fs,
 	perf,
 
 	// required (can be an array, for multiple outputs)
