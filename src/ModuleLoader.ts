@@ -343,7 +343,7 @@ export class ModuleLoader {
 			if (
 				await this.pluginDriver.hookFirst('shouldTransformCachedModule', [
 					{
-						ast: deserializeLazyAst(cached.astBuffer) as ast.Program,
+						ast: deserializeLazyAst(cached.astBuffer) as ast.LazyNode<ast.Program>,
 						attributes: cached.attributes,
 						code: cached.code,
 						id: cached.id,
