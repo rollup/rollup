@@ -5,6 +5,14 @@ const assert = require('node:assert');
 const rollup = require('../../dist/rollup');
 const { executeBundle, getBundleCode, getObject } = require('../testHelpers.js');
 
+const jsonRoundTrip = value =>
+	JSON.parse(
+		JSON.stringify(value, (key, currentValue) =>
+			key === 'astBuffer' ? Array.from(currentValue) : currentValue
+		),
+		(key, currentValue) => (key === 'astBuffer' ? new Uint8Array(currentValue) : currentValue)
+	);
+
 describe('incremental', () => {
 	let resolveIdCalls;
 	let transformCalls;
@@ -143,7 +151,7 @@ describe('incremental', () => {
 
 			const jsonCachedBundle = await rollup.rollup({
 				...options,
-				cache: JSON.parse(JSON.stringify(cache))
+				cache: jsonRoundTrip(cache)
 			});
 			assert.strictEqual(transformCalls, 1);
 			const jsonCachedMap = await getSourcemap(jsonCachedBundle);
@@ -243,7 +251,7 @@ describe('incremental', () => {
 				map = nextMap;
 				const rebuiltBundle = await rollup.rollup({
 					...options,
-					cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
+					cache: { modules: jsonRoundTrip(firstBundle.cache.modules) }
 				});
 				assert.strictEqual(transformCalls, expectedTransformCalls);
 
@@ -275,7 +283,7 @@ describe('incremental', () => {
 			const firstBundle = await rollup.rollup(options);
 			const cachedBundle = await rollup.rollup({
 				...options,
-				cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
+				cache: { modules: jsonRoundTrip(firstBundle.cache.modules) }
 			});
 			assert.strictEqual(transformCalls, 1);
 			const firstMap = await getSourcemap(firstBundle);
@@ -298,7 +306,7 @@ describe('incremental', () => {
 				]
 			};
 			const firstBundle = await rollup.rollup(options);
-			const cache = { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) };
+			const cache = { modules: jsonRoundTrip(firstBundle.cache.modules) };
 			const [cachedModule] = cache.modules;
 			delete cachedModule.loadSourcemap;
 			map = cachedModule.originalSourcemap;
@@ -306,7 +314,7 @@ describe('incremental', () => {
 			assert.strictEqual(transformCalls, 2);
 			await rollup.rollup({
 				...options,
-				cache: { modules: JSON.parse(JSON.stringify(rebuiltBundle.cache.modules)) }
+				cache: { modules: jsonRoundTrip(rebuiltBundle.cache.modules) }
 			});
 			assert.strictEqual(transformCalls, 2);
 		});
@@ -341,7 +349,7 @@ describe('incremental', () => {
 			sectionReads = 0;
 			const rebuiltBundle = await rollup.rollup({
 				...options,
-				cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
+				cache: { modules: jsonRoundTrip(firstBundle.cache.modules) }
 			});
 			assert.strictEqual(transformCalls, 1);
 			assert.strictEqual(sectionReads, 1);
@@ -396,7 +404,7 @@ describe('incremental', () => {
 			const firstBundle = await rollup.rollup(options);
 			await rollup.rollup({
 				...options,
-				cache: JSON.parse(JSON.stringify(firstBundle.cache))
+				cache: jsonRoundTrip(firstBundle.cache)
 			});
 			assert.deepStrictEqual(seenSourcesContent, [code]);
 
