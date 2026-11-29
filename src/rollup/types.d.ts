@@ -291,6 +291,13 @@ export interface CodeEditorMapOptions {
 	 */
 	hires?: never;
 	includeContent?: boolean;
+	/**
+	 * Additionally include the scopes of the original code in the map, so that
+	 * debuggers can show scope information for the edited code. The variables of
+	 * each scope are listed without bindings, so debuggers cannot show their
+	 * values. Defaults to false.
+	 */
+	scopes?: boolean;
 	source?: string;
 }
 
