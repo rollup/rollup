@@ -10,6 +10,7 @@ import { decodedSourcemap, resetSourcemapCache } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import { error, logConflictingSourcemapSources, logSourcemapBroken } from './logs';
 import { basename, dirname, relative, resolve } from './path';
+import { decodeOriginalScopes, encodeScopes, type OriginalScope } from './sourcemapScopes';
 
 class Source {
 	readonly content: string | null;
@@ -176,14 +177,22 @@ function getLinkMap(log: LogHandler) {
 	};
 }
 
+interface CollapsedModuleSource {
+	bottomSourcemap: ExistingDecodedSourceMap | null;
+	originalSources: (Source | null)[];
+	source: Source | Link;
+}
+
 function getCollapsedSourcemap(
 	id: string,
 	originalCode: string,
 	originalSourcemap: ExistingDecodedSourceMap | null,
 	sourcemapChain: readonly DecodedSourceMapOrMissing[],
 	linkMap: (source: Source | Link, map: DecodedSourceMapOrMissing) => Link
-): Source | Link {
+): CollapsedModuleSource {
 	let source: Source | Link;
+	let originalSources: (Source | null)[];
+	let bottomSourcemap: ExistingDecodedSourceMap | null;
 
 	if (originalSourcemap) {
 		const sources = originalSourcemap.sources;
@@ -198,11 +207,23 @@ function getCollapsedSourcemap(
 				: new Source(resolve(directory, sourceRoot, source), sourcesContent[index])
 		);
 		source = new Link(originalSourcemap, baseSources);
+		originalSources = baseSources;
+		bottomSourcemap = originalSourcemap;
 	} else {
 		source = new Source(id, originalCode);
+		originalSources = [source];
+		const bottomChainMap = sourcemapChain[0];
+		bottomSourcemap = bottomChainMap && !bottomChainMap.missing ? bottomChainMap : null;
 	}
-	return sourcemapChain.reduce(linkMap, source);
+	return {
+		bottomSourcemap,
+		originalSources,
+		source: sourcemapChain.reduce(linkMap, source)
+	};
 }
+
+export type SourceOrigin =
+	{ module: Module } | { sourceIndex: number; sourcemap: ExistingDecodedSourceMap };
 
 export function collapseSourcemaps(
 	file: string,
@@ -211,13 +232,15 @@ export function collapseSourcemaps(
 	bundleSourcemapChain: readonly DecodedSourceMapOrMissing[],
 	excludeContent: boolean | undefined,
 	log: LogHandler
-): { map: SourceMap; mappings: SourceMapSegment[][]; sourceModules: (Module | null)[] } {
+): { map: SourceMap; mappings: SourceMapSegment[][]; sourceOrigins: (SourceOrigin | null)[] } {
 	const linkMap = getLinkMap(log);
-	const moduleBySource = new Map<Source, Module>();
+	// Only a module's bottom-most map has an original side that ends up in the bundle, so it
+	// is the only map whose original scopes can describe a final source.
+	const originBySource = new Map<Source, SourceOrigin>();
 	const moduleSources = modules
 		.filter(module => !module.excludeFromSourcemap)
 		.map(module => {
-			const source = getCollapsedSourcemap(
+			const { bottomSourcemap, originalSources, source } = getCollapsedSourcemap(
 				module.id,
 				module.originalCode,
 				module.originalSourcemap,
@@ -225,7 +248,13 @@ export function collapseSourcemaps(
 				linkMap
 			);
 			if (source instanceof Source) {
-				moduleBySource.set(source, module);
+				originBySource.set(source, { module });
+			} else if (bottomSourcemap) {
+				for (const [sourceIndex, originalSource] of originalSources.entries()) {
+					if (originalSource) {
+						originBySource.set(originalSource, { sourceIndex, sourcemap: bottomSourcemap });
+					}
+				}
 			}
 			return source;
 		});
@@ -253,9 +282,41 @@ export function collapseSourcemaps(
 			sourcesContent: excludeContent ? undefined : sourcesContent
 		}),
 		mappings,
-		sourceModules: sourceObjects.map(source => moduleBySource.get(source) ?? null)
+		sourceOrigins: sourceObjects.map(source => originBySource.get(source) ?? null)
 	};
 }
+
+const collectBottomSourceTrees = (
+	{ names, scopes }: ExistingDecodedSourceMap,
+	originalSources: readonly (Source | null)[],
+	sourceObjects: readonly Source[]
+): (OriginalScope[] | null)[] | null => {
+	if (!Array.isArray(scopes)) {
+		return null;
+	}
+	const sourceIndexByObject = new Map<Source, number>();
+	for (const [sourceIndex, originalSource] of originalSources.entries()) {
+		if (originalSource) {
+			sourceIndexByObject.set(originalSource, sourceIndex);
+		}
+	}
+	const treesBySource: (OriginalScope[] | null)[] = sourceObjects.map(() => null);
+	let hasTrees = false;
+	for (const [sourceIndex, source] of sourceObjects.entries()) {
+		const originalIndex = sourceIndexByObject.get(source);
+		const encoded = originalIndex === undefined ? null : scopes[originalIndex];
+		if (encoded == null) {
+			continue;
+		}
+		try {
+			treesBySource[sourceIndex] = decodeOriginalScopes(encoded, names);
+			hasTrees = true;
+		} catch {
+			// Scopes that cannot be decoded do not describe their source.
+		}
+	}
+	return hasTrees ? treesBySource : null;
+};
 
 export function collapseSourcemap(
 	id: string,
@@ -271,15 +332,31 @@ export function collapseSourcemap(
 		return originalSourcemap;
 	}
 
-	const source = getCollapsedSourcemap(
+	const { bottomSourcemap, originalSources, source } = getCollapsedSourcemap(
 		id,
 		originalCode,
 		originalSourcemap,
 		sourcemapChain,
 		getLinkMap(log)
-	) as Link;
-	const map = source.traceMappings();
-	return decodedSourcemap({ version: 3, ...map });
+	);
+	const { mappings, names, sourceObjects, sources, sourcesContent } = (
+		source as Link
+	).traceMappings();
+	const treesBySource = bottomSourcemap
+		? collectBottomSourceTrees(bottomSourcemap, originalSources, sourceObjects)
+		: null;
+	if (!treesBySource) {
+		return decodedSourcemap({ mappings, names, sources, sourcesContent, version: 3 });
+	}
+	const encodedScopes = encodeScopes({ names, ranges: [], scopes: treesBySource });
+	return decodedSourcemap({
+		mappings,
+		names: encodedScopes.names,
+		scopes: encodedScopes.scopes,
+		sources,
+		sourcesContent,
+		version: 3
+	});
 }
 
 function hasOnlyNamedSources(

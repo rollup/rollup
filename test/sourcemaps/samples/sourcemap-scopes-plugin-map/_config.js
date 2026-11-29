@@ -3,7 +3,7 @@ const { decode } = require('@jridgewell/sourcemap-codec');
 const { default: MagicString } = require('magic-string');
 
 module.exports = defineTest({
-	description: 'omits scopes for sources whose code comes from a plugin sourcemap',
+	description: 'omits the scopes and ranges fields when no source has original scopes',
 	formats: ['es'],
 	options: {
 		plugins: [

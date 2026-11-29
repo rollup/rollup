@@ -76,6 +76,36 @@ const encodeUnsigned = (value: number): string => {
 const encodeSigned = (value: number): string =>
 	encodeUnsigned(value < 0 ? -value * 2 + 1 : value * 2);
 
+const decodeUnsignedValues = (encoded: string): number[] => {
+	const values: number[] = [];
+	let accumulated = 0;
+	let shift = 0;
+	for (const character of encoded) {
+		const digit = BASE64_ALPHABET.indexOf(character);
+		if (digit === -1) {
+			throw new Error(`Cannot decode the value "${character}" from a base64 VLQ.`);
+		}
+		accumulated += (digit & 31) * 2 ** shift;
+		shift += 5;
+		if (digit < 32) {
+			if (!Number.isSafeInteger(accumulated)) {
+				throw new Error(
+					`Cannot decode the base64 VLQ value ${accumulated} beyond the safe integer range.`
+				);
+			}
+			values.push(accumulated);
+			accumulated = 0;
+			shift = 0;
+		}
+	}
+	if (shift > 0) {
+		throw new Error('Cannot decode an incomplete base64 VLQ.');
+	}
+	return values;
+};
+
+const decodeSigned = (value: number): number => (value % 2 === 1 ? -(value - 1) / 2 : value / 2);
+
 interface PositionIncrements {
 	columnIncrement: number;
 	lineIncrement: number;
@@ -85,12 +115,18 @@ class PositionState {
 	column = 0;
 	line = 0;
 
-	advanceTo({ column, line }: Position): PositionIncrements {
-		const lineIncrement = line - this.line;
-		const columnIncrement = lineIncrement === 0 ? column - this.column : column;
-		this.line = line;
-		this.column = column;
-		return { columnIncrement, lineIncrement };
+	advanceBy({ columnIncrement, lineIncrement }: PositionIncrements): Position {
+		this.line += lineIncrement;
+		this.column = lineIncrement === 0 ? this.column + columnIncrement : columnIncrement;
+		return { column: this.column, line: this.line };
+	}
+
+	advanceTo(position: Position): PositionIncrements {
+		const lineIncrement = position.line - this.line;
+		const columnIncrement = lineIncrement === 0 ? position.column - this.column : position.column;
+		const increments = { columnIncrement, lineIncrement };
+		this.advanceBy(increments);
+		return increments;
 	}
 }
 
@@ -332,3 +368,98 @@ class ScopesEncoder {
 		return index;
 	}
 }
+
+export const decodeOriginalScopes = (
+	encoded: string,
+	names: readonly string[]
+): OriginalScope[] => {
+	const rootScopes: OriginalScope[] = [];
+	const openScopes: OriginalScope[] = [];
+	const positionState = new PositionState();
+	let kindIndex = 0;
+	let nameIndex = 0;
+	let variableIndex = 0;
+
+	const resolveName = (index: number): string => {
+		const name = names[index];
+		if (name === undefined) {
+			throw new Error(`Cannot decode original scopes: the name index ${index} is out of range.`);
+		}
+		return name;
+	};
+
+	const decodeIndexDelta = (values: number[]): number => {
+		const value = values.shift();
+		if (value === undefined) {
+			throw new Error('Cannot decode original scopes: an index is missing.');
+		}
+		return decodeSigned(value);
+	};
+
+	const decodePosition = (values: number[]): Position => {
+		const lineIncrement = values.shift();
+		const columnIncrement = values.shift();
+		if (lineIncrement === undefined || columnIncrement === undefined) {
+			throw new Error('Cannot decode original scopes: a position is incomplete.');
+		}
+		return positionState.advanceBy({ columnIncrement, lineIncrement });
+	};
+
+	for (const item of encoded.split(',')) {
+		const values = decodeUnsignedValues(item.slice(1));
+		switch (item[0]) {
+			case ITEM_ORIGINAL_SCOPE_START: {
+				const flags = values.shift();
+				if (flags === undefined) {
+					throw new Error('Cannot decode original scopes: a scope start without flags.');
+				}
+				const start = decodePosition(values);
+				const scope: OriginalScope = {
+					children: [],
+					end: start,
+					isStackFrame: (flags & ORIGINAL_SCOPE_FLAG_IS_STACK_FRAME) !== 0,
+					start,
+					variables: []
+				};
+				if (flags & ORIGINAL_SCOPE_FLAG_HAS_NAME) {
+					nameIndex += decodeIndexDelta(values);
+					scope.name = resolveName(nameIndex);
+				}
+				if (flags & ORIGINAL_SCOPE_FLAG_HAS_KIND) {
+					kindIndex += decodeIndexDelta(values);
+					scope.kind = resolveName(kindIndex);
+				}
+				const parent = openScopes[openScopes.length - 1];
+				(parent ? parent.children : rootScopes).push(scope);
+				openScopes.push(scope);
+				break;
+			}
+			case ITEM_ORIGINAL_SCOPE_END: {
+				const scope = openScopes.pop();
+				if (!scope) {
+					throw new Error('Cannot decode original scopes: a scope end without a scope start.');
+				}
+				scope.end = decodePosition(values);
+				break;
+			}
+			case ITEM_ORIGINAL_SCOPE_VARIABLES: {
+				const scope = openScopes[openScopes.length - 1];
+				if (!scope) {
+					throw new Error('Cannot decode original scopes: variables without a scope.');
+				}
+				scope.variables = values.map(value => {
+					variableIndex += decodeSigned(value);
+					return resolveName(variableIndex);
+				});
+				break;
+			}
+			default: {
+				throw new Error(`Cannot decode original scopes: the item "${item[0]}" is unknown.`);
+			}
+		}
+	}
+	if (openScopes.length > 0) {
+		throw new Error('Cannot decode original scopes: a scope is not closed.');
+	}
+	return rootScopes;
+};

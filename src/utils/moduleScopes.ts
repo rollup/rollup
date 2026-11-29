@@ -15,14 +15,14 @@ export type ScopeKind = 'block' | 'catch' | 'class' | 'function' | 'module';
 
 export interface ScopeVariable {
 	name: string;
-	variable: Variable;
+	variable: Variable | null;
 }
 
 export interface ScopeDescription {
 	children: ScopeDescription[];
 	end: Position;
 	isStackFrame: boolean;
-	kind: ScopeKind;
+	kind: string | null;
 	name: string | null;
 	start: Position;
 	variables: ScopeVariable[];

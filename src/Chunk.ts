@@ -42,7 +42,7 @@ import {
 	unescapeExportName
 } from './utils/exportNames';
 import type { GenerateCodeSnippets } from './utils/generateCodeSnippets';
-import { collectModuleScopes, type ModuleScopes } from './utils/generateSourcemapScopes';
+import { collectModuleScopes, type SourceScopes } from './utils/generateSourcemapScopes';
 import getExportMode from './utils/getExportMode';
 import getIndentString from './utils/getIndentString';
 import { getNewArray, getOrCreate } from './utils/getOrCreate';
@@ -88,7 +88,7 @@ export interface ChunkRenderResult {
 	magicString: MagicStringBundle;
 	preliminaryFileName: PreliminaryFileName;
 	preliminarySourcemapFileName: PreliminaryFileName | null;
-	moduleScopes: Map<Module, ModuleScopes> | null;
+	moduleScopes: Map<Module, SourceScopes> | null;
 	usedModules: Module[];
 }
 

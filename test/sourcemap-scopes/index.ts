@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+	decodeOriginalScopes,
 	encodeScopes,
 	type GeneratedRange,
 	type OriginalScope,
@@ -152,6 +153,28 @@ describe('sourcemap scopes encoding', () => {
 	}
 });
 
+describe('sourcemap scopes decoding', () => {
+	const fixtureNames = readdirSync(fixturesDirectory)
+		.filter(fileName => fileName.endsWith('.map'))
+		.map(fileName => fileName.slice(0, -'.map'.length))
+		.sort();
+
+	for (const fixtureName of fixtureNames) {
+		it(`decodes the ${fixtureName} conformance fixture`, () => {
+			const expected = readFixtureJson<ExpectedSourceMap>(`${fixtureName}.map`);
+			const golden = readFixtureJson<GoldenSourceMap>(`${fixtureName}.map.golden`);
+			const model = convertSourceMap(golden, expected.names ?? []);
+			const encoded = encodeScopes(model);
+			assert.deepEqual(
+				encoded.scopes.map(scopes =>
+					scopes === null ? null : decodeOriginalScopes(scopes, encoded.names)
+				),
+				model.scopes
+			);
+		});
+	}
+});
+
 describe('sourcemap scopes validation', () => {
 	it('rejects a scope whose end is before its start', () => {
 		assert.throws(
@@ -238,5 +261,29 @@ describe('sourcemap scopes validation', () => {
 				}),
 			/0 bindings vs[.] 1 declared variables/u
 		);
+	});
+});
+
+describe('sourcemap scopes decoding rejections', () => {
+	const decode = (encoded: string) => () => decodeOriginalScopes(encoded, []);
+
+	it('rejects a decoded tree with an unclosed scope', () => {
+		assert.throws(decode('BAAA'), /a scope is not closed/u);
+	});
+
+	it('rejects an unknown item tag', () => {
+		assert.throws(decode('BAAA,X'), /the item "X" is unknown/u);
+	});
+
+	it('rejects a name index that is out of range', () => {
+		assert.throws(decode('BHAAC'), /the name index 1 is out of range/u);
+	});
+
+	it('rejects an incomplete VLQ value', () => {
+		assert.throws(decode('BAAA,Dg'), /incomplete base64 VLQ/u);
+	});
+
+	it('rejects a VLQ value beyond the safe integer range', () => {
+		assert.throws(decode(`BAAA,D${'h'.repeat(13)}A`), /beyond the safe integer range/u);
 	});
 });
