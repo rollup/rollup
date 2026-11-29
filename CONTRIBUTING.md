@@ -111,7 +111,7 @@ Running
 npm run dev
 ```
 
-will start the website locally in development mode via Vite. This will give you a live preview of the documentation. It will also verify that the documentation does not contain any dead internal links.
+will start the website locally in development mode via Vite. This will give you a live preview of the documentation. Before submitting documentation changes, run `npm run build:docs` to check internal links and anchors.
 
 A special feature of the website is that the REPL at `http://localhost:5173/repl/` is directly using the browser build of your local copy of Rollup created via Vite. It even supports full hot module replacement, which means that when you change anything within Rollup, the REPL will automatically rebundle the current code using your latest changes. This can come in very handy when working on a bug or tree-shaking improvement to allow extremely fast iterations.
 
