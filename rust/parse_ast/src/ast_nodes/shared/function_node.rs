@@ -80,10 +80,16 @@ impl AstConverter<'_> {
     // the FunctionScope is pushed only after the id is recorded. A
     // FunctionExpression name binds in the function's own FunctionScope, so the
     // scope is pushed first.
+    // The id node is converted next, in either branch.
+    let name_position = identifier.map_or(0, |_| self.next_node_position());
+    let scope_start_position = self.node_start_position(end_position);
     if !is_declaration {
       self.push_scope(
         ScopeType::Function,
         end_position + FUNCTION_DECLARATION_SCOPE_OFFSET_OFFSET,
+        scope_start_position,
+        end_position,
+        name_position,
       );
     }
     if let Some(ident) = identifier {
@@ -96,6 +102,9 @@ impl AstConverter<'_> {
       self.push_scope(
         ScopeType::Function,
         end_position + FUNCTION_DECLARATION_SCOPE_OFFSET_OFFSET,
+        scope_start_position,
+        end_position,
+        name_position,
       );
     }
     // params

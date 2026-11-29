@@ -197,7 +197,7 @@ export default async function transform(
 	}
 	const astBuffer = ast
 		? serializeAst(ast)
-		: await parseAsync(code, false, options.jsx !== false, true);
+		: await parseAsync(code, false, options.jsx !== false, false, true);
 
 	return {
 		astBuffer,

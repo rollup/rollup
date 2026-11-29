@@ -38,9 +38,12 @@ function createParseResult<Ast>(
 	return withCodeEditor ? { ast: node, codeEditor: createCodeEditor(input, astBuffer) } : node;
 }
 
+// A code editor needs both the sourcemap locations and the scope tree.
 export const parseAst = ((input: string, options: ParseOptions = {}) => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
-	const astBuffer = getAstBuffer(parse(input, allowReturnOutsideFunction, jsx, codeEditor));
+	const astBuffer = getAstBuffer(
+		parse(input, allowReturnOutsideFunction, jsx, codeEditor, codeEditor)
+	);
 	return createParseResult(
 		input,
 		astBuffer,
@@ -52,7 +55,7 @@ export const parseAst = ((input: string, options: ParseOptions = {}) => {
 export const parseAstAsync = (async (input: string, options: ParseOptions = {}) => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
 	const astBuffer = getAstBuffer(
-		await parseAsync(input, allowReturnOutsideFunction, jsx, codeEditor)
+		await parseAsync(input, allowReturnOutsideFunction, jsx, codeEditor, codeEditor)
 	);
 	return createParseResult(
 		input,
@@ -64,7 +67,9 @@ export const parseAstAsync = (async (input: string, options: ParseOptions = {}) 
 
 export const parseLazyAst = ((input: string, options: ParseOptions = {}) => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
-	const astBuffer = getAstBuffer(parse(input, allowReturnOutsideFunction, jsx, codeEditor));
+	const astBuffer = getAstBuffer(
+		parse(input, allowReturnOutsideFunction, jsx, codeEditor, codeEditor)
+	);
 	return createParseResult(
 		input,
 		astBuffer,
@@ -76,7 +81,7 @@ export const parseLazyAst = ((input: string, options: ParseOptions = {}) => {
 export const parseLazyAstAsync = (async (input: string, options: ParseOptions = {}) => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
 	const astBuffer = getAstBuffer(
-		await parseAsync(input, allowReturnOutsideFunction, jsx, codeEditor)
+		await parseAsync(input, allowReturnOutsideFunction, jsx, codeEditor, codeEditor)
 	);
 	return createParseResult(
 		input,

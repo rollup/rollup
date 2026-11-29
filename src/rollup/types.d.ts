@@ -424,6 +424,31 @@ export interface ParseAndWalkScope {
 	 * Returns true if the name is declared in this scope or any parent scope.
 	 */
 	contains: (name: string) => boolean;
+	/**
+	 * The zero-based end position of the scope in the parsed code.
+	 */
+	end: { column: number; line: number };
+	/**
+	 * The kind of scope.
+	 */
+	kind: 'block' | 'catch' | 'class' | 'function' | 'module';
+	/**
+	 * The name of the function or class that creates the scope, `null` for
+	 * other scopes and for anonymous functions.
+	 */
+	name: string | null;
+	/**
+	 * The surrounding scope, `null` for the module scope.
+	 */
+	parent: ParseAndWalkScope | null;
+	/**
+	 * The zero-based start position of the scope in the parsed code.
+	 */
+	start: { column: number; line: number };
+	/**
+	 * The names declared directly in this scope, in declaration order.
+	 */
+	variables: string[];
 }
 
 export interface ParseAndWalkOptions extends ParseOptions {

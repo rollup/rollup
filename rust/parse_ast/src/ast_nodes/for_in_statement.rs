@@ -19,6 +19,9 @@ impl AstConverter<'_> {
     self.push_scope(
       ScopeType::Block,
       end_position + FOR_IN_STATEMENT_SCOPE_OFFSET_OFFSET,
+      self.node_start_position(end_position),
+      end_position,
+      0,
     );
     self.update_reference_position(end_position + FOR_IN_STATEMENT_LEFT_OFFSET);
     self.convert_for_head(&for_in_statement.left);
