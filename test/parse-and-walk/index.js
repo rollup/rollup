@@ -15,6 +15,11 @@ const {
 	deserializeAst
 } = require('../../dist/parseAst');
 const { assertAstEqual, expectError, runTestSuiteWithSamples } = require('../testHelpers.js');
+const {
+	decodeScopes,
+	findScopeProblems,
+	flattenScopes
+} = require('../sourcemaps/decodedScopes.js');
 const { readFileSync } = require('node:fs');
 
 runTestSuiteWithSamples(
@@ -214,6 +219,88 @@ describe('code editor', () => {
 
 	it('resolves to nothing from parseAndWalk without the option', async () => {
 		assert.strictEqual(await parseAndWalk(code, { Identifier() {} }), undefined);
+	});
+
+	it('adds the scopes of the parsed code to the map', () => {
+		const { codeEditor } = parseAst(code, { codeEditor: true });
+		const map = codeEditor.generateMap({ scopes: true });
+		const { generatedRanges, names, originalScopes } = decodeScopes(map);
+		const flattenedScopes = flattenScopes(originalScopes[0]);
+		assert.deepStrictEqual(
+			flattenedScopes.map(scope => names[scope.kind]),
+			['module', 'function', 'block']
+		);
+		assert.deepStrictEqual(
+			flattenScopes(generatedRanges).map(range => flattenedScopes[range.definition.scope]),
+			flattenedScopes
+		);
+		assert.deepStrictEqual(findScopeProblems(map, code), []);
+	});
+
+	it('omits scopes and ranges unless they are requested', () => {
+		const { codeEditor } = parseAst(code, { codeEditor: true });
+		const map = codeEditor.generateMap();
+		assert.strictEqual('scopes' in map, false);
+		assert.strictEqual('ranges' in map, false);
+	});
+
+	it('derives the ranges from the edited code', () => {
+		const { codeEditor } = parseAst(code, { codeEditor: true });
+		codeEditor.prepend('// first\n// second\n// third\n');
+		const editedCode = codeEditor.toString();
+		const map = codeEditor.generateMap({ scopes: true });
+		const { generatedRanges } = decodeScopes(map);
+		assert.deepStrictEqual(findScopeProblems(map, editedCode), []);
+		const [moduleRange] = generatedRanges;
+		assert.strictEqual(moduleRange.start.line, 3);
+		const [functionRange] = moduleRange.children;
+		assert.strictEqual(functionRange.start.line, 4);
+		assert.strictEqual(moduleRange.end.line, editedCode.replace(/\n$/, '').split('\n').length - 1);
+	});
+
+	it('drops the ranges of a removed statement with its block', () => {
+		const { ast, codeEditor } = parseAst(code, { codeEditor: true });
+		const ifStatement = ast.body[1].body.body[0];
+		codeEditor.remove(ifStatement.start, ifStatement.end);
+		const map = codeEditor.generateMap({ scopes: true });
+		const { generatedRanges, names, originalScopes } = decodeScopes(map);
+		const flattenedScopes = flattenScopes(originalScopes[0]);
+		assert.deepStrictEqual(
+			flattenedScopes.map(scope => names[scope.kind]),
+			['module', 'function']
+		);
+		assert.deepStrictEqual(
+			flattenScopes(generatedRanges).map(range => flattenedScopes[range.definition.scope]),
+			flattenedScopes
+		);
+		assert.deepStrictEqual(findScopeProblems(map, codeEditor.toString()), []);
+	});
+
+	it('keeps the stored names before the scope names', () => {
+		const { codeEditor } = parseAst(code, { codeEditor: true });
+		const functionNameStart = code.indexOf('foo');
+		codeEditor.overwrite(functionNameStart, functionNameStart + 3, 'renamed', {
+			storeName: true
+		});
+		const map = codeEditor.generateMap({ scopes: true });
+		const { names, originalScopes } = decodeScopes(map);
+		const renamedSegment = decode(map.mappings)
+			.flat()
+			.find(segment => segment[4] !== undefined);
+		assert.strictEqual(names[renamedSegment[4]], 'foo');
+		assert.strictEqual(names[0], 'foo');
+		const [moduleScope] = originalScopes[0];
+		const [functionScope] = moduleScope.children;
+		assert.strictEqual(names[functionScope.name], 'foo');
+		assert.strictEqual(names[moduleScope.kind], 'module');
+		assert.deepStrictEqual(findScopeProblems(map, codeEditor.toString()), []);
+	});
+
+	it('adds scopes to maps from editors of parseAndWalk', async () => {
+		const { codeEditor } = await parseAndWalk(code, { Identifier() {} }, { codeEditor: true });
+		const map = codeEditor.generateMap({ scopes: true });
+		assert.deepStrictEqual(findScopeProblems(map, code), []);
+		assert.ok(decodeScopes(map).generatedRanges.length > 0);
 	});
 });
 

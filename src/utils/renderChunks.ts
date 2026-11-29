@@ -12,6 +12,7 @@ import type { GetHash } from './crypto';
 import { hasherByType } from './crypto';
 import { decodedSourcemap } from './decodedSourcemap';
 import {
+	attachSourcemapScopes,
 	generateSourcemapScopes,
 	getPluginSourceScopes,
 	type SourceScopes
@@ -215,10 +216,7 @@ async function transformChunk(
 					getSourceScopes(origin, moduleScopes, bindingsAreUpToDate)
 				)
 			);
-			if (encodedScopes.ranges.length > 0) {
-				map.names = encodedScopes.names;
-				Object.assign(map, { ranges: encodedScopes.ranges, scopes: encodedScopes.scopes });
-			}
+			attachSourcemapScopes(map, encodedScopes);
 		}
 		for (let sourcesIndex = 0; sourcesIndex < map.sources.length; ++sourcesIndex) {
 			let sourcePath = map.sources[sourcesIndex];

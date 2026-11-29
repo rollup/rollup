@@ -176,6 +176,24 @@ const formatPosition = ({ column, line }) => `${line + 1}:${column}`;
 const isBeforeOrEqual = (position, other) =>
 	position.line < other.line || (position.line === other.line && position.column <= other.column);
 
+const startsWithChain = (chain, prefix) =>
+	prefix.length <= chain.length && prefix.every((node, index) => chain[index] === node);
+
+const getNearestMappedPositions = (mappings, mappedLines, line) => {
+	let index = 0;
+	while (mappedLines[index] < line) {
+		index++;
+	}
+	return [mappedLines[index - 1], mappedLines[index]].map(mappedLine => {
+		if (mappedLine === undefined) {
+			return null;
+		}
+		const segments = mappings[mappedLine];
+		const column = mappedLine < line ? segments[segments.length - 1][0] : segments[0][0];
+		return { column, line: mappedLine };
+	});
+};
+
 const checkStructure = (nodes, label, problems, parent = null) => {
 	for (const [index, node] of (nodes ?? []).entries()) {
 		const description = `${label} at ${formatPosition(node.start)}`;
@@ -243,13 +261,30 @@ const findScopeProblems = (sourcemap, code) => {
 	}
 	const mappings = decode(sourcemap.mappings);
 	if (code) {
-		// Code without any segment has no original position, so no generated range may cover
-		// it. Blank lines are allowed to stay covered so that ranges are not fragmented.
+		// Code without any segment has no original position, so a generated range may only cover
+		// it when the mapped code around it belongs to the same scopes, which is the case for
+		// lines a plugin inserted inside a function. Blank lines are allowed to stay covered so
+		// that ranges are not fragmented.
+		const mappedLines = [];
+		for (const [line, segments] of mappings.entries()) {
+			if (segments.length > 0) {
+				mappedLines.push(line);
+			}
+		}
 		for (const [line, text] of code.split('\n').entries()) {
 			if (text.trim() === '' || (mappings[line] ?? []).length > 0) {
 				continue;
 			}
-			if (getContainingChain(decoded.generatedRanges, { column: 0, line }).length > 0) {
+			const chain = getContainingChain(decoded.generatedRanges, { column: 0, line });
+			if (chain.length === 0) {
+				continue;
+			}
+			const isInsideSameScopes = getNearestMappedPositions(mappings, mappedLines, line).every(
+				position =>
+					position !== null &&
+					startsWithChain(getContainingChain(decoded.generatedRanges, position), chain)
+			);
+			if (!isInsideSameScopes) {
 				problems.push(`${line + 1}:0 is unmapped but nested in a generated range`);
 			}
 		}

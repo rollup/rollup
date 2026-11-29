@@ -1,3 +1,4 @@
+import type { SourceMap } from 'magic-string';
 import type Variable from '../ast/variables/Variable';
 import type Module from '../Module';
 import type { ExistingDecodedSourceMap, SourceMapSegment } from '../rollup/types';
@@ -237,7 +238,12 @@ const generateRanges = (
 ): GeneratedScope[] => {
 	const roots: GeneratedScope[] = [];
 	const openRanges: GeneratedScope[] = [];
-	const closeRangesFrom = (depth: number, end: Position): void => {
+	// A gap starts at the first line without any segment after a mapped line. Ranges end where the
+	// gap starts unless the following mapped code continues their scopes, so that lines a plugin
+	// inserted inside a function stay covered, while the code of a virtual module does not.
+	let gapStart: Position | null = null;
+	const closeRangesFrom = (depth: number, position: Position): void => {
+		const end = gapStart && isBeforeOrEqual(gapStart, position) ? gapStart : position;
 		while (openRanges.length > depth) {
 			const range = openRanges.pop()!;
 			if (isAfter(end, range.end)) {
@@ -248,10 +254,11 @@ const generateRanges = (
 	const lineStarts = getLineStarts(code);
 	let lastPosition: Position | null = null;
 	for (const [line, segments] of mappings.entries()) {
-		// Code that produced no segment at all has no original position: this is how virtual
-		// modules and code inserted by Rollup appear in the collapsed map.
-		if (segments.length === 0 && !isBlankLine(code, lineStarts, line)) {
-			closeRangesFrom(0, { column: 0, line });
+		// Code that produced no segment at all has no original position.
+		if (segments.length === 0) {
+			if (gapStart === null && !isBlankLine(code, lineStarts, line)) {
+				gapStart = { column: 0, line };
+			}
 			continue;
 		}
 		for (const segment of segments) {
@@ -298,6 +305,7 @@ const generateRanges = (
 				openRanges[index] = range;
 			}
 		}
+		gapStart = null;
 	}
 	if (!lastPosition) {
 		return roots;
@@ -353,4 +361,12 @@ export const generateSourcemapScopes = (
 		ranges: convertRanges(ranges),
 		scopes: trees.map(tree => tree?.encodedRoots ?? null)
 	});
+};
+
+export const attachSourcemapScopes = (map: SourceMap, encoded: EncodedScopes): void => {
+	if (encoded.ranges.length === 0) {
+		return;
+	}
+	map.names = encoded.names;
+	Object.assign(map, { ranges: encoded.ranges, scopes: encoded.scopes });
 };
