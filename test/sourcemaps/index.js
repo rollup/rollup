@@ -1,3 +1,4 @@
+const assert = require('node:assert/strict');
 const path = require('node:path');
 /**
  * @type {import('../../src/rollup/types')} Rollup
@@ -5,6 +6,7 @@ const path = require('node:path');
 // @ts-expect-error not included in types
 const rollup = require('../../dist/rollup');
 const { compareLogs, runTestSuiteWithSamples } = require('../testHelpers.js');
+const { findScopeProblems } = require('./decodedScopes.js');
 
 const FORMATS = ['amd', 'cjs', 'system', 'es', 'iife', 'umd'];
 
@@ -62,5 +64,8 @@ async function generateAndTestBundle(bundle, outputOptions, config, format, warn
 	const {
 		output: [{ code, map, fileName, sourcemapFileName }]
 	} = await bundle.write(outputOptions);
+	if (map.scopes) {
+		assert.deepEqual(findScopeProblems(map, code), []);
+	}
 	await config.test(code, map, { fileName, sourcemapFileName, format });
 }

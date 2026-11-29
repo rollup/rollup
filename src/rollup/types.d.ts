@@ -83,6 +83,8 @@ export interface SourceMap {
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sources: string[];
 	sourcesContent?: (string | null)[] | undefined;
 	version: number;
@@ -1091,6 +1093,7 @@ export interface OutputOptions {
 	sourcemapIgnoreList?: boolean | SourcemapIgnoreListOption | undefined;
 	sourcemapPathTransform?: SourcemapPathTransformOption | undefined;
 	sourcemapDebugIds?: boolean | undefined;
+	sourcemapScopes?: boolean | undefined;
 	strict?: boolean | undefined;
 	systemNullSetters?: boolean | undefined;
 	validate?: boolean | undefined;
@@ -1146,6 +1149,7 @@ export interface NormalizedOutputOptions {
 	sourcemapIgnoreList: SourcemapIgnoreListOption;
 	sourcemapPathTransform: SourcemapPathTransformOption | undefined;
 	sourcemapDebugIds: boolean;
+	sourcemapScopes: boolean;
 	strict: boolean;
 	systemNullSetters: boolean;
 	validate: boolean;

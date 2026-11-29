@@ -50,6 +50,7 @@ class Link {
 	traceMappings() {
 		const sources: string[] = [];
 		const sourceIndexMap = new Map<string, number>();
+		const sourceObjects: Source[] = [];
 		const sourcesContent: (string | null)[] = [];
 		const names: string[] = [];
 		const nameIndexMap = new Map<string, number>();
@@ -82,6 +83,7 @@ class Link {
 						sourceIndex = sources.length;
 						sources.push(filename);
 						sourceIndexMap.set(filename, sourceIndex);
+						sourceObjects[sourceIndex] = traced.source;
 						sourcesContent[sourceIndex] = content;
 					} else if (sourcesContent[sourceIndex] == null) {
 						sourcesContent[sourceIndex] = content;
@@ -109,7 +111,7 @@ class Link {
 			mappings.push(tracedLine);
 		}
 
-		return { mappings, names, sources, sourcesContent };
+		return { mappings, names, sourceObjects, sources, sourcesContent };
 	}
 
 	traceSegment(line: number, column: number, name: string): SourceMapSegmentObject | null {
@@ -209,23 +211,28 @@ export function collapseSourcemaps(
 	bundleSourcemapChain: readonly DecodedSourceMapOrMissing[],
 	excludeContent: boolean | undefined,
 	log: LogHandler
-): SourceMap {
+): { map: SourceMap; mappings: SourceMapSegment[][]; sourceModules: (Module | null)[] } {
 	const linkMap = getLinkMap(log);
+	const moduleBySource = new Map<Source, Module>();
 	const moduleSources = modules
 		.filter(module => !module.excludeFromSourcemap)
-		.map(module =>
-			getCollapsedSourcemap(
+		.map(module => {
+			const source = getCollapsedSourcemap(
 				module.id,
 				module.originalCode,
 				module.originalSourcemap,
 				module.sourcemapChain,
 				linkMap
-			)
-		);
+			);
+			if (source instanceof Source) {
+				moduleBySource.set(source, module);
+			}
+			return source;
+		});
 
 	const link = new Link(map, moduleSources);
 	const source = bundleSourcemapChain.reduce(linkMap, link);
-	let { sources, sourcesContent, names, mappings } = source.traceMappings();
+	let { mappings, names, sourceObjects, sources, sourcesContent } = source.traceMappings();
 
 	if (file) {
 		const directory = dirname(file);
@@ -237,13 +244,17 @@ export function collapseSourcemaps(
 		resetSourcemapCache(module.originalSourcemap, module.sourcemapChain);
 	}
 
-	return new SourceMap({
-		file,
+	return {
+		map: new SourceMap({
+			file,
+			mappings,
+			names,
+			sources,
+			sourcesContent: excludeContent ? undefined : sourcesContent
+		}),
 		mappings,
-		names,
-		sources,
-		sourcesContent: excludeContent ? undefined : sourcesContent
-	});
+		sourceModules: sourceObjects.map(source => moduleBySource.get(source) ?? null)
+	};
 }
 
 export function collapseSourcemap(

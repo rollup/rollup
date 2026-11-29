@@ -106,6 +106,7 @@ export async function normalizeOutputOptions(
 					: relativeSourcePath => relativeSourcePath.includes('node_modules'),
 		sourcemapPathTransform: config.sourcemapPathTransform as
 			SourcemapPathTransformOption | undefined,
+		sourcemapScopes: config.sourcemapScopes || false,
 		strict: config.strict ?? true,
 		systemNullSetters: config.systemNullSetters ?? true,
 		validate: config.validate || false,
