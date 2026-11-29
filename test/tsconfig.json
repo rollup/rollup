@@ -26,6 +26,9 @@
       "path": "./parse-and-walk"
     },
     {
+      "path": "./sourcemap-scopes"
+    },
+    {
       "path": "./sourcemaps"
     }
   ]

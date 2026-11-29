@@ -1,0 +1,11 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"allowImportingTsExtensions": true,
+		// the suite runs as an ES module, the inherited NodeNext resolution would treat it as CommonJS
+		"module": "esnext",
+		"moduleResolution": "bundler"
+	},
+	// composite projects must list every file they compile, including the imported src module
+	"include": ["./index.ts", "../../src/utils/sourcemapScopes.ts"]
+}
