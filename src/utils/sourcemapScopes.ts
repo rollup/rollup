@@ -26,7 +26,7 @@ export interface GeneratedRange {
 }
 
 export interface ScopesInfo {
-	names: string[];
+	names: readonly string[];
 	ranges: GeneratedRange[];
 	scopes: (OriginalScope[] | null)[];
 }
@@ -136,7 +136,7 @@ class ScopesEncoder {
 	#nameIndexes = new Map<string, number>();
 	#names: string[];
 
-	constructor(names: string[]) {
+	constructor(names: readonly string[]) {
 		this.#names = [...names];
 		for (const [index, name] of names.entries()) {
 			if (!this.#nameIndexes.has(name)) {

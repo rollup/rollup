@@ -11,6 +11,7 @@ import { collapseSourcemaps } from './collapseSourcemaps';
 import type { GetHash } from './crypto';
 import { hasherByType } from './crypto';
 import { decodedSourcemap } from './decodedSourcemap';
+import { generateSourcemapScopes, type ModuleScopes } from './generateSourcemapScopes';
 import {
 	replacePlaceholders,
 	replacePlaceholdersWithDefaultAndGetContainedPlaceholders,
@@ -115,6 +116,7 @@ async function transformChunk(
 	usedModules: Module[],
 	chunkGraph: Record<string, RenderedChunk>,
 	options: NormalizedOutputOptions,
+	moduleScopes: Map<Module, ModuleScopes> | null,
 	outputPluginDriver: PluginDriver,
 	log: LogHandler
 ) {
@@ -163,7 +165,7 @@ async function transformChunk(
 		else resultingFile = resolve(fileName);
 
 		const decodedMap = magicString.generateDecodedMap({});
-		map = collapseSourcemaps(
+		const collapsed = collapseSourcemaps(
 			resultingFile,
 			decodedMap,
 			usedModules,
@@ -171,6 +173,26 @@ async function transformChunk(
 			sourcemapExcludeSources,
 			log
 		);
+		map = collapsed.map;
+		if (moduleScopes) {
+			// A renderChunk map can rename or move code, so the expressions Rollup resolved
+			// for the module variables may no longer evaluate to them.
+			const bindingsAreUpToDate = sourcemapChain.length === 0;
+			const encodedScopes = generateSourcemapScopes(
+				code,
+				collapsed.mappings,
+				map.names,
+				collapsed.sourceModules.map(module => {
+					const scopes = module ? moduleScopes.get(module) : null;
+					if (!scopes) return null;
+					return bindingsAreUpToDate ? scopes : { bindings: null, root: scopes.root };
+				})
+			);
+			if (encodedScopes.ranges.length > 0) {
+				map.names = encodedScopes.names;
+				Object.assign(map, { ranges: encodedScopes.ranges, scopes: encodedScopes.scopes });
+			}
+		}
 		for (let sourcesIndex = 0; sourcesIndex < map.sources.length; ++sourcesIndex) {
 			let sourcePath = map.sources[sourcesIndex];
 			const sourcemapPath = `${resultingFile}.map`;
@@ -229,6 +251,7 @@ async function transformChunksAndGenerateContentHashes(
 				preliminaryFileName: { fileName, hashPlaceholder },
 				preliminarySourcemapFileName,
 				magicString,
+				moduleScopes,
 				usedModules
 			}) => {
 				const transformedChunk: RenderedChunkWithPlaceholders = {
@@ -241,6 +264,7 @@ async function transformChunksAndGenerateContentHashes(
 						usedModules,
 						chunkGraph,
 						outputOptions,
+						moduleScopes,
 						pluginDriver,
 						log
 					))

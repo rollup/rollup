@@ -1,0 +1,291 @@
+const { decode } = require('@jridgewell/sourcemap-codec');
+
+const BASE64_DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+const decodeValues = text => {
+	const values = [];
+	let position = 0;
+	while (position < text.length) {
+		let result = 0;
+		let shift = 0;
+		let digit;
+		do {
+			digit = BASE64_DIGITS.indexOf(text[position++]);
+			result += (digit & 31) * 2 ** shift;
+			shift += 5;
+		} while (digit & 32);
+		values.push(result);
+	}
+	return values;
+};
+
+const toSigned = value => (value % 2 === 1 ? -(value - 1) / 2 : value / 2);
+
+const advancePosition = (state, values, hasLine) => {
+	const lineIncrement = hasLine ? values.shift() : 0;
+	state.line += lineIncrement;
+	const columnIncrement = values.shift();
+	state.column = lineIncrement === 0 ? state.column + columnIncrement : columnIncrement;
+	return { column: state.column, line: state.line };
+};
+
+const decodeOriginalScopes = scopesString => {
+	if (scopesString === null) {
+		return null;
+	}
+	const positionState = { column: 0, line: 0 };
+	const indexes = { kind: 0, name: 0, variables: 0 };
+	const rootScopes = [];
+	const openScopes = [];
+	for (const item of scopesString.split(',')) {
+		const tag = item[0];
+		const values = decodeValues(item.slice(1));
+		if (tag === 'B') {
+			const flags = values.shift();
+			const scope = {
+				children: [],
+				end: null,
+				isStackFrame: Boolean(flags & 4),
+				kind: null,
+				name: null,
+				start: advancePosition(positionState, values, true),
+				variables: []
+			};
+			if (flags & 1) {
+				indexes.name += toSigned(values.shift());
+				scope.name = indexes.name;
+			}
+			if (flags & 2) {
+				indexes.kind += toSigned(values.shift());
+				scope.kind = indexes.kind;
+			}
+			const parent = openScopes[openScopes.length - 1];
+			if (parent) {
+				parent.children.push(scope);
+			} else {
+				rootScopes.push(scope);
+			}
+			openScopes.push(scope);
+		} else if (tag === 'C') {
+			openScopes.pop().end = advancePosition(positionState, values, true);
+		} else if (tag === 'D') {
+			const variables = [];
+			for (const value of values) {
+				indexes.variables += toSigned(value);
+				variables.push(indexes.variables);
+			}
+			openScopes[openScopes.length - 1].variables = variables;
+		} else {
+			throw new Error(`Unknown original scope item "${tag}".`);
+		}
+	}
+	return rootScopes;
+};
+
+const decodeGeneratedRanges = rangesStrings => {
+	const positionState = { column: 0, line: 0 };
+	const definition = { scope: 0, source: 0 };
+	const rootRanges = [];
+	const openRanges = [];
+	for (const rangesString of rangesStrings) {
+		for (const item of rangesString.split(',')) {
+			const tag = item[0];
+			const values = decodeValues(item.slice(1));
+			if (tag === 'E') {
+				const flags = values.shift();
+				const range = {
+					bindings: null,
+					children: [],
+					definition: null,
+					end: null,
+					stackFrameType: flags & 8 ? 'hidden' : flags & 4 ? 'original' : 'none',
+					start: advancePosition(positionState, values, Boolean(flags & 1))
+				};
+				if (flags & 2) {
+					const sourceIncrement = toSigned(values.shift());
+					definition.source += sourceIncrement;
+					const scopeValue = values.shift();
+					definition.scope =
+						sourceIncrement === 0 ? definition.scope + toSigned(scopeValue) : scopeValue;
+					range.definition = { scope: definition.scope, source: definition.source };
+				}
+				const parent = openRanges[openRanges.length - 1];
+				if (parent) {
+					parent.children.push(range);
+				} else {
+					rootRanges.push(range);
+				}
+				openRanges.push(range);
+			} else if (tag === 'F') {
+				openRanges.pop().end = advancePosition(positionState, values, values.length === 2);
+			} else if (tag === 'G') {
+				openRanges[openRanges.length - 1].bindings = values;
+			} else {
+				throw new Error(`Unknown generated range item "${tag}".`);
+			}
+		}
+	}
+	return rootRanges;
+};
+
+const decodeScopes = ({ names, ranges, scopes }) => {
+	if (!scopes && !ranges) {
+		return null;
+	}
+	return {
+		generatedRanges: decodeGeneratedRanges(ranges ?? []),
+		names,
+		originalScopes: (scopes ?? []).map(decodeOriginalScopes)
+	};
+};
+
+const isInside = (position, { end, start }) =>
+	(start.line < position.line ||
+		(start.line === position.line && start.column <= position.column)) &&
+	(end.line > position.line || (end.line === position.line && end.column > position.column));
+
+const getContainingChain = (roots, position) => {
+	const chain = [];
+	let candidates = roots;
+	while (true) {
+		const next = candidates.find(candidate => isInside(position, candidate));
+		if (!next) {
+			return chain;
+		}
+		chain.push(next);
+		candidates = next.children;
+	}
+};
+
+const flattenScopes = rootScopes => {
+	const flattened = [];
+	const addScope = scope => {
+		flattened.push(scope);
+		for (const child of scope.children) {
+			addScope(child);
+		}
+	};
+	for (const rootScope of rootScopes ?? []) {
+		addScope(rootScope);
+	}
+	return flattened;
+};
+
+const formatPosition = ({ column, line }) => `${line + 1}:${column}`;
+
+const isBeforeOrEqual = (position, other) =>
+	position.line < other.line || (position.line === other.line && position.column <= other.column);
+
+const checkStructure = (nodes, label, problems, parent = null) => {
+	for (const [index, node] of (nodes ?? []).entries()) {
+		const description = `${label} at ${formatPosition(node.start)}`;
+		if (!isBeforeOrEqual(node.start, node.end)) {
+			problems.push(`${description} ends before it starts`);
+		}
+		if (
+			parent &&
+			!(isBeforeOrEqual(parent.start, node.start) && isBeforeOrEqual(node.end, parent.end))
+		) {
+			problems.push(`${description} is not contained in its parent`);
+		}
+		const previous = nodes[index - 1];
+		if (previous) {
+			if (!isBeforeOrEqual(previous.start, node.start)) {
+				problems.push(`${description} is not sorted after ${formatPosition(previous.start)}`);
+			} else if (!isBeforeOrEqual(previous.end, node.start)) {
+				problems.push(`${description} overlaps the sibling at ${formatPosition(previous.start)}`);
+			}
+		}
+		checkStructure(node.children, label, problems, node);
+	}
+};
+
+const getBindings = (sourcemap, range) =>
+	(range.bindings ?? []).map(index => sourcemap.names[index - 1] ?? null);
+
+const findScopeProblems = (sourcemap, code) => {
+	const decoded = decodeScopes(sourcemap);
+	if (!decoded) {
+		return [];
+	}
+	const problems = [];
+	const flattenedScopes = decoded.originalScopes.map(flattenScopes);
+	for (const [sourceIndex, rootScopes] of decoded.originalScopes.entries()) {
+		checkStructure(rootScopes, `original scope of ${sourcemap.sources[sourceIndex]}`, problems);
+	}
+	checkStructure(decoded.generatedRanges, 'generated range', problems);
+	for (const range of flattenScopes(decoded.generatedRanges)) {
+		const definitionSource = range.definition && flattenedScopes[range.definition.source];
+		const definition = definitionSource?.[range.definition.scope];
+		if (!definition) {
+			if (range.definition) {
+				problems.push(
+					`generated range at ${formatPosition(range.start)} references a scope that does not exist`
+				);
+			}
+			continue;
+		}
+		const bindings = getBindings(sourcemap, range);
+		if (bindings.length !== definition.variables.length) {
+			problems.push(
+				`generated range at ${formatPosition(range.start)} has ${bindings.length} bindings for ${definition.variables.length} variables`
+			);
+		}
+		if (code) {
+			for (const binding of bindings) {
+				if (binding !== null && !code.includes(binding)) {
+					problems.push(
+						`generated range at ${formatPosition(range.start)} binds "${binding}" which does not occur in the code`
+					);
+				}
+			}
+		}
+	}
+	const mappings = decode(sourcemap.mappings);
+	if (code) {
+		// Code without any segment has no original position, so no generated range may cover
+		// it. Blank lines are allowed to stay covered so that ranges are not fragmented.
+		for (const [line, text] of code.split('\n').entries()) {
+			if (text.trim() === '' || (mappings[line] ?? []).length > 0) {
+				continue;
+			}
+			if (getContainingChain(decoded.generatedRanges, { column: 0, line }).length > 0) {
+				problems.push(`${line + 1}:0 is unmapped but nested in a generated range`);
+			}
+		}
+	}
+	for (const [line, segments] of mappings.entries()) {
+		for (const [generatedColumn, sourceIndex, originalLine, originalColumn] of segments) {
+			if (sourceIndex === undefined || originalLine === undefined || originalColumn === undefined) {
+				continue;
+			}
+			const generatedChain = getContainingChain(decoded.generatedRanges, {
+				column: generatedColumn,
+				line
+			});
+			const originalChain = getContainingChain(decoded.originalScopes[sourceIndex] ?? [], {
+				column: originalColumn,
+				line: originalLine
+			});
+			if (generatedChain.length !== originalChain.length) {
+				problems.push(
+					`${formatPosition({ column: generatedColumn, line })} in ${sourcemap.sources[sourceIndex]} has ${generatedChain.length} generated ranges but ${originalChain.length} original scopes`
+				);
+				continue;
+			}
+			for (const [index, range] of generatedChain.entries()) {
+				const definitionSource = range.definition && flattenedScopes[range.definition.source];
+				const definition = definitionSource?.[range.definition.scope];
+				if (definition !== originalChain[index]) {
+					problems.push(
+						`${formatPosition({ column: generatedColumn, line })} in ${sourcemap.sources[sourceIndex]} is nested in a range that does not reference its original scope`
+					);
+					break;
+				}
+			}
+		}
+	}
+	return problems;
+};
+
+module.exports = { decodeScopes, findScopeProblems, flattenScopes, getContainingChain };

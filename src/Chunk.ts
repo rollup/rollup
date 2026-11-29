@@ -42,6 +42,7 @@ import {
 	unescapeExportName
 } from './utils/exportNames';
 import type { GenerateCodeSnippets } from './utils/generateCodeSnippets';
+import { collectModuleScopes, type ModuleScopes } from './utils/generateSourcemapScopes';
 import getExportMode from './utils/getExportMode';
 import getIndentString from './utils/getIndentString';
 import { getNewArray, getOrCreate } from './utils/getOrCreate';
@@ -87,6 +88,7 @@ export interface ChunkRenderResult {
 	magicString: MagicStringBundle;
 	preliminaryFileName: PreliminaryFileName;
 	preliminarySourcemapFileName: PreliminaryFileName | null;
+	moduleScopes: Map<Module, ModuleScopes> | null;
 	usedModules: Module[];
 }
 
@@ -752,8 +754,15 @@ export default class Chunk {
 
 		const preliminaryFileName = this.getPreliminaryFileName();
 		const preliminarySourcemapFileName = this.getPreliminarySourcemapFileName();
-		const { accessedGlobals, indent, magicString, renderedSource, usedModules, usesTopLevelAwait } =
-			this.renderModules(preliminaryFileName.fileName);
+		const {
+			accessedGlobals,
+			indent,
+			magicString,
+			moduleScopes,
+			renderedSource,
+			usedModules,
+			usesTopLevelAwait
+		} = this.renderModules(preliminaryFileName.fileName);
 
 		const renderedDependencies = [...this.getRenderedDependencies().values()];
 		const renderedExports = exportMode === 'none' ? [] : this.getChunkExportDeclarations(format);
@@ -822,6 +831,7 @@ export default class Chunk {
 		return {
 			chunk: this,
 			magicString,
+			moduleScopes,
 			preliminaryFileName,
 			preliminarySourcemapFileName,
 			usedModules
@@ -1547,7 +1557,20 @@ export default class Chunk {
 		if (isEmpty && this.getExportNames().length === 0 && dependencies.size === 0) {
 			onLog(LOGLEVEL_WARN, logEmptyChunk(this.getChunkName()));
 		}
-		return { accessedGlobals, indent, magicString, renderedSource, usedModules, usesTopLevelAwait };
+		const moduleScopes =
+			outputOptions.sourcemap && outputOptions.sourcemapScopes
+				? collectModuleScopes(usedModules, snippets.getPropertyAccess)
+				: null;
+
+		return {
+			accessedGlobals,
+			indent,
+			magicString,
+			moduleScopes,
+			renderedSource,
+			usedModules,
+			usesTopLevelAwait
+		};
 	}
 
 	private setDynamicImportResolutions(fileName: string) {

@@ -2061,6 +2061,22 @@ export default {
 };
 ```
 
+### output.sourcemapScopes
+
+|          |                                            |
+| -------: | :----------------------------------------- |
+|    Type: | `boolean`                                  |
+|     CLI: | `--sourcemapScopes`/`--no-sourcemapScopes` |
+| Default: | `false`                                    |
+
+If `true`, the sourcemaps will contain the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://github.com/tc39/ecma426/blob/main/proposals/scopes.md), which debuggers use to show the original scope tree, variable bindings and stack frame names of bundled code. The fields are only added when `output.sourcemap` is enabled.
+
+Scopes are derived from the code Rollup parsed, which is the code after all `transform` hooks. A module whose final source in the sourcemap is not that code, e.g. because a plugin returned its own sourcemap, is emitted without scope information, as are `ranges` for such modules. Declarations that were removed by tree-shaking keep their name in the original scope tree but are marked as unavailable in the generated ranges.
+
+If a plugin returns a new sourcemap from [`renderChunk`](../plugin-development/index.md#renderchunk), it may rename or move code, so the expressions Rollup resolved for the module variables may no longer refer to them. In that case the scopes are still emitted, but no variable is bound to an expression.
+
+Generated code that has no original position, like the code of virtual modules or code Rollup inserts itself, is not covered by any range.
+
 ### output.validate
 
 |          |                              |

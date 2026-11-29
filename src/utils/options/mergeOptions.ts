@@ -287,6 +287,7 @@ async function mergeOutputOptions(
 		sourcemapFileNames: getOption('sourcemapFileNames'),
 		sourcemapIgnoreList: getOption('sourcemapIgnoreList'),
 		sourcemapPathTransform: getOption('sourcemapPathTransform'),
+		sourcemapScopes: getOption('sourcemapScopes'),
 		strict: getOption('strict'),
 		systemNullSetters: getOption('systemNullSetters'),
 		validate: getOption('validate'),
