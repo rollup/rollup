@@ -14,6 +14,9 @@ impl AstConverter<'_> {
     self.push_scope(
       ScopeType::Module,
       end_position + PROGRAM_SCOPE_OFFSET_OFFSET,
+      self.node_start_position(end_position),
+      end_position,
+      0,
     );
     // Program is a special case: it must be associated with its own ModuleScope
     // rather than the (non-existent) parent scope, so top-level lookups work.

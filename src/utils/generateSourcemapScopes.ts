@@ -1,7 +1,7 @@
 import type Variable from '../ast/variables/Variable';
 import type Module from '../Module';
 import type { ExistingDecodedSourceMap, SourceMapSegment } from '../rollup/types';
-import { getLineStarts, type ScopeDescription } from './moduleScopes';
+import { getLineStarts, type ScopeDescription } from './scopeDescriptions';
 import {
 	decodeOriginalScopes,
 	type EncodedScopes,

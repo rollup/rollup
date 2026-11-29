@@ -4,7 +4,8 @@ import {
 	astNodeNamesWithFieldOrder,
 	BUFFER_FORMAT_VERSION,
 	BUFFER_INVENTORY_FIELDS,
-	SCOPE_NODE_FIELDS
+	SCOPE_NODE_FIELDS,
+	SCOPE_TYPES
 } from './ast-types.ts';
 import {
 	ENCODED_PARENT_BIAS,
@@ -49,6 +50,7 @@ const layoutData = {
 		WORD_SIZE
 	},
 	scopeNodes: SCOPE_NODE_FIELDS,
+	scopeTypes: SCOPE_TYPES,
 	stringConstants: STRING_CONSTANTS
 };
 

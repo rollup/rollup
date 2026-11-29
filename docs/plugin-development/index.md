@@ -2090,6 +2090,12 @@ type Visitors<Api extends ParseAndWalkApi = ParseAndWalkApi> = {
 
 interface ParseAndWalkScope {
 	contains(name: string): boolean;
+	end: { column: number; line: number };
+	kind: 'block' | 'catch' | 'class' | 'function' | 'module';
+	name: string | null;
+	parent: ParseAndWalkScope | null;
+	start: { column: number; line: number };
+	variables: string[];
 }
 ```
 
@@ -2206,6 +2212,26 @@ this.parseAndWalk(
 ```
 
 Scope collection is opt-in because it adds a small overhead; when not requested, `api.scope` is simply absent. This is intended as a modern, more efficient replacement for the `attachScopes` helper from `@rollup/pluginutils`.
+
+Besides `contains`, the scope exposes its `kind` (`"module"`, `"function"`, `"class"`, `"block"` or `"catch"`), its `name` for functions and classes (`null` for scopes without a name and for anonymous functions), the names declared directly in it via `variables` in declaration order, and the surrounding scope as `parent`, which is `null` for the module scope. The `start` and `end` positions are zero-based line and column pairs like the ones in [`this.error`](#this-error). Note that the scopes reflect the parsed code: a function declaration's name is declared in the scope surrounding the function, while the name of a named function or class expression is declared in its own scope.
+
+As every visitor receives the scope the node lives in, the visitor of a node that creates a scope still gets the surrounding scope — a `FunctionDeclaration` visitor therefore sees the scope that contains the function, not the function's own scope. The scopes created by such a node are reachable through the `parent` of the scopes of the parameters and the body. The following plugin finds the scope that declares a referenced name by walking outwards:
+
+```js
+this.parseAndWalk(
+	code,
+	{
+		Identifier(node, { scope }) {
+			let current = scope;
+			while (current && !current.variables.includes(node.name)) {
+				current = current.parent;
+			}
+			console.log(`${node.name}: ${current?.name ?? 'global'}`);
+		}
+	},
+	{ collectScopes: true }
+);
+```
 
 Scope collection implements JavaScript's standard lexical scoping rules, including `var` hoisting: a `var` declaration is recorded in the nearest enclosing function or module scope, not the block it appears in. Because scope information is collected during AST construction in Rust, `scope.contains` returns the correct answer even for `var` declarations that appear later in the source than the reference being checked.
 

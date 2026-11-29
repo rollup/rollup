@@ -54,6 +54,9 @@ impl AstConverter<'_> {
       self.push_scope(
         ScopeType::Block,
         end_position + BLOCK_STATEMENT_SCOPE_OFFSET_OFFSET,
+        self.node_start_position(end_position),
+        end_position,
+        0,
       );
     }
     // body

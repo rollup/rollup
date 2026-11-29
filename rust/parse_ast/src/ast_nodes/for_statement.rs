@@ -19,6 +19,9 @@ impl AstConverter<'_> {
     self.push_scope(
       ScopeType::Block,
       end_position + FOR_STATEMENT_SCOPE_OFFSET_OFFSET,
+      self.node_start_position(end_position),
+      end_position,
+      0,
     );
     if let Some(init) = for_statement.init.as_ref() {
       self.update_reference_position(end_position + FOR_STATEMENT_INIT_OFFSET);
