@@ -540,10 +540,28 @@ console.log(x);
 		);
 	});
 
-	it('sets process.report.excludeNetwork=true during getReport() and restores the original value (non-Windows)', () => {
-		// On Windows, getReport() runs inside a spawnSync child process and cannot
-		// be intercepted by mocking process.report.getReport in the current process.
-		if (process.platform === 'win32') return;
+	for (const [arch, reportResult, expectedBinding, expectedProbes] of [
+		['arm64', null, 'win32-arm64-msvc', 0],
+		['x64', { status: 0, stdout: '{"osName":"Windows_NT"}' }, 'win32-x64-msvc', 1],
+		['x64', { status: 0, stdout: '{"osName":"MINGW32_NT-10.0"}' }, 'win32-x64-gnu', 1],
+		['x64', { status: 1 }, 'win32-x64-msvc', 1]
+	]) {
+		it(`selects ${expectedBinding} with ${expectedProbes} report probes (${reportResult?.stdout ?? 'no report'})`, () => {
+			let probes = 0;
+			assert.throws(
+				() =>
+					loadNativeWithError('win32', new Error(), arch, () => {
+						probes++;
+						return reportResult;
+					}),
+				{ message: new RegExp(`^Cannot find module @rollup/rollup-${expectedBinding}\\.`) }
+			);
+			assert.strictEqual(probes, expectedProbes);
+		});
+	}
+
+	it('sets process.report.excludeNetwork=true during libc detection and restores the original value', () => {
+		if (process.platform !== 'linux') return;
 		if (!('excludeNetwork' in process.report)) return;
 
 		const original = process.report.getReport.bind(process.report);
@@ -582,7 +600,12 @@ console.log(x);
 	});
 });
 
-function loadNativeWithError(platform, error) {
+function loadNativeWithError(
+	platform,
+	error,
+	arch = 'x64',
+	spawnSync = () => ({ status: 0, stdout: '{}' })
+) {
 	const nativeEntry = require.resolve('../../dist/native.js');
 	const cachedNativeModule = require.cache[nativeEntry];
 	const originalLoad = Module._load;
@@ -595,13 +618,13 @@ function loadNativeWithError(platform, error) {
 				}
 				case 'node:process': {
 					return {
-						arch: 'x64',
+						arch,
 						platform,
 						report: { getReport: () => ({ header: { glibcVersionRuntime: '2.36' } }) }
 					};
 				}
 				case 'node:child_process': {
-					return { spawnSync: () => ({ status: 0, stdout: '{}' }) };
+					return { spawnSync };
 				}
 				default: {
 					if (id.startsWith('@rollup/rollup-')) throw error;

@@ -86,7 +86,9 @@ const bindingsByPlatformAndArch = {
 		arm64: { base: 'win32-arm64-msvc' },
 		ia32: { base: 'win32-ia32-msvc' },
 		x64: {
-			base: isMingw32() ? 'win32-x64-gnu' : 'win32-x64-msvc'
+			get base() {
+				return isMingw32() ? 'win32-x64-gnu' : 'win32-x64-msvc';
+			}
 		}
 	}
 };
