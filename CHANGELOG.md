@@ -1,5 +1,19 @@
 # rollup changelog
 
+## 4.69.0
+
+_2026-11-29_
+
+### Features
+
+- Respect the `--environment` option when loading the config file (#6690)
+- Move OpenBSD target to 8.0 (#6699)
+
+### Pull Requests
+
+- [#6690](https://github.com/rollup/rollup/pull/6690): Apply environment options when loading Rollup configs programmatically (@xixi-box, @lukastaegert)
+- [#6699](https://github.com/rollup/rollup/pull/6699): ci: bump openbsd version (7.8 -> 8.0) (@edshot99)
+
 ## 4.68.9
 
 _2026-11-27_
