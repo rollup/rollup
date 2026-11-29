@@ -168,10 +168,14 @@ export default async function transform(
 							originalSourcemap = combinedMap;
 							sourcemapChain.length = 0;
 						}
-						return new SourceMap({
+						const sourceMap = new SourceMap({
 							...combinedMap,
 							sourcesContent: combinedMap.sourcesContent!
 						});
+						if (combinedMap.scopes) {
+							Object.assign(sourceMap, { scopes: combinedMap.scopes });
+						}
+						return sourceMap;
 					},
 					info: getLogHandler(pluginContext.info),
 					setAssetSource() {

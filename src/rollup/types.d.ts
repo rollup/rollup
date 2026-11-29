@@ -54,6 +54,8 @@ export interface ExistingDecodedSourceMap {
 	file?: string | undefined;
 	readonly mappings: SourceMapSegment[][];
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -65,6 +67,8 @@ export interface ExistingRawSourceMap {
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;

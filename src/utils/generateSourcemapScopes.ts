@@ -1,8 +1,9 @@
 import type Variable from '../ast/variables/Variable';
 import type Module from '../Module';
-import type { SourceMapSegment } from '../rollup/types';
+import type { ExistingDecodedSourceMap, SourceMapSegment } from '../rollup/types';
 import { getLineStarts, type ScopeDescription } from './moduleScopes';
 import {
+	decodeOriginalScopes,
 	type EncodedScopes,
 	encodeScopes,
 	type GeneratedRange,
@@ -10,9 +11,9 @@ import {
 	type Position
 } from './sourcemapScopes';
 
-export interface ModuleScopes {
+export interface SourceScopes {
 	bindings: ReadonlyMap<Variable, string | null> | null;
-	root: ScopeDescription;
+	roots: readonly ScopeDescription[];
 }
 
 const collectBindings = (
@@ -21,12 +22,10 @@ const collectBindings = (
 	getPropertyAccess: (name: string) => string
 ): void => {
 	for (const { variable } of scope.variables) {
-		if (!bindings.has(variable)) {
-			bindings.set(
-				variable,
-				variable.included ? variable.getName(getPropertyAccess) || null : null
-			);
+		if (variable === null || bindings.has(variable)) {
+			continue;
 		}
+		bindings.set(variable, variable.included ? variable.getName(getPropertyAccess) || null : null);
 	}
 	for (const child of scope.children) {
 		collectBindings(child, bindings, getPropertyAccess);
@@ -36,17 +35,53 @@ const collectBindings = (
 export const collectModuleScopes = (
 	modules: readonly Module[],
 	getPropertyAccess: (name: string) => string
-): Map<Module, ModuleScopes> => {
-	const moduleScopes = new Map<Module, ModuleScopes>();
+): Map<Module, SourceScopes> => {
+	const moduleScopes = new Map<Module, SourceScopes>();
 	for (const module of modules) {
 		const root = module.getScopeDescription();
 		if (root) {
 			const bindings = new Map<Variable, string | null>();
 			collectBindings(root, bindings, getPropertyAccess);
-			moduleScopes.set(module, { bindings, root });
+			moduleScopes.set(module, { bindings, roots: [root] });
 		}
 	}
 	return moduleScopes;
+};
+
+const convertOriginalScope = ({
+	children,
+	end,
+	isStackFrame,
+	kind,
+	name,
+	start,
+	variables
+}: OriginalScope): ScopeDescription => ({
+	children: children.map(convertOriginalScope),
+	end,
+	isStackFrame,
+	kind: kind ?? null,
+	name: name ?? null,
+	start,
+	variables: variables.map(name => ({ name, variable: null }))
+});
+
+export const getPluginSourceScopes = (
+	{ names, scopes }: ExistingDecodedSourceMap,
+	sourceIndex: number
+): SourceScopes | null => {
+	const encoded = Array.isArray(scopes) ? scopes[sourceIndex] : null;
+	if (encoded == null) {
+		return null;
+	}
+	try {
+		return {
+			bindings: null,
+			roots: decodeOriginalScopes(encoded, names).map(convertOriginalScope)
+		};
+	} catch {
+		return null;
+	}
 };
 
 const isBeforeOrEqual = (position: Position, other: Position): boolean =>
@@ -84,13 +119,13 @@ const findChildAt = (
 };
 
 class SourceScopeTree {
-	readonly roots: OriginalScope[] = [];
+	readonly encodedRoots: OriginalScope[] = [];
 	private readonly bindingsByScope = new Map<ScopeDescription, (string | null)[]>();
 	private readonly chain: ScopeDescription[] = [];
 	private readonly encodedScopes = new Map<ScopeDescription, OriginalScope>();
 
 	constructor(
-		private readonly root: ScopeDescription,
+		private readonly roots: readonly ScopeDescription[],
 		private readonly variableBindings: ReadonlyMap<Variable, string | null> | null
 	) {}
 
@@ -99,10 +134,11 @@ class SourceScopeTree {
 			this.chain.pop();
 		}
 		if (this.chain.length === 0) {
-			if (!isInside(position, this.root)) {
+			const root = findChildAt(this.roots, position);
+			if (!root) {
 				return this.chain;
 			}
-			this.chain.push(this.root);
+			this.chain.push(root);
 		}
 		while (true) {
 			const child = findChildAt(this.chain[this.chain.length - 1].children, position);
@@ -116,8 +152,8 @@ class SourceScopeTree {
 	getBindings(scope: ScopeDescription): (string | null)[] {
 		let bindings = this.bindingsByScope.get(scope);
 		if (!bindings) {
-			bindings = scope.variables.map(
-				({ variable }) => this.variableBindings?.get(variable) ?? null
+			bindings = scope.variables.map(({ variable }) =>
+				variable === null ? null : (this.variableBindings?.get(variable) ?? null)
 			);
 			this.bindingsByScope.set(scope, bindings);
 		}
@@ -129,13 +165,15 @@ class SourceScopeTree {
 			let description = enclosing;
 			if (referencedScopes.has(scope)) {
 				description = this.encodeScope(scope);
-				(enclosing ? enclosing.children : this.roots).push(description);
+				(enclosing ? enclosing.children : this.encodedRoots).push(description);
 			}
 			for (const child of scope.children) {
 				addScope(child, description);
 			}
 		};
-		addScope(this.root, null);
+		for (const root of this.roots) {
+			addScope(root, null);
+		}
 	}
 
 	getEncodedScope(scope: ScopeDescription): OriginalScope {
@@ -151,10 +189,12 @@ class SourceScopeTree {
 			children: [],
 			end: scope.end,
 			isStackFrame: scope.isStackFrame,
-			kind: scope.kind,
 			start: scope.start,
 			variables: scope.variables.map(({ name }) => name)
 		};
+		if (scope.kind !== null) {
+			encoded.kind = scope.kind;
+		}
 		if (scope.name !== null) {
 			encoded.name = scope.name;
 		}
@@ -297,10 +337,10 @@ export const generateSourcemapScopes = (
 	code: string,
 	mappings: readonly SourceMapSegment[][],
 	names: readonly string[],
-	sourceScopes: readonly (ModuleScopes | null)[]
+	sourceScopes: readonly (SourceScopes | null)[]
 ): EncodedScopes => {
 	const trees = sourceScopes.map(source =>
-		source ? new SourceScopeTree(source.root, source.bindings) : null
+		source ? new SourceScopeTree(source.roots, source.bindings) : null
 	);
 	const ranges = generateRanges(code, mappings, trees);
 	const references = new Map<SourceScopeTree, Set<ScopeDescription>>();
@@ -311,6 +351,6 @@ export const generateSourcemapScopes = (
 	return encodeScopes({
 		names,
 		ranges: convertRanges(ranges),
-		scopes: trees.map(tree => tree?.roots ?? null)
+		scopes: trees.map(tree => tree?.encodedRoots ?? null)
 	});
 };

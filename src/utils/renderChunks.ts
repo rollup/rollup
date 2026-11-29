@@ -7,11 +7,15 @@ import type {
 	NormalizedOutputOptions,
 	RenderedChunk
 } from '../rollup/types';
-import { collapseSourcemaps } from './collapseSourcemaps';
+import { collapseSourcemaps, type SourceOrigin } from './collapseSourcemaps';
 import type { GetHash } from './crypto';
 import { hasherByType } from './crypto';
 import { decodedSourcemap } from './decodedSourcemap';
-import { generateSourcemapScopes, type ModuleScopes } from './generateSourcemapScopes';
+import {
+	generateSourcemapScopes,
+	getPluginSourceScopes,
+	type SourceScopes
+} from './generateSourcemapScopes';
 import {
 	replacePlaceholders,
 	replacePlaceholdersWithDefaultAndGetContainedPlaceholders,
@@ -110,13 +114,38 @@ function getChunkGraph(chunks: Chunk[]) {
 	);
 }
 
+const getModuleSourceScopes = (
+	moduleScopes: Map<Module, SourceScopes>,
+	module: Module,
+	bindingsAreUpToDate: boolean
+): SourceScopes | null => {
+	const scopes = moduleScopes.get(module);
+	if (!scopes) {
+		return null;
+	}
+	return bindingsAreUpToDate ? scopes : { bindings: null, roots: scopes.roots };
+};
+
+const getSourceScopes = (
+	origin: SourceOrigin | null,
+	moduleScopes: Map<Module, SourceScopes>,
+	bindingsAreUpToDate: boolean
+): SourceScopes | null => {
+	if (!origin) {
+		return null;
+	}
+	return 'module' in origin
+		? getModuleSourceScopes(moduleScopes, origin.module, bindingsAreUpToDate)
+		: getPluginSourceScopes(origin.sourcemap, origin.sourceIndex);
+};
+
 async function transformChunk(
 	magicString: MagicStringBundle,
 	fileName: string,
 	usedModules: Module[],
 	chunkGraph: Record<string, RenderedChunk>,
 	options: NormalizedOutputOptions,
-	moduleScopes: Map<Module, ModuleScopes> | null,
+	moduleScopes: Map<Module, SourceScopes> | null,
 	outputPluginDriver: PluginDriver,
 	log: LogHandler
 ) {
@@ -182,11 +211,9 @@ async function transformChunk(
 				code,
 				collapsed.mappings,
 				map.names,
-				collapsed.sourceModules.map(module => {
-					const scopes = module ? moduleScopes.get(module) : null;
-					if (!scopes) return null;
-					return bindingsAreUpToDate ? scopes : { bindings: null, root: scopes.root };
-				})
+				collapsed.sourceOrigins.map(origin =>
+					getSourceScopes(origin, moduleScopes, bindingsAreUpToDate)
+				)
 			);
 			if (encodedScopes.ranges.length > 0) {
 				map.names = encodedScopes.names;
