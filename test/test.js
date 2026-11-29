@@ -12,4 +12,5 @@ describe('rollup', function () {
 	require('./cli/index.js');
 	require('./watch/index.js');
 	require('./parse-and-walk/index.js');
+	require('./sourcemap-scopes/index.ts');
 });
