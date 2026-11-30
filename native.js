@@ -85,11 +85,7 @@ const bindingsByPlatformAndArch = {
 	win32: {
 		arm64: { base: 'win32-arm64-msvc' },
 		ia32: { base: 'win32-ia32-msvc' },
-		x64: {
-			get base() {
-				return isMingw32() ? 'win32-x64-gnu' : 'win32-x64-msvc';
-			}
-		}
+		x64: { base: 'win32-x64-msvc', mingw: 'win32-x64-gnu' }
 	}
 };
 
@@ -144,6 +140,9 @@ function getPackageBase() {
 	const imported = bindingsByPlatformAndArch[platform]?.[arch];
 	if (!imported) {
 		throwUnsupportedError(false);
+	}
+	if ('mingw' in imported && isMingw32()) {
+		return imported.mingw;
 	}
 	if ('musl' in imported && isMusl()) {
 		return imported.musl || throwUnsupportedError(true);
