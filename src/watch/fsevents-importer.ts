@@ -1,4 +1,5 @@
 import type FsEvents from 'fsevents';
+import '../../typings/fsevents';
 
 let fsEvents: typeof FsEvents;
 let fsEventsImportError: Error | undefined;
@@ -6,8 +7,8 @@ let fsEventsImportError: Error | undefined;
 export async function loadFsEvents(): Promise<void> {
 	try {
 		({ default: fsEvents } = await import('fsevents'));
-	} catch (err: any) {
-		fsEventsImportError = err;
+	} catch (error: any) {
+		fsEventsImportError = error;
 	}
 }
 

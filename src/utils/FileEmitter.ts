@@ -2,113 +2,147 @@ import type Chunk from '../Chunk';
 import type Graph from '../Graph';
 import type Module from '../Module';
 import type {
+	EmittedAsset,
 	EmittedChunk,
-	FilePlaceholder,
+	EmittedPrebuiltChunk,
+	LogHandler,
 	NormalizedInputOptions,
 	NormalizedOutputOptions,
-	OutputBundleWithPlaceholders,
-	WarningHandler
+	OutputChunk
 } from '../rollup/types';
 import { BuildPhase } from './buildPhase';
-import { createHash } from './crypto';
+import type { GetHash } from './crypto';
+import { getHash64, hasherByType } from './crypto';
+import { getNewArray, getOrCreate } from './getOrCreate';
+import { DEFAULT_HASH_SIZE, MAX_HASH_SIZE } from './hashPlaceholders';
+import { LOGLEVEL_WARN } from './logging';
 import {
-	errAssetNotFinalisedForFileName,
-	errAssetReferenceIdNotFoundForSetSource,
-	errAssetSourceAlreadySet,
-	errChunkNotGeneratedForFileName,
-	errFailedValidation,
-	errFileNameConflict,
-	errFileReferenceIdNotFoundForFilename,
-	errInvalidRollupPhaseForChunkEmission,
-	errNoAssetSourceSet,
 	error,
+	logAssetNotFinalisedForFileName,
+	logAssetReferenceIdNotFoundForSetSource,
+	logAssetSourceAlreadySet,
+	logChunkNotGeneratedForFileName,
+	logFailedValidation,
+	logFileNameConflict,
+	logFileReferenceIdNotFoundForFilename,
+	logInvalidRollupPhaseForChunkEmission,
+	logNoAssetSourceSet,
 	warnDeprecation
-} from './error';
+} from './logs';
+import type { OutputBundleWithPlaceholders } from './outputBundle';
+import { FILE_PLACEHOLDER, lowercaseBundleKeys } from './outputBundle';
 import { extname } from './path';
 import { isPathFragment } from './relativeId';
 import { makeUnique, renderNamePattern } from './renderNamePattern';
+import { URL_GENERATEBUNDLE } from './urls';
 
 function generateAssetFileName(
 	name: string | undefined,
+	names: string[],
 	source: string | Uint8Array,
+	originalFileName: string | null,
+	originalFileNames: string[],
+	sourceHash: string,
 	outputOptions: NormalizedOutputOptions,
-	bundle: OutputBundleWithPlaceholders
+	bundle: OutputBundleWithPlaceholders,
+	inputOptions: NormalizedInputOptions
 ): string {
 	const emittedName = outputOptions.sanitizeFileName(name || 'asset');
 	return makeUnique(
 		renderNamePattern(
 			typeof outputOptions.assetFileNames === 'function'
-				? outputOptions.assetFileNames({ name, source, type: 'asset' })
+				? outputOptions.assetFileNames({
+						// Additionally, this should be non-enumerable in the next major
+						get name() {
+							warnDeprecation(
+								'Accessing the "name" property of emitted assets when generating the file name is deprecated. Use the "names" property instead.',
+								URL_GENERATEBUNDLE,
+								false,
+								inputOptions
+							);
+							return name;
+						},
+						names,
+						// Additionally, this should be non-enumerable in the next major
+						get originalFileName() {
+							warnDeprecation(
+								'Accessing the "originalFileName" property of emitted assets when generating the file name is deprecated. Use the "originalFileNames" property instead.',
+								URL_GENERATEBUNDLE,
+								false,
+								inputOptions
+							);
+							return originalFileName;
+						},
+						originalFileNames,
+						source,
+						type: 'asset'
+					})
 				: outputOptions.assetFileNames,
 			'output.assetFileNames',
 			{
-				ext: () => extname(emittedName).substr(1),
+				ext: () => extname(emittedName).slice(1),
 				extname: () => extname(emittedName),
-				hash() {
-					const hash = createHash();
-					hash.update(emittedName);
-					hash.update(':');
-					hash.update(source);
-					return hash.digest('hex').substr(0, 8);
-				},
-				name: () => emittedName.substr(0, emittedName.length - extname(emittedName).length)
+				hash: size =>
+					sourceHash.slice(0, Math.min(Math.max(0, size || DEFAULT_HASH_SIZE), MAX_HASH_SIZE)),
+				name: () =>
+					emittedName.slice(0, Math.max(0, emittedName.length - extname(emittedName).length))
 			}
 		),
 		bundle
 	);
 }
 
-function reserveFileNameInBundle(
-	fileName: string,
-	bundle: OutputBundleWithPlaceholders,
-	warn: WarningHandler
-) {
-	if (fileName in bundle) {
-		warn(errFileNameConflict(fileName));
+function reserveFileNameInBundle(fileName: string, { bundle }: FileEmitterOutput, log: LogHandler) {
+	if (bundle[lowercaseBundleKeys].has(fileName.toLowerCase())) {
+		log(LOGLEVEL_WARN, logFileNameConflict(fileName));
+	} else {
+		bundle[fileName] = FILE_PLACEHOLDER;
 	}
-	bundle[fileName] = FILE_PLACEHOLDER;
 }
 
-interface ConsumedChunk {
-	fileName: string | undefined;
+type ConsumedChunk = Pick<EmittedChunk, 'fileName' | 'type'> & {
 	module: null | Module;
 	name: string;
-	type: 'chunk';
-}
+	referenceId: string;
+};
 
-interface ConsumedAsset {
-	fileName: string | undefined;
-	name: string | undefined;
-	source: string | Uint8Array | undefined;
-	type: 'asset';
-}
+type ConsumedPrebuiltChunk = EmittedPrebuiltChunk & {
+	referenceId: string;
+};
+
+type ConsumedAsset = EmittedAsset & {
+	needsCodeReference: boolean;
+	originalFileName: string | null;
+	referenceId: string;
+};
+
+type ConsumedFile = ConsumedChunk | ConsumedAsset | ConsumedPrebuiltChunk;
+
+type EmittedFileType = ConsumedFile['type'];
 
 interface EmittedFile {
 	[key: string]: unknown;
 	fileName?: string;
 	name?: string;
-	type: 'chunk' | 'asset';
+	originalFileName?: string | null;
+	type: EmittedFileType;
 }
 
-type ConsumedFile = ConsumedChunk | ConsumedAsset;
+const emittedFileTypes = new Set<EmittedFileType>(['chunk', 'asset', 'prebuilt-chunk']);
 
-export const FILE_PLACEHOLDER: FilePlaceholder = {
-	type: 'placeholder'
-};
-
-function hasValidType(
-	emittedFile: unknown
-): emittedFile is { [key: string]: unknown; type: 'asset' | 'chunk' } {
+function hasValidType(emittedFile: unknown): emittedFile is {
+	[key: string]: unknown;
+	type: EmittedFileType;
+} {
 	return Boolean(
 		emittedFile &&
-			((emittedFile as { [key: string]: unknown }).type === 'asset' ||
-				(emittedFile as { [key: string]: unknown }).type === 'chunk')
+		emittedFileTypes.has((emittedFile as { [key: string]: unknown; type: EmittedFileType }).type)
 	);
 }
 
 function hasValidName(emittedFile: {
 	[key: string]: unknown;
-	type: 'asset' | 'chunk';
+	type: EmittedFileType;
 }): emittedFile is EmittedFile {
 	const validatedName = emittedFile.fileName || emittedFile.name;
 	return !validatedName || (typeof validatedName === 'string' && !isPathFragment(validatedName));
@@ -122,7 +156,7 @@ function getValidSource(
 	if (!(typeof source === 'string' || source instanceof Uint8Array)) {
 		const assetName = emittedFile.fileName || emittedFile.name || fileReferenceId;
 		return error(
-			errFailedValidation(
+			logFailedValidation(
 				`Could not set source for ${
 					typeof assetName === 'string' ? `asset "${assetName}"` : 'unnamed asset'
 				}, asset source needs to be a string, Uint8Array or Buffer.`
@@ -134,7 +168,7 @@ function getValidSource(
 
 function getAssetFileName(file: ConsumedAsset, referenceId: string): string {
 	if (typeof file.fileName !== 'string') {
-		return error(errAssetNotFinalisedForFileName(file.name || referenceId));
+		return error(logAssetNotFinalisedForFileName(file.name || referenceId));
 	}
 	return file.fileName;
 }
@@ -143,16 +177,28 @@ function getChunkFileName(
 	file: ConsumedChunk,
 	facadeChunkByModule: ReadonlyMap<Module, Chunk> | null
 ): string {
-	const fileName = file.fileName || (file.module && facadeChunkByModule?.get(file.module)?.id);
-	if (!fileName) return error(errChunkNotGeneratedForFileName(file.fileName || file.name));
-	return fileName;
+	if (file.fileName) {
+		return file.fileName;
+	}
+	if (facadeChunkByModule) {
+		return facadeChunkByModule.get(file.module!)!.getFileName();
+	}
+	return error(logChunkNotGeneratedForFileName(file.fileName || file.name));
+}
+
+interface FileEmitterOutput {
+	bundle: OutputBundleWithPlaceholders;
+	fileNamesBySourceHash: Map<string, string>;
+	outputOptions: NormalizedOutputOptions;
+	getHash: GetHash;
 }
 
 export class FileEmitter {
-	private bundle: OutputBundleWithPlaceholders | null = null;
 	private facadeChunkByModule: ReadonlyMap<Module, Chunk> | null = null;
 	private readonly filesByReferenceId: Map<string, ConsumedFile>;
-	private outputOptions: NormalizedOutputOptions | null = null;
+	private nextIdBase = 1;
+	private output: FileEmitterOutput | null = null;
+	private outputFileEmitters: FileEmitter[] = [];
 
 	constructor(
 		private readonly graph: Graph,
@@ -162,29 +208,26 @@ export class FileEmitter {
 		this.filesByReferenceId = baseFileEmitter
 			? new Map(baseFileEmitter.filesByReferenceId)
 			: new Map();
+		baseFileEmitter?.addOutputFileEmitter(this);
 	}
-
-	public assertAssetsFinalized = (): void => {
-		for (const [referenceId, emittedFile] of this.filesByReferenceId.entries()) {
-			if (emittedFile.type === 'asset' && typeof emittedFile.fileName !== 'string')
-				return error(errNoAssetSourceSet(emittedFile.name || referenceId));
-		}
-	};
 
 	public emitFile = (emittedFile: unknown): string => {
 		if (!hasValidType(emittedFile)) {
 			return error(
-				errFailedValidation(
-					`Emitted files must be of type "asset" or "chunk", received "${
+				logFailedValidation(
+					`Emitted files must be of type "asset", "chunk" or "prebuilt-chunk", received "${
 						emittedFile && (emittedFile as any).type
 					}".`
 				)
 			);
 		}
+		if (emittedFile.type === 'prebuilt-chunk') {
+			return this.emitPrebuiltChunk(emittedFile);
+		}
 		if (!hasValidName(emittedFile)) {
 			return error(
-				errFailedValidation(
-					`The "fileName" or "name" properties of emitted files must be strings that are neither absolute nor relative paths, received "${
+				logFailedValidation(
+					`The "fileName" or "name" properties of emitted chunks and assets must be strings that are neither absolute nor relative paths, received "${
 						emittedFile.fileName || emittedFile.name
 					}".`
 				)
@@ -192,110 +235,188 @@ export class FileEmitter {
 		}
 		if (emittedFile.type === 'chunk') {
 			return this.emitChunk(emittedFile);
-		} else {
-			return this.emitAsset(emittedFile);
+		}
+		return this.emitAsset(emittedFile);
+	};
+
+	public finaliseAssets = (): void => {
+		for (const [referenceId, emittedFile] of this.filesByReferenceId) {
+			if (emittedFile.type === 'asset' && typeof emittedFile.fileName !== 'string')
+				return error(logNoAssetSourceSet(emittedFile.name || referenceId));
 		}
 	};
 
 	public getFileName = (fileReferenceId: string): string => {
 		const emittedFile = this.filesByReferenceId.get(fileReferenceId);
-		if (!emittedFile) return error(errFileReferenceIdNotFoundForFilename(fileReferenceId));
+		if (!emittedFile) return error(logFileReferenceIdNotFoundForFilename(fileReferenceId));
 		if (emittedFile.type === 'chunk') {
 			return getChunkFileName(emittedFile, this.facadeChunkByModule);
-		} else {
-			return getAssetFileName(emittedFile, fileReferenceId);
 		}
+		if (emittedFile.type === 'prebuilt-chunk') {
+			return emittedFile.fileName;
+		}
+		return getAssetFileName(emittedFile, fileReferenceId);
 	};
 
 	public setAssetSource = (referenceId: string, requestedSource: unknown): void => {
 		const consumedFile = this.filesByReferenceId.get(referenceId);
-		if (!consumedFile) return error(errAssetReferenceIdNotFoundForSetSource(referenceId));
+		if (!consumedFile) return error(logAssetReferenceIdNotFoundForSetSource(referenceId));
 		if (consumedFile.type !== 'asset') {
 			return error(
-				errFailedValidation(
+				logFailedValidation(
 					`Asset sources can only be set for emitted assets but "${referenceId}" is an emitted chunk.`
 				)
 			);
 		}
 		if (consumedFile.source !== undefined) {
-			return error(errAssetSourceAlreadySet(consumedFile.name || referenceId));
+			return error(logAssetSourceAlreadySet(consumedFile.name || referenceId));
 		}
 		const source = getValidSource(requestedSource, consumedFile, referenceId);
-		if (this.bundle) {
-			this.finalizeAsset(consumedFile, source, referenceId, this.bundle);
+		if (this.output) {
+			this.finalizeAdditionalAsset(consumedFile, source, this.output);
 		} else {
 			consumedFile.source = source;
+			for (const emitter of this.outputFileEmitters) {
+				emitter.finalizeAdditionalAsset(consumedFile, source, emitter.output!);
+			}
 		}
+	};
+
+	public setChunkInformation = (facadeChunkByModule: ReadonlyMap<Module, Chunk>): void => {
+		this.facadeChunkByModule = facadeChunkByModule;
 	};
 
 	public setOutputBundle = (
-		outputBundle: OutputBundleWithPlaceholders,
-		outputOptions: NormalizedOutputOptions,
-		facadeChunkByModule: ReadonlyMap<Module, Chunk>
+		bundle: OutputBundleWithPlaceholders,
+		outputOptions: NormalizedOutputOptions
 	): void => {
-		this.outputOptions = outputOptions;
-		this.bundle = outputBundle;
-		this.facadeChunkByModule = facadeChunkByModule;
+		const getHash = hasherByType[outputOptions.hashCharacters];
+		const output = (this.output = {
+			bundle,
+			fileNamesBySourceHash: new Map<string, string>(),
+			getHash,
+			outputOptions
+		});
 		for (const emittedFile of this.filesByReferenceId.values()) {
 			if (emittedFile.fileName) {
-				reserveFileNameInBundle(emittedFile.fileName, this.bundle, this.options.onwarn);
+				reserveFileNameInBundle(emittedFile.fileName, output, this.options.onLog);
 			}
 		}
-		for (const [referenceId, consumedFile] of this.filesByReferenceId.entries()) {
+		const consumedAssetsByHash = new Map<string, ConsumedAsset[]>();
+		for (const consumedFile of this.filesByReferenceId.values()) {
 			if (consumedFile.type === 'asset' && consumedFile.source !== undefined) {
-				this.finalizeAsset(consumedFile, consumedFile.source, referenceId, this.bundle);
+				if (consumedFile.fileName) {
+					this.finalizeAdditionalAsset(consumedFile, consumedFile.source, output);
+				} else {
+					const sourceHash = getHash(consumedFile.source);
+					getOrCreate(consumedAssetsByHash, sourceHash, getNewArray).push(consumedFile);
+				}
+			} else if (consumedFile.type === 'prebuilt-chunk') {
+				this.output.bundle[consumedFile.fileName] = this.createPrebuiltChunk(consumedFile);
 			}
+		}
+		for (const [sourceHash, consumedFiles] of consumedAssetsByHash) {
+			this.finalizeAssetsWithSameSource(consumedFiles, sourceHash, output);
 		}
 	};
 
+	private addOutputFileEmitter(outputFileEmitter: FileEmitter) {
+		this.outputFileEmitters.push(outputFileEmitter);
+	}
+
 	private assignReferenceId(file: ConsumedFile, idBase: string): string {
-		let referenceId: string | undefined;
+		let referenceId = idBase;
+
 		do {
-			const hash = createHash();
-			if (referenceId) {
-				hash.update(referenceId);
-			} else {
-				hash.update(idBase);
-			}
-			referenceId = hash.digest('hex').substr(0, 8);
-		} while (this.filesByReferenceId.has(referenceId));
+			referenceId = getHash64(referenceId).slice(0, 8).replaceAll('-', '$');
+		} while (
+			this.filesByReferenceId.has(referenceId) ||
+			this.outputFileEmitters.some(({ filesByReferenceId }) => filesByReferenceId.has(referenceId))
+		);
+		file.referenceId = referenceId;
 		this.filesByReferenceId.set(referenceId, file);
+		for (const { filesByReferenceId } of this.outputFileEmitters) {
+			filesByReferenceId.set(referenceId, file);
+		}
 		return referenceId;
+	}
+
+	private createPrebuiltChunk(prebuiltChunk: ConsumedPrebuiltChunk): OutputChunk {
+		return {
+			code: prebuiltChunk.code,
+			dynamicImports: [],
+			exports: prebuiltChunk.exports || [],
+			facadeModuleId: null,
+			fileName: prebuiltChunk.fileName,
+			implicitlyLoadedBefore: [],
+			importedBindings: {},
+			imports: [],
+			isDynamicEntry: false,
+			isEntry: false,
+			isImplicitEntry: false,
+			map: prebuiltChunk.map || null,
+			moduleIds: [],
+			modules: {},
+			name: prebuiltChunk.fileName,
+			preliminaryFileName: prebuiltChunk.fileName,
+			referencedFiles: [],
+			sourcemapFileName: prebuiltChunk.sourcemapFileName || null,
+			type: 'chunk'
+		};
 	}
 
 	private emitAsset(emittedAsset: EmittedFile): string {
 		const source =
-			typeof emittedAsset.source !== 'undefined'
-				? getValidSource(emittedAsset.source, emittedAsset, null)
-				: undefined;
+			emittedAsset.source === undefined
+				? undefined
+				: getValidSource(emittedAsset.source, emittedAsset, null);
+		const originalFileName = emittedAsset.originalFileName || null;
+		if (typeof originalFileName === 'string') {
+			this.graph.watchFiles[originalFileName] = true;
+		}
 		const consumedAsset: ConsumedAsset = {
 			fileName: emittedAsset.fileName,
 			name: emittedAsset.name,
+			needsCodeReference: !!emittedAsset.needsCodeReference,
+			originalFileName,
+			referenceId: '',
 			source,
 			type: 'asset'
 		};
 		const referenceId = this.assignReferenceId(
 			consumedAsset,
-			emittedAsset.fileName || emittedAsset.name || emittedAsset.type
+			emittedAsset.fileName || emittedAsset.name || String(this.nextIdBase++)
 		);
-		if (this.bundle) {
-			if (emittedAsset.fileName) {
-				reserveFileNameInBundle(emittedAsset.fileName, this.bundle, this.options.onwarn);
-			}
-			if (source !== undefined) {
-				this.finalizeAsset(consumedAsset, source, referenceId, this.bundle);
+		if (this.output) {
+			this.emitAssetWithReferenceId(consumedAsset, this.output);
+		} else {
+			for (const fileEmitter of this.outputFileEmitters) {
+				fileEmitter.emitAssetWithReferenceId(consumedAsset, fileEmitter.output!);
 			}
 		}
 		return referenceId;
 	}
 
+	private emitAssetWithReferenceId(
+		consumedAsset: Readonly<ConsumedAsset>,
+		output: FileEmitterOutput
+	) {
+		const { fileName, source } = consumedAsset;
+		if (fileName) {
+			reserveFileNameInBundle(fileName, output, this.options.onLog);
+		}
+		if (source !== undefined) {
+			this.finalizeAdditionalAsset(consumedAsset, source, output);
+		}
+	}
+
 	private emitChunk(emittedChunk: EmittedFile): string {
 		if (this.graph.phase > BuildPhase.LOAD_AND_PARSE) {
-			return error(errInvalidRollupPhaseForChunkEmission());
+			return error(logInvalidRollupPhaseForChunkEmission());
 		}
 		if (typeof emittedChunk.id !== 'string') {
 			return error(
-				errFailedValidation(
+				logFailedValidation(
 					`Emitted chunks need to have a valid string id, received "${emittedChunk.id}"`
 				)
 			);
@@ -304,6 +425,7 @@ export class FileEmitter {
 			fileName: emittedChunk.fileName,
 			module: null,
 			name: emittedChunk.name || emittedChunk.id,
+			referenceId: '',
 			type: 'chunk'
 		};
 		this.graph.moduleLoader
@@ -317,69 +439,207 @@ export class FileEmitter {
 		return this.assignReferenceId(consumedChunk, emittedChunk.id);
 	}
 
-	private finalizeAsset(
-		consumedFile: ConsumedFile,
+	private emitPrebuiltChunk(
+		emitPrebuiltChunk: Omit<EmittedFile, 'fileName' | 'name'> &
+			Pick<EmittedPrebuiltChunk, 'exports' | 'map'>
+	): string {
+		if (typeof emitPrebuiltChunk.code !== 'string') {
+			return error(
+				logFailedValidation(
+					`Emitted prebuilt chunks need to have a valid string code, received "${emitPrebuiltChunk.code}".`
+				)
+			);
+		}
+		if (
+			typeof emitPrebuiltChunk.fileName !== 'string' ||
+			isPathFragment(emitPrebuiltChunk.fileName)
+		) {
+			return error(
+				logFailedValidation(
+					`The "fileName" property of emitted prebuilt chunks must be strings that are neither absolute nor relative paths, received "${emitPrebuiltChunk.fileName}".`
+				)
+			);
+		}
+		const consumedPrebuiltChunk: ConsumedPrebuiltChunk = {
+			code: emitPrebuiltChunk.code,
+			exports: emitPrebuiltChunk.exports,
+			fileName: emitPrebuiltChunk.fileName,
+			map: emitPrebuiltChunk.map,
+			referenceId: '',
+			type: 'prebuilt-chunk'
+		};
+		const referenceId = this.assignReferenceId(
+			consumedPrebuiltChunk,
+			consumedPrebuiltChunk.fileName
+		);
+		if (this.output) {
+			this.output.bundle[consumedPrebuiltChunk.fileName] =
+				this.createPrebuiltChunk(consumedPrebuiltChunk);
+		}
+		return referenceId;
+	}
+
+	private finalizeAdditionalAsset(
+		consumedFile: Readonly<ConsumedAsset>,
 		source: string | Uint8Array,
-		referenceId: string,
-		bundle: OutputBundleWithPlaceholders
+		{ bundle, fileNamesBySourceHash, getHash, outputOptions }: FileEmitterOutput
 	): void {
-		const fileName =
-			consumedFile.fileName ||
-			findExistingAssetFileNameWithSource(bundle, source) ||
-			generateAssetFileName(consumedFile.name, source, this.outputOptions!, bundle);
+		let { fileName, name, needsCodeReference, originalFileName, referenceId } = consumedFile;
+
+		// Deduplicate assets if an explicit fileName is not provided
+		if (!fileName) {
+			const sourceHash = getHash(source);
+			fileName = fileNamesBySourceHash.get(sourceHash);
+			if (!fileName) {
+				fileName = generateAssetFileName(
+					name,
+					name ? [name] : [],
+					source,
+					originalFileName,
+					originalFileName ? [originalFileName] : [],
+					sourceHash,
+					outputOptions,
+					bundle,
+					this.options
+				);
+				fileNamesBySourceHash.set(sourceHash, fileName);
+			}
+		}
 
 		// We must not modify the original assets to avoid interaction between outputs
 		const assetWithFileName = { ...consumedFile, fileName, source };
 		this.filesByReferenceId.set(referenceId, assetWithFileName);
+
+		const existingAsset = bundle[fileName];
+		if (existingAsset?.type === 'asset') {
+			existingAsset.needsCodeReference &&= needsCodeReference;
+			if (name) {
+				existingAsset.names.push(name);
+			}
+			if (originalFileName) {
+				existingAsset.originalFileNames.push(originalFileName);
+			}
+		} else {
+			const { options } = this;
+			bundle[fileName] = {
+				fileName,
+				get name() {
+					// Additionally, this should be non-enumerable in the next major
+					warnDeprecation(
+						'Accessing the "name" property of emitted assets in the bundle is deprecated. Use the "names" property instead.',
+						URL_GENERATEBUNDLE,
+						false,
+						options
+					);
+					return name;
+				},
+				names: name ? [name] : [],
+				needsCodeReference,
+				get originalFileName() {
+					// Additionally, this should be non-enumerable in the next major
+					warnDeprecation(
+						'Accessing the "originalFileName" property of emitted assets in the bundle is deprecated. Use the "originalFileNames" property instead.',
+						URL_GENERATEBUNDLE,
+						false,
+						options
+					);
+					return originalFileName;
+				},
+				originalFileNames: originalFileName ? [originalFileName] : [],
+				source,
+				type: 'asset'
+			};
+		}
+	}
+
+	private finalizeAssetsWithSameSource(
+		consumedFiles: readonly ConsumedAsset[],
+		sourceHash: string,
+		{ bundle, fileNamesBySourceHash, outputOptions }: FileEmitterOutput
+	): void {
+		const { names, originalFileNames } = getNamesFromAssets(consumedFiles);
+		let fileName = '';
+		let usedConsumedFile: ConsumedAsset;
+		let needsCodeReference = true;
+		for (const consumedFile of consumedFiles) {
+			needsCodeReference &&= consumedFile.needsCodeReference;
+			const assetFileName = generateAssetFileName(
+				consumedFile.name,
+				names,
+				consumedFile.source!,
+				consumedFile.originalFileName,
+				originalFileNames,
+				sourceHash,
+				outputOptions,
+				bundle,
+				this.options
+			);
+			if (
+				!fileName ||
+				assetFileName.length < fileName.length ||
+				(assetFileName.length === fileName.length && assetFileName < fileName)
+			) {
+				fileName = assetFileName;
+				usedConsumedFile = consumedFile;
+			}
+		}
+		fileNamesBySourceHash.set(sourceHash, fileName);
+
+		for (const consumedFile of consumedFiles) {
+			// We must not modify the original assets to avoid interaction between outputs
+			const assetWithFileName = { ...consumedFile, fileName };
+			this.filesByReferenceId.set(consumedFile.referenceId, assetWithFileName);
+		}
+
 		const { options } = this;
 		bundle[fileName] = {
 			fileName,
-			get isAsset(): true {
+			get name() {
+				// Additionally, this should be non-enumerable in the next major
 				warnDeprecation(
-					'Accessing "isAsset" on files in the bundle is deprecated, please use "type === \'asset\'" instead',
-					true,
+					'Accessing the "name" property of emitted assets in the bundle is deprecated. Use the "names" property instead.',
+					URL_GENERATEBUNDLE,
+					false,
 					options
 				);
-
-				return true;
+				return usedConsumedFile!.name;
 			},
-			name: consumedFile.name,
-			source,
+			names,
+			needsCodeReference,
+			get originalFileName() {
+				// Additionally, this should be non-enumerable in the next major
+				warnDeprecation(
+					'Accessing the "originalFileName" property of emitted assets in the bundle is deprecated. Use the "originalFileNames" property instead.',
+					URL_GENERATEBUNDLE,
+					false,
+					options
+				);
+				return usedConsumedFile!.originalFileName;
+			},
+			originalFileNames,
+			source: usedConsumedFile!.source!,
 			type: 'asset'
 		};
 	}
 }
 
-function findExistingAssetFileNameWithSource(
-	bundle: OutputBundleWithPlaceholders,
-	source: string | Uint8Array
-): string | null {
-	for (const [fileName, outputFile] of Object.entries(bundle)) {
-		if (outputFile.type === 'asset' && areSourcesEqual(source, outputFile.source)) return fileName;
-	}
-	return null;
-}
-
-function areSourcesEqual(
-	sourceA: string | Uint8Array | Buffer,
-	sourceB: string | Uint8Array | Buffer
-): boolean {
-	if (typeof sourceA === 'string') {
-		return sourceA === sourceB;
-	}
-	if (typeof sourceB === 'string') {
-		return false;
-	}
-	if ('equals' in sourceA) {
-		return sourceA.equals(sourceB);
-	}
-	if (sourceA.length !== sourceB.length) {
-		return false;
-	}
-	for (let index = 0; index < sourceA.length; index++) {
-		if (sourceA[index] !== sourceB[index]) {
-			return false;
+function getNamesFromAssets(consumedFiles: readonly ConsumedAsset[]): {
+	names: string[];
+	originalFileNames: string[];
+} {
+	const names: string[] = [];
+	const originalFileNames: string[] = [];
+	for (const { name, originalFileName } of consumedFiles) {
+		if (typeof name === 'string') {
+			names.push(name);
+		}
+		if (originalFileName) {
+			originalFileNames.push(originalFileName);
 		}
 	}
-	return true;
+	originalFileNames.sort();
+	// Sort by length first and then alphabetically so that the order is stable
+	// and the shortest names come first
+	names.sort((a, b) => a.length - b.length || (a > b ? 1 : a === b ? 0 : -1));
+	return { names, originalFileNames };
 }

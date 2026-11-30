@@ -1,18 +1,20 @@
-const { unlinkSync, writeFileSync } = require('fs');
-const path = require('path');
-const { atomicWriteFileSync } = require('../../../../utils');
+const { unlinkSync, writeFileSync } = require('node:fs');
+const path = require('node:path');
+const { atomicWriteFileSync } = require('../../../../testHelpers');
 
 let configFile;
 
-module.exports = {
+module.exports = defineTest({
 	description: 'keeps watching the config file in case the initial file contains an error',
-	command: 'rollup -cw',
+	retry: true,
+	spawnArgs: ['-cw'],
 	before() {
-		configFile = path.join(__dirname, 'rollup.config.js');
+		configFile = path.join(__dirname, 'rollup.config.mjs');
 		writeFileSync(configFile, 'throw new Error("Config contains initial errors");');
 	},
 	after() {
-		unlinkSync(configFile);
+		// synchronous sometimes does not seem to work, probably because the watch is not yet removed properly
+		setTimeout(() => unlinkSync(configFile), 300);
 	},
 	async abortOnStderr(data) {
 		if (data.includes('Config contains initial errors')) {
@@ -33,4 +35,4 @@ module.exports = {
 			return true;
 		}
 	}
-};
+});

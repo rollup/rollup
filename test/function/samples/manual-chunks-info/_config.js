@@ -1,24 +1,167 @@
-const assert = require('assert');
-const path = require('path');
+const assert = require('node:assert');
+const path = require('node:path');
+const { getObject } = require('../../../testHelpers');
 
 function getId(name) {
 	return path.join(__dirname, `${name}.js`);
 }
 
-module.exports = {
+module.exports = defineTest({
 	description: 'provides additional chunk information to a manualChunks function',
 	options: {
 		external: 'external',
 		output: {
 			manualChunks(id, { getModuleIds, getModuleInfo }) {
 				assert.deepStrictEqual(
-					[...getModuleIds()],
-					[getId('main'), 'external', getId('lib'), getId('dynamic')]
-				);
-				assert.deepStrictEqual(
-					JSON.parse(JSON.stringify([...getModuleIds()].map(id => getModuleInfo(id)))),
-					[
-						{
+					getObject(
+						[...getModuleIds()]
+							.sort()
+							.map(id => [id, JSON.parse(JSON.stringify(getModuleInfo(id)))])
+					),
+					{
+						[getId('dynamic')]: {
+							id: getId('dynamic'),
+							attributes: {},
+							ast: {
+								type: 'Program',
+								start: 0,
+								end: 88,
+								body: [
+									{
+										type: 'ExportNamedDeclaration',
+										start: 0,
+										end: 42,
+										attributes: [],
+										declaration: {
+											type: 'VariableDeclaration',
+											start: 7,
+											end: 42,
+											declarations: [
+												{
+													type: 'VariableDeclarator',
+													start: 13,
+													end: 41,
+													id: { type: 'Identifier', start: 13, end: 20, name: 'promise' },
+													init: {
+														type: 'ImportExpression',
+														start: 23,
+														end: 41,
+														options: null,
+														source: {
+															type: 'Literal',
+															start: 30,
+															end: 40,
+															value: 'external',
+															raw: "'external'"
+														}
+													}
+												}
+											],
+											kind: 'const'
+										},
+										specifiers: [],
+										source: null
+									},
+									{
+										type: 'ExportNamedDeclaration',
+										start: 43,
+										end: 87,
+										attributes: [],
+										declaration: null,
+										specifiers: [
+											{
+												type: 'ExportSpecifier',
+												start: 52,
+												end: 71,
+												local: { type: 'Identifier', start: 52, end: 59, name: 'default' },
+												exported: { type: 'Identifier', start: 63, end: 71, name: 'internal' }
+											}
+										],
+										source: { type: 'Literal', start: 79, end: 86, value: './lib', raw: "'./lib'" }
+									}
+								],
+								sourceType: 'module'
+							},
+							code: "export const promise = import('external');\nexport { default as internal } from './lib';\n",
+							dynamicallyImportedIdResolutions: [
+								{
+									attributes: {},
+									external: true,
+									id: 'external',
+									meta: {},
+									moduleSideEffects: true,
+									resolvedBy: 'rollup',
+									syntheticNamedExports: false
+								}
+							],
+							dynamicallyImportedIds: ['external'],
+							dynamicImporters: [getId('main')],
+							exportedBindings: { '.': ['promise'], './lib': ['internal'] },
+							exports: ['promise', 'internal'],
+							hasDefaultExport: false,
+							moduleSideEffects: true,
+							implicitlyLoadedAfterOneOf: [],
+							implicitlyLoadedBefore: [],
+							importedIdResolutions: [
+								{
+									attributes: {},
+									external: false,
+									id: getId('lib'),
+									meta: {},
+									moduleSideEffects: true,
+									resolvedBy: 'rollup',
+									syntheticNamedExports: false
+								}
+							],
+							importedIds: [getId('lib')],
+							importers: [],
+							isEntry: false,
+							isExternal: false,
+							isIncluded: true,
+							meta: {},
+							safeVariableNames: null,
+							syntheticNamedExports: false
+						},
+						[getId('lib')]: {
+							id: getId('lib'),
+							attributes: {},
+							ast: {
+								type: 'Program',
+								start: 0,
+								end: 19,
+								body: [
+									{
+										type: 'ExportDefaultDeclaration',
+										start: 0,
+										end: 18,
+										declaration: { type: 'Literal', start: 15, end: 17, value: 42, raw: '42' }
+									}
+								],
+								sourceType: 'module'
+							},
+							code: 'export default 42;\n',
+							dynamicallyImportedIdResolutions: [],
+							dynamicallyImportedIds: [],
+							dynamicImporters: [],
+							exportedBindings: { '.': ['default'] },
+							exports: ['default'],
+							hasDefaultExport: true,
+							moduleSideEffects: true,
+							implicitlyLoadedAfterOneOf: [],
+							implicitlyLoadedBefore: [],
+							importedIdResolutions: [],
+							importedIds: [],
+							importers: [getId('dynamic'), getId('main')],
+							isEntry: false,
+							isExternal: false,
+							isIncluded: true,
+							meta: {},
+							safeVariableNames: null,
+							syntheticNamedExports: false
+						},
+						[getId('main')]: {
+							id: getId('main'),
+							attributes: {},
 							ast: {
 								type: 'Program',
 								start: 0,
@@ -28,6 +171,7 @@ module.exports = {
 										type: 'ExportNamedDeclaration',
 										start: 0,
 										end: 43,
+										attributes: [],
 										declaration: {
 											type: 'VariableDeclaration',
 											start: 7,
@@ -42,6 +186,7 @@ module.exports = {
 														type: 'ImportExpression',
 														start: 23,
 														end: 42,
+														options: null,
 														source: {
 															type: 'Literal',
 															start: 30,
@@ -61,6 +206,7 @@ module.exports = {
 										type: 'ExportNamedDeclaration',
 										start: 44,
 										end: 85,
+										attributes: [],
 										declaration: null,
 										specifiers: [
 											{
@@ -77,6 +223,7 @@ module.exports = {
 										type: 'ExportNamedDeclaration',
 										start: 86,
 										end: 122,
+										attributes: [],
 										declaration: null,
 										specifiers: [
 											{
@@ -101,33 +248,44 @@ module.exports = {
 							code: "export const promise = import('./dynamic');\nexport { default as value } from './lib';\nexport { external } from 'external';\n",
 							dynamicallyImportedIdResolutions: [
 								{
+									attributes: {},
 									external: false,
 									id: getId('dynamic'),
 									meta: {},
 									moduleSideEffects: true,
+									resolvedBy: 'rollup',
 									syntheticNamedExports: false
 								}
 							],
 							dynamicallyImportedIds: [getId('dynamic')],
 							dynamicImporters: [],
+							exportedBindings: {
+								'.': ['promise'],
+								'./lib': ['value'],
+								external: ['external']
+							},
+							exports: ['promise', 'value', 'external'],
 							hasDefaultExport: false,
-							hasModuleSideEffects: true,
-							id: getId('main'),
+							moduleSideEffects: true,
 							implicitlyLoadedAfterOneOf: [],
 							implicitlyLoadedBefore: [],
 							importedIdResolutions: [
 								{
+									attributes: {},
 									external: false,
 									id: getId('lib'),
 									meta: {},
 									moduleSideEffects: true,
+									resolvedBy: 'rollup',
 									syntheticNamedExports: false
 								},
 								{
+									attributes: {},
 									external: true,
 									id: 'external',
 									meta: {},
 									moduleSideEffects: true,
+									resolvedBy: 'rollup',
 									syntheticNamedExports: false
 								}
 							],
@@ -137,17 +295,21 @@ module.exports = {
 							isExternal: false,
 							isIncluded: true,
 							meta: {},
+							safeVariableNames: null,
 							syntheticNamedExports: false
 						},
-						{
+						external: {
+							id: 'external',
+							attributes: {},
 							ast: null,
 							code: null,
 							dynamicallyImportedIdResolutions: [],
 							dynamicallyImportedIds: [],
 							dynamicImporters: [getId('dynamic')],
+							exportedBindings: null,
+							exports: null,
 							hasDefaultExport: null,
-							hasModuleSideEffects: true,
-							id: 'external',
+							moduleSideEffects: true,
 							implicitlyLoadedAfterOneOf: [],
 							implicitlyLoadedBefore: [],
 							importedIdResolutions: [],
@@ -157,136 +319,12 @@ module.exports = {
 							isExternal: true,
 							isIncluded: null,
 							meta: {},
-							syntheticNamedExports: false
-						},
-						{
-							ast: {
-								type: 'Program',
-								start: 0,
-								end: 19,
-								body: [
-									{
-										type: 'ExportDefaultDeclaration',
-										start: 0,
-										end: 18,
-										declaration: { type: 'Literal', start: 15, end: 17, value: 42, raw: '42' }
-									}
-								],
-								sourceType: 'module'
-							},
-							code: 'export default 42;\n',
-							dynamicallyImportedIdResolutions: [],
-							dynamicallyImportedIds: [],
-							dynamicImporters: [],
-							hasDefaultExport: true,
-							hasModuleSideEffects: true,
-							id: getId('lib'),
-							implicitlyLoadedAfterOneOf: [],
-							implicitlyLoadedBefore: [],
-							importedIdResolutions: [],
-							importedIds: [],
-							importers: [getId('dynamic'), getId('main')],
-							isEntry: false,
-							isExternal: false,
-							isIncluded: true,
-							meta: {},
-							syntheticNamedExports: false
-						},
-						{
-							ast: {
-								type: 'Program',
-								start: 0,
-								end: 88,
-								body: [
-									{
-										type: 'ExportNamedDeclaration',
-										start: 0,
-										end: 42,
-										declaration: {
-											type: 'VariableDeclaration',
-											start: 7,
-											end: 42,
-											declarations: [
-												{
-													type: 'VariableDeclarator',
-													start: 13,
-													end: 41,
-													id: { type: 'Identifier', start: 13, end: 20, name: 'promise' },
-													init: {
-														type: 'ImportExpression',
-														start: 23,
-														end: 41,
-														source: {
-															type: 'Literal',
-															start: 30,
-															end: 40,
-															value: 'external',
-															raw: "'external'"
-														}
-													}
-												}
-											],
-											kind: 'const'
-										},
-										specifiers: [],
-										source: null
-									},
-									{
-										type: 'ExportNamedDeclaration',
-										start: 43,
-										end: 87,
-										declaration: null,
-										specifiers: [
-											{
-												type: 'ExportSpecifier',
-												start: 52,
-												end: 71,
-												local: { type: 'Identifier', start: 52, end: 59, name: 'default' },
-												exported: { type: 'Identifier', start: 63, end: 71, name: 'internal' }
-											}
-										],
-										source: { type: 'Literal', start: 79, end: 86, value: './lib', raw: "'./lib'" }
-									}
-								],
-								sourceType: 'module'
-							},
-							code: "export const promise = import('external');\nexport { default as internal } from './lib';\n",
-							dynamicallyImportedIdResolutions: [
-								{
-									external: true,
-									id: 'external',
-									meta: {},
-									moduleSideEffects: true,
-									syntheticNamedExports: false
-								}
-							],
-							dynamicallyImportedIds: ['external'],
-							dynamicImporters: [getId('main')],
-							hasDefaultExport: false,
-							hasModuleSideEffects: true,
-							id: getId('dynamic'),
-							implicitlyLoadedAfterOneOf: [],
-							implicitlyLoadedBefore: [],
-							importedIdResolutions: [
-								{
-									external: false,
-									id: getId('lib'),
-									meta: {},
-									moduleSideEffects: true,
-									syntheticNamedExports: false
-								}
-							],
-							importedIds: [getId('lib')],
-							importers: [],
-							isEntry: false,
-							isExternal: false,
-							isIncluded: true,
-							meta: {},
+							safeVariableNames: null,
 							syntheticNamedExports: false
 						}
-					]
+					}
 				);
 			}
 		}
 	}
-};
+});

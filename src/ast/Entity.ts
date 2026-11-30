@@ -1,7 +1,8 @@
-import { HasEffectsContext } from './ExecutionContext';
-import { ObjectPath } from './utils/PathTracker';
+import type { HasEffectsContext } from './ExecutionContext';
+import type { NodeInteractionAssigned } from './NodeInteractions';
+import type { ObjectPath } from './utils/PathTracker';
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface Entity {}
 
 export interface WritableEntity extends Entity {
@@ -12,5 +13,10 @@ export interface WritableEntity extends Entity {
 	 * expression of this node is reassigned as well.
 	 */
 	deoptimizePath(path: ObjectPath): void;
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean;
+
+	hasEffectsOnInteractionAtPath(
+		path: ObjectPath,
+		interaction: NodeInteractionAssigned,
+		context: HasEffectsContext
+	): boolean;
 }

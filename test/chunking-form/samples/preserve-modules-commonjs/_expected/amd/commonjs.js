@@ -1,16 +1,20 @@
-define(['external', './other', './_virtual/other.js_commonjs-exports'], (function (require$$0, other$1, other) { 'use strict';
+define(['exports', 'external', './other'], (function (exports, require$$0, other) { 'use strict';
 
-	function _interopDefaultLegacy (e) { return e && typeof e === 'object' && 'default' in e ? e : { 'default': e }; }
+	var commonjs;
+	var hasRequiredCommonjs;
 
-	var require$$0__default = /*#__PURE__*/_interopDefaultLegacy(require$$0);
+	function requireCommonjs () {
+		if (hasRequiredCommonjs) return commonjs;
+		hasRequiredCommonjs = 1;
+		const external = require$$0;
+		const { value } = other.__require();
 
-	const external = require$$0__default["default"];
-	const { value } = other.__exports;
+		console.log(external, value);
 
-	console.log(external, value);
+		commonjs = 42;
+		return commonjs;
+	}
 
-	var commonjs = 42;
-
-	return commonjs;
+	exports.__require = requireCommonjs;
 
 }));

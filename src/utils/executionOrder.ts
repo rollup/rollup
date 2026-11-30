@@ -1,6 +1,5 @@
 import type ExternalModule from '../ExternalModule';
 import Module from '../Module';
-import relativeId from './relativeId';
 
 interface OrderedExecutionUnit {
 	execIndex: number;
@@ -13,6 +12,13 @@ export function sortByExecutionOrder(units: OrderedExecutionUnit[]): void {
 	units.sort(compareExecIndex);
 }
 
+// This process is currently faulty in so far as it only takes the first entry
+// module into account and assumes that dynamic imports are imported in a
+// certain order.
+// A better algorithm would follow every possible execution path and mark which
+// modules are executed before or after which other modules. THen the chunking
+// would need to take care that in each chunk, all modules are always executed
+// in the same sequence.
 export function analyseModuleExecution(entryModules: readonly Module[]): {
 	cyclePaths: string[][];
 	orderedModules: Module[];
@@ -24,25 +30,35 @@ export function analyseModuleExecution(entryModules: readonly Module[]): {
 	const parents = new Map<Module | ExternalModule, Module | null>();
 	const orderedModules: Module[] = [];
 
+	const handleSyncLoadedModule = (module: Module | ExternalModule, parent: Module) => {
+		if (parents.has(module)) {
+			if (!analysedModules.has(module)) {
+				cyclePaths.push(getCyclePath(module as Module, parent, parents));
+			}
+			return;
+		}
+		parents.set(module, parent);
+		analyseModule(module);
+	};
+
 	const analyseModule = (module: Module | ExternalModule) => {
 		if (module instanceof Module) {
 			for (const dependency of module.dependencies) {
-				if (parents.has(dependency)) {
-					if (!analysedModules.has(dependency)) {
-						cyclePaths.push(getCyclePath(dependency as Module, module, parents));
-					}
-					continue;
-				}
-				parents.set(dependency, module);
-				analyseModule(dependency);
+				handleSyncLoadedModule(dependency, module);
 			}
 
 			for (const dependency of module.implicitlyLoadedBefore) {
 				dynamicImports.add(dependency);
 			}
-			for (const { resolution } of module.dynamicImports) {
+			for (const {
+				node: { resolution, scope }
+			} of module.dynamicImports) {
 				if (resolution instanceof Module) {
-					dynamicImports.add(resolution);
+					if (scope.context.usesTopLevelAwait) {
+						handleSyncLoadedModule(resolution, module);
+					} else {
+						dynamicImports.add(resolution);
+					}
 				}
 			}
 			orderedModules.push(module);
@@ -52,16 +68,16 @@ export function analyseModuleExecution(entryModules: readonly Module[]): {
 		analysedModules.add(module);
 	};
 
-	for (const curEntry of entryModules) {
-		if (!parents.has(curEntry)) {
-			parents.set(curEntry, null);
-			analyseModule(curEntry);
+	for (const currentEntry of entryModules) {
+		if (!parents.has(currentEntry)) {
+			parents.set(currentEntry, null);
+			analyseModule(currentEntry);
 		}
 	}
-	for (const curEntry of dynamicImports) {
-		if (!parents.has(curEntry)) {
-			parents.set(curEntry, null);
-			analyseModule(curEntry);
+	for (const currentEntry of dynamicImports) {
+		if (!parents.has(currentEntry)) {
+			parents.set(currentEntry, null);
+			analyseModule(currentEntry);
 		}
 	}
 
@@ -74,12 +90,12 @@ function getCyclePath(
 	parents: ReadonlyMap<Module | ExternalModule, Module | null>
 ): string[] {
 	const cycleSymbol = Symbol(module.id);
-	const path = [relativeId(module.id)];
+	const path = [module.id];
 	let nextModule = parent;
 	module.cycles.add(cycleSymbol);
 	while (nextModule !== module) {
 		nextModule.cycles.add(cycleSymbol);
-		path.push(relativeId(nextModule.id));
+		path.push(nextModule.id);
 		nextModule = parents.get(nextModule)!;
 	}
 	path.push(path[0]);

@@ -1,18 +1,18 @@
-const { unlinkSync } = require('fs');
-const path = require('path');
-const { assertIncludes } = require('../../../utils.js');
+const { unlinkSync } = require('node:fs');
+const path = require('node:path');
+const { assertIncludes } = require('../../../testHelpers.js');
 
-module.exports = {
+module.exports = defineTest({
 	description: 'displays warnings for broken sourcemaps',
-	command: 'rollup -c',
+	spawnArgs: ['-c'],
 	stderr: stderr => {
 		unlinkSync(path.resolve(__dirname, 'bundle'));
 		unlinkSync(path.resolve(__dirname, 'bundle.map'));
 		assertIncludes(
 			stderr,
 			'(!) Broken sourcemap\n' +
-				'https://rollupjs.org/guide/en/#warning-sourcemap-is-likely-to-be-incorrect\n' +
-				'Plugins that transform code (such as "test-plugin1") should generate accompanying sourcemaps\n'
+				'https://rollupjs.org/troubleshooting/#warning-sourcemap-is-likely-to-be-incorrect\n' +
+				'Plugins that transform code (such as "test-plugin1") should generate accompanying sourcemaps.\n'
 		);
 	}
-};
+});

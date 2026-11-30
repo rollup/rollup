@@ -1,20 +1,22 @@
-import { promises as fs, type FSWatcher } from 'fs';
-import process from 'process';
+import type { FSWatcher } from 'chokidar';
 import chokidar from 'chokidar';
 import dateTime from 'date-time';
+import { readFile } from 'node:fs/promises';
+import process from 'node:process';
 import ms from 'pretty-ms';
-import onExit from 'signal-exit';
+import { onExit } from 'signal-exit';
 import * as rollup from '../../src/node-entry';
 import type { MergedRollupOptions, RollupWatcher } from '../../src/rollup/types';
 import { bold, cyan, green, underline } from '../../src/utils/colors';
 import relativeId from '../../src/utils/relativeId';
 import { handleError, stderr } from '../logging';
-import type { BatchWarnings } from './batchWarnings';
 import { getConfigPath } from './getConfigPath';
-import loadAndParseConfigFile from './loadConfigFile';
+import { loadConfigFile } from './loadConfigFile';
+import type { BatchWarnings } from './loadConfigFileType';
 import loadConfigFromCommand from './loadConfigFromCommand';
 import { getResetScreen } from './resetScreen';
 import { printTimings } from './timings';
+import { createWatchHooks } from './watchHooks';
 
 export async function watch(command: Record<string, any>): Promise<void> {
 	process.env.ROLLUP_WATCH = 'true';
@@ -24,13 +26,10 @@ export async function watch(command: Record<string, any>): Promise<void> {
 	let configWatcher: FSWatcher;
 	let resetScreen: (heading: string) => void;
 	const configFile = command.config ? await getConfigPath(command.config) : null;
+	const runWatchHook = createWatchHooks(command);
 
 	onExit(close);
-	process.on('uncaughtException', close);
-	if (!process.stdin.isTTY) {
-		process.stdin.on('end', close);
-		process.stdin.resume();
-	}
+	process.on('uncaughtException', closeWithError);
 
 	async function loadConfigFromFileAndTrack(configFile: string): Promise<void> {
 		let configFileData: string | null = null;
@@ -41,7 +40,7 @@ export async function watch(command: Record<string, any>): Promise<void> {
 
 		async function reloadConfigFile() {
 			try {
-				const newConfigFileData = await fs.readFile(configFile, 'utf8');
+				const newConfigFileData = await readFile(configFile, 'utf8');
 				if (newConfigFileData === configFileData) {
 					return;
 				}
@@ -51,16 +50,16 @@ export async function watch(command: Record<string, any>): Promise<void> {
 					stderr(`\nReloading updated config...`);
 				}
 				configFileData = newConfigFileData;
-				const { options, warnings } = await loadAndParseConfigFile(configFile, command);
+				const { options, warnings } = await loadConfigFile(configFile, command, true);
 				if (currentConfigFileRevision !== configFileRevision) {
 					return;
 				}
 				if (watcher) {
-					watcher.close();
+					await watcher.close();
 				}
 				start(options, warnings);
-			} catch (err: any) {
-				handleError(err, true);
+			} catch (error: any) {
+				handleError(error, true);
 			}
 		}
 	}
@@ -68,34 +67,35 @@ export async function watch(command: Record<string, any>): Promise<void> {
 	if (configFile) {
 		await loadConfigFromFileAndTrack(configFile);
 	} else {
-		const { options, warnings } = await loadConfigFromCommand(command);
-		start(options, warnings);
+		const { options, warnings } = await loadConfigFromCommand(command, true);
+		await start(options, warnings);
 	}
 
-	function start(configs: MergedRollupOptions[], warnings: BatchWarnings): void {
-		try {
-			watcher = rollup.watch(configs as any);
-		} catch (err: any) {
-			return handleError(err);
-		}
+	async function start(configs: MergedRollupOptions[], warnings: BatchWarnings): Promise<void> {
+		watcher = rollup.watch(configs as any);
 
 		watcher.on('event', event => {
 			switch (event.code) {
-				case 'ERROR':
+				case 'ERROR': {
 					warnings.flush();
 					handleError(event.error, true);
+					runWatchHook('onError');
 					break;
+				}
 
-				case 'START':
+				case 'START': {
 					if (!silent) {
 						if (!resetScreen) {
 							resetScreen = getResetScreen(configs, isTTY);
 						}
 						resetScreen(underline(`rollup v${rollup.VERSION}`));
 					}
-					break;
+					runWatchHook('onStart');
 
-				case 'BUNDLE_START':
+					break;
+				}
+
+				case 'BUNDLE_START': {
 					if (!silent) {
 						let input = event.input;
 						if (typeof input !== 'string') {
@@ -107,9 +107,11 @@ export async function watch(command: Record<string, any>): Promise<void> {
 							cyan(`bundles ${bold(input)} → ${bold(event.output.map(relativeId).join(', '))}...`)
 						);
 					}
+					runWatchHook('onBundleStart');
 					break;
+				}
 
-				case 'BUNDLE_END':
+				case 'BUNDLE_END': {
 					warnings.flush();
 					if (!silent)
 						stderr(
@@ -119,15 +121,19 @@ export async function watch(command: Record<string, any>): Promise<void> {
 								)}`
 							)
 						);
+					runWatchHook('onBundleEnd');
 					if (event.result && event.result.getTimings) {
 						printTimings(event.result.getTimings());
 					}
 					break;
+				}
 
-				case 'END':
-					if (!silent && isTTY) {
+				case 'END': {
+					runWatchHook('onEnd');
+					if (!silent) {
 						stderr(`\n[${dateTime()}] waiting for changes...`);
 					}
+				}
 			}
 
 			if ('result' in event && event.result) {
@@ -136,16 +142,32 @@ export async function watch(command: Record<string, any>): Promise<void> {
 		});
 	}
 
-	function close(code: number | null): void {
-		process.removeListener('uncaughtException', close);
-		// removing a non-existent listener is a no-op
-		process.stdin.removeListener('end', close);
-
-		if (watcher) watcher.close();
+	function close(code: number | null | undefined): true {
+		process.removeListener('uncaughtException', closeWithError);
 		if (configWatcher) configWatcher.close();
-
-		if (code) {
-			process.exit(code);
-		}
+		Promise.resolve(watcher?.close())
+			.finally(() => {
+				// The numeric branch is only evaluated while the process is already exiting,
+				// after coverage tools have written their counters.
+				/* istanbul ignore next */
+				const exitCode = typeof code === 'number' ? code : 0;
+				process.exitCode = exitCode;
+				// Calling process.exit directly can deadlock while V8 background tasks are
+				// still running, see https://github.com/nodejs/node/issues/54918. Letting the
+				// process exit naturally avoids this, but plugins may keep handles open.
+				// The ".unref()" ensures this handler does not block exit
+				setTimeout(() => process.exit(exitCode), 200).unref();
+			})
+			.catch(error => handleError(error, true));
+		// Tell signal-exit that we are handling this gracefully
+		return true;
 	}
+
+	// return a promise that never resolves to keep the process running
+	return new Promise(() => {});
+}
+
+function closeWithError(error: Error): void {
+	error.name = `Uncaught ${error.name}`;
+	handleError(error);
 }

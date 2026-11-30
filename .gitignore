@@ -1,7 +1,9 @@
 .DS_Store
 /node_modules
 .gobble*
+cache
 dist
+dist-build
 _actual
 _actual.js
 coverage
@@ -14,3 +16,16 @@ test/tmp
 test/typescript/typings
 perf/
 .nyc_output/
+.github_token
+.temp
+docs/.vitepress/graphs/*.mmd
+*.tsbuildinfo
+target
+*.node
+/wasm/*
+!/wasm/*.d.ts
+/wasm-node/
+/npm/*/LICENSE.md
+mise.toml
+.opencode
+tmp

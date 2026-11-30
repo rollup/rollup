@@ -1,20 +1,46 @@
 import RESERVED_NAMES from './RESERVED_NAMES';
 
-const illegalCharacters = /[^$_a-zA-Z0-9]/g;
+const illegalCharacters = /[^\w$]/g;
+const illegalCharacter = /[^\w$]/;
 
-const startsWithDigit = (str: string): boolean => /\d/.test(str[0]);
+const startsWithDigit = (value: string): boolean => /\d/.test(value[0]);
 
-export function isLegal(str: string): boolean {
-	if (startsWithDigit(str) || RESERVED_NAMES.has(str)) {
+const needsEscape = (value: string) =>
+	startsWithDigit(value) || RESERVED_NAMES.has(value) || value === 'arguments';
+
+export function isLegal(value: string): boolean {
+	if (needsEscape(value)) {
 		return false;
 	}
-	return !illegalCharacters.test(str);
+	return !illegalCharacter.test(value);
 }
 
-export function makeLegal(str: string): string {
-	str = str.replace(/-(\w)/g, (_, letter) => letter.toUpperCase()).replace(illegalCharacters, '_');
+export function makeLegal(value: string): string {
+	value = value
+		.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())
+		.replace(illegalCharacters, '_');
 
-	if (startsWithDigit(str) || RESERVED_NAMES.has(str)) str = `_${str}`;
+	if (needsEscape(value)) value = `_${value}`;
 
-	return str || '_';
+	return value || '_';
+}
+
+export const VALID_IDENTIFIER_REGEXP = /^[$_\p{ID_Start}][$\u200C\u200D\p{ID_Continue}]*$/u;
+const NUMBER_REGEXP = /^(?:0|[1-9]\d*)$/;
+
+export function stringifyObjectKeyIfNeeded(key: string) {
+	if (VALID_IDENTIFIER_REGEXP.test(key)) {
+		return key === '__proto__' ? '["__proto__"]' : key;
+	}
+	if (NUMBER_REGEXP.test(key) && +key <= Number.MAX_SAFE_INTEGER) {
+		return key;
+	}
+	return JSON.stringify(key);
+}
+
+export function stringifyIdentifierIfNeeded(key: string) {
+	if (VALID_IDENTIFIER_REGEXP.test(key)) {
+		return key;
+	}
+	return JSON.stringify(key);
 }

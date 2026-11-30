@@ -2,35 +2,35 @@ import type { DecodedSourceMapOrMissing, ExistingDecodedSourceMap } from '../rol
 
 export function getOriginalLocation(
 	sourcemapChain: readonly DecodedSourceMapOrMissing[],
-	location: { column: number; line: number; name?: string; source?: string }
-): { column: number; line: number } {
+	location: { column: number; line: number }
+): { column: number; line: number } | null {
 	const filteredSourcemapChain = sourcemapChain.filter(
-		(sourcemap): sourcemap is ExistingDecodedSourceMap => !!sourcemap.mappings
+		(sourcemap): sourcemap is ExistingDecodedSourceMap => !sourcemap.missing
 	);
-
-	while (filteredSourcemapChain.length > 0) {
+	traceSourcemap: while (filteredSourcemapChain.length > 0) {
 		const sourcemap = filteredSourcemapChain.pop()!;
 		const line = sourcemap.mappings[location.line - 1];
-		let locationFound = false;
-
-		if (line !== undefined) {
-			for (const segment of line) {
-				if (segment[0] >= location.column) {
-					if (segment.length === 1) break;
+		if (line?.length === 0) return null;
+		if (line) {
+			const filteredLine = line.filter(
+				(segment): segment is [number, number, number, number] => segment.length > 1
+			);
+			const lastSegment = filteredLine[filteredLine.length - 1];
+			let previousSegment = filteredLine[0];
+			for (let segment of filteredLine) {
+				if (segment[0] >= location.column || segment === lastSegment) {
+					const notMatched = segment[0] > location.column;
+					segment = notMatched ? previousSegment : segment;
 					location = {
 						column: segment[3],
-						line: segment[2] + 1,
-						name: segment.length === 5 ? sourcemap.names[segment[4]] : undefined,
-						source: sourcemap.sources[segment[1]]
+						line: segment[2] + 1
 					};
-					locationFound = true;
-					break;
+					continue traceSourcemap;
 				}
+				previousSegment = segment;
 			}
 		}
-		if (!locationFound) {
-			throw new Error("Can't resolve original location of error.");
-		}
+		throw new Error("Can't resolve original location of error.");
 	}
 	return location;
 }

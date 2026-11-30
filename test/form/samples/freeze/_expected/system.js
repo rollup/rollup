@@ -8,14 +8,14 @@ System.register('myBundle', [], (function (exports) {
 
 			var namespace = {
 				__proto__: null,
-				foo: foo,
-				bar: bar
+				bar: bar,
+				foo: foo
 			};
 
 			console.log( Object.keys( namespace ) );
 
-			const a = exports('a', 1);
-			const b = exports('b', 2);
+			const a = exports("a", 1);
+			const b = exports("b", 2);
 
 		})
 	};

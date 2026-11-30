@@ -5,7 +5,7 @@ System.register(['./generated-deps2and3.js', './generated-lib1.js'], (function (
     setters: [function (module) {
       fn$1 = module.f;
       fn$2 = module.a;
-    }, function () {}],
+    }, null],
     execute: (function () {
 
       function fn () {
@@ -18,7 +18,7 @@ System.register(['./generated-deps2and3.js', './generated-lib1.js'], (function (
           fn$1();
           fn$2();
         }
-      } exports('default', Main);
+      } exports("default", Main);
 
     })
   };

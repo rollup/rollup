@@ -1,8 +1,9 @@
-const assert = require('assert');
-const { promises: fs } = require('fs');
+const assert = require('node:assert');
+const { promises: fs } = require('node:fs');
 
-module.exports = {
+module.exports = defineTest({
 	description: 'resolves promises between sequential options hooks',
+	verifyAst: false,
 	options: {
 		input: 'super-unused',
 		treeshake: false,
@@ -28,4 +29,4 @@ module.exports = {
 			}
 		]
 	}
-};
+});

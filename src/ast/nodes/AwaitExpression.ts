@@ -1,39 +1,44 @@
-import { InclusionContext } from '../ExecutionContext';
-import { UNKNOWN_PATH } from '../utils/PathTracker';
-import ArrowFunctionExpression from './ArrowFunctionExpression';
-import * as NodeType from './NodeType';
-import FunctionNode from './shared/FunctionNode';
-import { ExpressionNode, IncludeChildren, Node, NodeBase } from './shared/Node';
+import type { InclusionContext } from '../ExecutionContext';
+import { markTopLevelAwait } from '../utils/markTopLevelAwait';
+import type { ObjectPath } from '../utils/PathTracker';
+import type * as NodeType from './NodeType';
+import { type ExpressionNode, type IncludeChildren, NodeBase } from './shared/Node';
 
 export default class AwaitExpression extends NodeBase {
 	declare argument: ExpressionNode;
 	declare type: NodeType.tAwaitExpression;
-	protected deoptimized = false;
+
+	deoptimizePath(path: ObjectPath) {
+		this.argument.deoptimizePath(path);
+	}
 
 	hasEffects(): boolean {
 		if (!this.deoptimized) this.applyDeoptimizations();
 		return true;
 	}
 
+	initialise(): void {
+		super.initialise();
+		markTopLevelAwait(this);
+	}
+
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
-		if (!this.deoptimized) this.applyDeoptimizations();
-		if (!this.included) {
-			this.included = true;
-			checkTopLevelAwait: if (!this.context.usesTopLevelAwait) {
-				let parent = this.parent;
-				do {
-					if (parent instanceof FunctionNode || parent instanceof ArrowFunctionExpression)
-						break checkTopLevelAwait;
-				} while ((parent = (parent as Node).parent as Node));
-				this.context.usesTopLevelAwait = true;
-			}
-		}
+		if (!this.included) this.includeNode(context);
 		this.argument.include(context, includeChildrenRecursively);
 	}
 
-	protected applyDeoptimizations(): void {
-		this.deoptimized = true;
-		this.argument.deoptimizePath(UNKNOWN_PATH);
-		this.context.requestTreeshakingPass();
+	includeNode(context: InclusionContext) {
+		this.included = true;
+		if (!this.deoptimized) this.applyDeoptimizations();
+		// Thenables need to be included
+		this.argument.includePath(THEN_PATH, context);
+	}
+
+	includePath(path: ObjectPath, context: InclusionContext): void {
+		if (!this.deoptimized) this.applyDeoptimizations();
+		if (!this.included) this.includeNode(context);
+		this.argument.includePath(path, context);
 	}
 }
+
+const THEN_PATH = ['then'];

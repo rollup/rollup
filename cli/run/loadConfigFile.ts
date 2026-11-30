@@ -1,90 +1,144 @@
-import { promises as fs } from 'fs';
-import { extname, isAbsolute } from 'path';
-import { pathToFileURL } from 'url';
+import { randomUUID } from 'node:crypto';
+import { unlink, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as rollup from '../../src/node-entry';
-import type { MergedRollupOptions } from '../../src/rollup/types';
+import type {
+	ImportAttributesKey,
+	InputOptionsWithPlugins,
+	MergedRollupOptions
+} from '../../src/rollup/types';
 import { bold } from '../../src/utils/colors';
-import { error } from '../../src/utils/error';
+import {
+	error,
+	logCannotBundleConfigAsEsm,
+	logCannotLoadConfigAsCjs,
+	logCannotLoadConfigAsEsm,
+	logMissingConfig
+} from '../../src/utils/logs';
 import { mergeOptions } from '../../src/utils/options/mergeOptions';
 import type { GenericConfigObject } from '../../src/utils/options/options';
 import relativeId from '../../src/utils/relativeId';
 import { stderr } from '../logging';
-import batchWarnings, { type BatchWarnings } from './batchWarnings';
+import batchWarnings from './batchWarnings';
 import { addCommandPluginsToInputOptions, addPluginsFromCommandOption } from './commandPlugins';
+import type { LoadConfigFile } from './loadConfigFileType';
 
-function supportsNativeESM(): boolean {
-	return Number(/^v(\d+)/.exec(process.version)![1]) >= 13;
-}
+const require = createRequire(import.meta.url);
 
-interface NodeModuleWithCompile extends NodeModule {
-	_compile(code: string, filename: string): any;
-}
-
-export default async function loadAndParseConfigFile(
-	fileName: string,
-	commandOptions: any = {}
-): Promise<{ options: MergedRollupOptions[]; warnings: BatchWarnings }> {
-	const configs = await loadConfigFile(fileName, commandOptions);
-	const warnings = batchWarnings();
+export const loadConfigFile: LoadConfigFile = async (
+	fileName,
+	commandOptions = {},
+	watchMode = false
+) => {
+	const configs = await getConfigList(
+		getDefaultFromCjs(await getConfigFileExport(fileName, commandOptions)),
+		commandOptions
+	);
+	const warnings = batchWarnings(commandOptions);
 	try {
 		const normalizedConfigs: MergedRollupOptions[] = [];
 		for (const config of configs) {
-			const options = mergeOptions(config, commandOptions, warnings.add);
+			const options = await mergeOptions(config, watchMode, commandOptions, warnings.log);
 			await addCommandPluginsToInputOptions(options, commandOptions);
 			normalizedConfigs.push(options);
 		}
 		return { options: normalizedConfigs, warnings };
-	} catch (err) {
+	} catch (error_) {
 		warnings.flush();
-		throw err;
+		throw error_;
+	}
+};
+
+async function getConfigFileExport(fileName: string, commandOptions: Record<string, unknown>) {
+	if (commandOptions.configPlugin || commandOptions.bundleConfigAsCjs) {
+		try {
+			return await loadTranspiledConfigFile(fileName, commandOptions);
+		} catch (error_: any) {
+			if (error_.message.includes('not defined in ES module scope')) {
+				return error(logCannotBundleConfigAsEsm(error_));
+			}
+			throw error_;
+		}
+	}
+	let cannotLoadEsm = false;
+	const handleWarning = (warning: Error): void => {
+		if (
+			warning.message?.includes('To load an ES module') ||
+			warning.message?.includes('Failed to load the ES module')
+		) {
+			cannotLoadEsm = true;
+		}
+	};
+	process.on('warning', handleWarning);
+	try {
+		const fileUrl = pathToFileURL(fileName);
+		// Node caches CommonJS by filename even when the import URL changes.
+		try {
+			delete require.cache[require.resolve(fileURLToPath(fileUrl))];
+		} catch {
+			// Let import report any load failure.
+		}
+		fileUrl.search = randomUUID();
+		return (await import(fileUrl.href)).default;
+	} catch (error_: any) {
+		if (cannotLoadEsm) {
+			return error(logCannotLoadConfigAsCjs(error_));
+		}
+		if (error_.message.includes('not defined in ES module scope')) {
+			return error(logCannotLoadConfigAsEsm(error_));
+		}
+		throw error_;
+	} finally {
+		process.off('warning', handleWarning);
 	}
 }
 
-async function loadConfigFile(
-	fileName: string,
-	commandOptions: Record<string, unknown>
-): Promise<GenericConfigObject[]> {
-	const extension = extname(fileName);
-
-	const configFileExport =
-		commandOptions.configPlugin ||
-		!(extension === '.cjs' || (extension === '.mjs' && supportsNativeESM()))
-			? await getDefaultFromTranspiledConfigFile(fileName, commandOptions)
-			: extension === '.cjs'
-			? getDefaultFromCjs(require(fileName))
-			: (await import(pathToFileURL(fileName).href)).default;
-
-	return getConfigList(configFileExport, commandOptions);
-}
-
 function getDefaultFromCjs(namespace: GenericConfigObject): unknown {
-	return namespace.__esModule ? namespace.default : namespace;
+	return namespace.default || namespace;
 }
 
-async function getDefaultFromTranspiledConfigFile(
+function getConfigImportAttributesKey(input: unknown): ImportAttributesKey | undefined {
+	if (input === 'assert' || input === 'with') return input;
+	return;
+}
+
+async function loadTranspiledConfigFile(
 	fileName: string,
 	commandOptions: Record<string, unknown>
 ): Promise<unknown> {
-	const warnings = batchWarnings();
-	const inputOptions = {
-		external: (id: string) =>
-			(id[0] !== '.' && !isAbsolute(id)) || id.slice(-5, id.length) === '.json',
+	const { bundleConfigAsCjs, configPlugin, configImportAttributesKey, silent } = commandOptions;
+	const warnings = batchWarnings(commandOptions);
+	const inputOptions: InputOptionsWithPlugins = {
+		// Do *not* specify external callback here - instead, perform the externality check it via fallback-plugin just below this comment.
+		// This allows config plugin to first decide whether some import is external or not, and only then trigger the check in fallback-plugin.
+		// Since the check is ultra-simple during this stage of transforming the config file itself, it should be fallback instead of primary check.
+		// That way, e.g. importing workspace packages will work as expected - the workspace package will be bundled.
 		input: fileName,
 		onwarn: warnings.add,
 		plugins: [],
 		treeshake: false
 	};
-	await addPluginsFromCommandOption(commandOptions.configPlugin, inputOptions);
+	await addPluginsFromCommandOption(configPlugin, inputOptions);
+	// Add plugin as *last* item after addPluginsFromCommandOption is complete.
+	// This plugin will trigger for imports not resolved by config plugin, and mark all non-relative imports as external.
+	inputOptions.plugins.push({
+		name: 'external-fallback',
+		resolveId: source => {
+			const looksLikeExternal =
+				(source[0] !== '.' && !path.isAbsolute(source)) || source.slice(-5) === '.json';
+			return looksLikeExternal ? false : null;
+		}
+	});
 	const bundle = await rollup.rollup(inputOptions);
-	if (!commandOptions.silent && warnings.count > 0) {
-		stderr(bold(`loaded ${relativeId(fileName)} with warnings`));
-		warnings.flush();
-	}
 	const {
 		output: [{ code }]
 	} = await bundle.generate({
 		exports: 'named',
-		format: 'cjs',
+		format: bundleConfigAsCjs ? 'cjs' : 'es',
+		importAttributesKey: getConfigImportAttributesKey(configImportAttributesKey),
 		plugins: [
 			{
 				name: 'transpile-import-meta',
@@ -92,43 +146,41 @@ async function getDefaultFromTranspiledConfigFile(
 					if (property === 'url') {
 						return `'${pathToFileURL(moduleId).href}'`;
 					}
+					if (property == 'filename') {
+						return `'${moduleId}'`;
+					}
+					if (property == 'dirname') {
+						return `'${path.dirname(moduleId)}'`;
+					}
 					if (property == null) {
-						return `{url:'${pathToFileURL(moduleId).href}'}`;
+						return `{url:'${pathToFileURL(moduleId).href}', filename: '${moduleId}', dirname: '${path.dirname(moduleId)}'}`;
 					}
 				}
 			}
 		]
 	});
-	return loadConfigFromBundledFile(fileName, code);
+	if (!silent && warnings.count > 0) {
+		stderr(bold(`loaded ${relativeId(fileName)} with warnings`));
+		warnings.flush();
+	}
+	return loadConfigFromWrittenFile(
+		path.join(
+			path.dirname(fileName),
+			`rollup.config-${randomUUID()}.${bundleConfigAsCjs ? 'cjs' : 'mjs'}`
+		),
+		code
+	);
 }
 
-async function loadConfigFromBundledFile(fileName: string, bundledCode: string): Promise<unknown> {
-	const resolvedFileName = await fs.realpath(fileName);
-	const extension = extname(resolvedFileName);
-	const defaultLoader = require.extensions[extension];
-	require.extensions[extension] = (module: NodeModule, requiredFileName: string) => {
-		if (requiredFileName === resolvedFileName) {
-			(module as NodeModuleWithCompile)._compile(bundledCode, requiredFileName);
-		} else {
-			defaultLoader(module, requiredFileName);
-		}
-	};
-	delete require.cache[resolvedFileName];
+async function loadConfigFromWrittenFile(
+	bundledFileName: string,
+	bundledCode: string
+): Promise<unknown> {
+	await writeFile(bundledFileName, bundledCode);
 	try {
-		const config = getDefaultFromCjs(require(fileName));
-		require.extensions[extension] = defaultLoader;
-		return config;
-	} catch (err: any) {
-		if (err.code === 'ERR_REQUIRE_ESM') {
-			return error({
-				code: 'TRANSPILED_ESM_CONFIG',
-				message: `While loading the Rollup configuration from "${relativeId(
-					fileName
-				)}", Node tried to require an ES module from a CommonJS file, which is not supported. A common cause is if there is a package.json file with "type": "module" in the same folder. You can try to fix this by changing the extension of your configuration file to ".cjs" or ".mjs" depending on the content, which will prevent Rollup from trying to preprocess the file but rather hand it to Node directly.`,
-				url: 'https://rollupjs.org/guide/en/#using-untranspiled-config-files'
-			});
-		}
-		throw err;
+		return (await import(pathToFileURL(bundledFileName).href)).default;
+	} finally {
+		unlink(bundledFileName).catch(error => console.warn(error?.message || error));
 	}
 }
 
@@ -137,11 +189,7 @@ async function getConfigList(configFileExport: any, commandOptions: any): Promis
 		? configFileExport(commandOptions)
 		: configFileExport);
 	if (Object.keys(config).length === 0) {
-		return error({
-			code: 'MISSING_CONFIG',
-			message: 'Config file must export an options object, or an array of options objects',
-			url: 'https://rollupjs.org/guide/en/#configuration-files'
-		});
+		return error(logMissingConfig());
 	}
 	return Array.isArray(config) ? config : [config];
 }

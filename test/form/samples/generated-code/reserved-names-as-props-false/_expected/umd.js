@@ -1,12 +1,12 @@
 (function (global, factory) {
 	typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports, require('external'), require('externalDefaultOnly'), require('external2')) :
 	typeof define === 'function' && define.amd ? define(['exports', 'external', 'externalDefaultOnly', 'external2'], factory) :
-	(global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory(global.bundle = {}, global.external, global.defaultOnly, global.someDefault));
+	(global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory(global.bundle = {}, global.external, global.externalDefaultOnly, global.external2));
 })(this, (function (exports, external, defaultOnly, someDefault) { 'use strict';
 
-	function _interopDefault (e) { return e && e.__esModule ? e : { 'default': e }; }
+	function _interopDefault (e) { return e && e.__esModule ? e : { default: e }; }
 
-	function _interopNamespaceDefaultOnly (e) { return Object.freeze({ __proto__: null, 'default': e }); }
+	function _interopNamespaceDefaultOnly (e) { return Object.freeze({ __proto__: null, default: e }); }
 
 	function _interopNamespace(e) {
 		if (e && e.__esModule) return e;
@@ -49,10 +49,10 @@
 		foo: 'bar'
 	};
 
-	var ns = /*#__PURE__*/Object.freeze(/*#__PURE__*/_mergeNamespaces({
+	var ns = /*#__PURE__*/_mergeNamespaces({
 		__proto__: null,
-		'default': other
-	}, [other]));
+		default: other
+	}, [other]);
 
 	console.log(ns, other.foo, other["function"], other["some-prop"], external["function"], someDefault__default["default"], defaultOnly__namespace);
 	console.log(undefined, undefined);
@@ -60,12 +60,12 @@
 	exports["function"] = 1;
 	exports["function"]++;
 
-	Object.defineProperty(exports, 'bar', {
+	Object.defineProperty(exports, "bar", {
 		enumerable: true,
 		get: function () { return external["function"]; }
 	});
 	exports["default"] = external__namespace;
-	Object.defineProperty(exports, 'void', {
+	Object.defineProperty(exports, "void", {
 		enumerable: true,
 		get: function () { return external__namespace["default"]; }
 	});

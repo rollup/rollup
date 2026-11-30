@@ -1,13 +1,15 @@
-const assert = require('assert');
-const path = require('path');
+const assert = require('node:assert');
+const path = require('node:path');
 
 const tests = [
 	{
 		source: './existing',
 		expected: {
 			id: path.join(__dirname, 'existing.js'),
+			attributes: {},
 			external: false,
 			meta: {},
+			resolvedBy: 'rollup',
 			moduleSideEffects: true,
 			syntheticNamedExports: false
 		}
@@ -24,9 +26,11 @@ const tests = [
 		source: './marked-directly-external-relative',
 		expected: {
 			id: path.join(__dirname, 'marked-directly-external-relative'),
+			attributes: {},
 			external: true,
 			meta: {},
 			moduleSideEffects: true,
+			resolvedBy: 'rollup',
 			syntheticNamedExports: false
 		}
 	},
@@ -34,9 +38,11 @@ const tests = [
 		source: './marked-external-relative',
 		expected: {
 			id: path.join(__dirname, 'marked-external-relative'),
+			attributes: {},
 			external: true,
 			meta: {},
 			moduleSideEffects: true,
+			resolvedBy: 'rollup',
 			syntheticNamedExports: false
 		}
 	},
@@ -44,9 +50,11 @@ const tests = [
 		source: 'marked-external-absolute',
 		expected: {
 			id: 'marked-external-absolute',
+			attributes: {},
 			external: true,
 			meta: {},
 			moduleSideEffects: true,
+			resolvedBy: 'rollup',
 			syntheticNamedExports: false
 		}
 	},
@@ -54,9 +62,11 @@ const tests = [
 		source: 'resolved-name',
 		expected: {
 			id: 'resolved:resolved-name',
+			attributes: {},
 			external: false,
 			meta: {},
 			moduleSideEffects: true,
+			resolvedBy: 'at position 2',
 			syntheticNamedExports: false
 		}
 	},
@@ -64,8 +74,10 @@ const tests = [
 		source: 'resolved-false',
 		expected: {
 			id: 'resolved-false',
+			attributes: {},
 			external: true,
 			meta: {},
+			resolvedBy: 'rollup',
 			moduleSideEffects: true,
 			syntheticNamedExports: false
 		}
@@ -74,9 +86,11 @@ const tests = [
 		source: 'resolved-object',
 		expected: {
 			id: 'resolved:resolved-object',
+			attributes: {},
 			external: false,
 			meta: {},
 			moduleSideEffects: true,
+			resolvedBy: 'at position 2',
 			syntheticNamedExports: false
 		}
 	},
@@ -84,9 +98,11 @@ const tests = [
 		source: 'resolved-object-non-external',
 		expected: {
 			id: 'resolved:resolved-object-non-external',
+			attributes: {},
 			external: false,
 			meta: {},
 			moduleSideEffects: true,
+			resolvedBy: 'at position 2',
 			syntheticNamedExports: false
 		}
 	},
@@ -94,15 +110,17 @@ const tests = [
 		source: 'resolved-object-external',
 		expected: {
 			id: 'resolved:resolved-object-external',
+			attributes: {},
 			external: true,
 			meta: {},
 			moduleSideEffects: true,
+			resolvedBy: 'at position 2',
 			syntheticNamedExports: false
 		}
 	}
 ];
 
-module.exports = {
+module.exports = defineTest({
 	description: 'returns the correct results for the context resolve helper',
 	options: {
 		external: [
@@ -132,19 +150,24 @@ module.exports = {
 			{
 				resolveId(id) {
 					switch (id) {
-						case 'resolved-name':
+						case 'resolved-name': {
 							return 'resolved:resolved-name';
-						case 'resolved-false':
+						}
+						case 'resolved-false': {
 							return false;
-						case 'resolved-object':
+						}
+						case 'resolved-object': {
 							return { id: 'resolved:resolved-object' };
-						case 'resolved-object-non-external':
+						}
+						case 'resolved-object-non-external': {
 							return { id: 'resolved:resolved-object-non-external', external: false };
-						case 'resolved-object-external':
+						}
+						case 'resolved-object-external': {
 							return { id: 'resolved:resolved-object-external', external: true };
+						}
 					}
 				}
 			}
 		]
 	}
-};
+});

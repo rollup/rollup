@@ -1,230 +1,116 @@
-import MagicString from 'magic-string';
-import { NormalizedTreeshakingOptions } from '../../rollup/types';
+import type MagicString from 'magic-string';
+import type { NormalizedTreeshakingOptions } from '../../rollup/types';
 import { BLANK } from '../../utils/blank';
-import {
-	findFirstOccurrenceOutsideComment,
-	NodeRenderOptions,
-	RenderOptions
-} from '../../utils/renderHelpers';
-import { CallOptions } from '../CallOptions';
-import { DeoptimizableEntity } from '../DeoptimizableEntity';
-import { HasEffectsContext, InclusionContext } from '../ExecutionContext';
-import { EVENT_CALLED, NodeEvent } from '../NodeEvents';
-import {
-	EMPTY_PATH,
-	ObjectPath,
-	PathTracker,
-	SHARED_RECURSION_TRACKER,
-	UNKNOWN_PATH
-} from '../utils/PathTracker';
+import { LOGLEVEL_WARN } from '../../utils/logging';
+import { logCannotCallNamespace, logEval } from '../../utils/logs';
+import { renderCallArguments } from '../../utils/renderCallArguments';
+import { type NodeRenderOptions, type RenderOptions } from '../../utils/renderHelpers';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import { INTERACTION_CALLED } from '../NodeInteractions';
+import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
+import { EMPTY_PATH, SHARED_RECURSION_TRACKER } from '../utils/PathTracker';
 import Identifier from './Identifier';
 import MemberExpression from './MemberExpression';
-import * as NodeType from './NodeType';
-import SpreadElement from './SpreadElement';
-import Super from './Super';
-import {
-	ExpressionEntity,
-	LiteralValueOrUnknown,
-	UNKNOWN_EXPRESSION,
-	UnknownValue
-} from './shared/Expression';
-import { ExpressionNode, INCLUDE_PARAMETERS, IncludeChildren, NodeBase } from './shared/Node';
+import type * as NodeType from './NodeType';
+import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
+import CallExpressionBase from './shared/CallExpressionBase';
+import { getChainElementLiteralValueAtPath } from './shared/chainElements';
+import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
+import { UNKNOWN_RETURN_EXPRESSION } from './shared/Expression';
+import type { ChainElement, ExpressionNode, IncludeChildren, SkippedChain } from './shared/Node';
+import { INCLUDE_PARAMETERS, IS_SKIPPED_CHAIN } from './shared/Node';
+import type SpreadElement from './SpreadElement';
+import type Super from './Super';
 
-export default class CallExpression extends NodeBase implements DeoptimizableEntity {
+export default class CallExpression
+	extends CallExpressionBase
+	implements DeoptimizableEntity, ChainElement
+{
 	declare arguments: (ExpressionNode | SpreadElement)[];
 	declare callee: ExpressionNode | Super;
-	declare optional: boolean;
 	declare type: NodeType.tCallExpression;
-	protected deoptimized = false;
-	private declare callOptions: CallOptions;
-	private deoptimizableDependentExpressions: DeoptimizableEntity[] = [];
-	private expressionsToBeDeoptimized = new Set<ExpressionEntity>();
-	private returnExpression: ExpressionEntity | null = null;
+	/** Marked with #__PURE__ annotation */
+	declare annotationPure?: boolean;
+
+	private get hasCheckedForWarnings(): boolean {
+		return isFlagSet(this.flags, Flag.checkedForWarnings);
+	}
+	private set hasCheckedForWarnings(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.checkedForWarnings, value);
+	}
+
+	get optional(): boolean {
+		return isFlagSet(this.flags, Flag.optional);
+	}
+	set optional(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.optional, value);
+	}
 
 	bind(): void {
 		super.bind();
-		if (this.callee instanceof Identifier) {
-			const variable = this.scope.findVariable(this.callee.name);
-
-			if (variable.isNamespace) {
-				this.context.warn(
-					{
-						code: 'CANNOT_CALL_NAMESPACE',
-						message: `Cannot call a namespace ('${this.callee.name}')`
-					},
-					this.start
-				);
-			}
-
-			if (this.callee.name === 'eval') {
-				this.context.warn(
-					{
-						code: 'EVAL',
-						message: `Use of eval is strongly discouraged, as it poses security risks and may cause issues with minification`,
-						url: 'https://rollupjs.org/guide/en/#avoiding-eval'
-					},
-					this.start
-				);
-			}
-		}
-		this.callOptions = {
-			args: this.arguments,
-			thisParam:
+		this.interaction = {
+			args: [
 				this.callee instanceof MemberExpression && !this.callee.variable
 					? this.callee.object
 					: null,
+				...this.arguments
+			],
+			type: INTERACTION_CALLED,
 			withNew: false
 		};
 	}
 
-	deoptimizeCache(): void {
-		if (this.returnExpression !== UNKNOWN_EXPRESSION) {
-			this.returnExpression = UNKNOWN_EXPRESSION;
-			for (const expression of this.deoptimizableDependentExpressions) {
-				expression.deoptimizeCache();
-			}
-			for (const expression of this.expressionsToBeDeoptimized) {
-				expression.deoptimizePath(UNKNOWN_PATH);
-			}
-		}
-	}
-
-	deoptimizePath(path: ObjectPath): void {
-		if (
-			path.length === 0 ||
-			this.context.deoptimizationTracker.trackEntityAtPathAndGetIfTracked(path, this)
-		) {
-			return;
-		}
-		const returnExpression = this.getReturnExpression();
-		if (returnExpression !== UNKNOWN_EXPRESSION) {
-			returnExpression.deoptimizePath(path);
-		}
-	}
-
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
+	getLiteralValueAtPathAsChainElement(
 		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
-	): void {
-		const returnExpression = this.getReturnExpression(recursionTracker);
-		if (returnExpression === UNKNOWN_EXPRESSION) {
-			thisParameter.deoptimizePath(UNKNOWN_PATH);
-		} else {
-			recursionTracker.withTrackedEntityAtPath(
-				path,
-				returnExpression,
-				() => {
-					this.expressionsToBeDeoptimized.add(thisParameter);
-					returnExpression.deoptimizeThisOnEventAtPath(
-						event,
-						path,
-						thisParameter,
-						recursionTracker
-					);
-				},
-				undefined
-			);
-		}
-	}
-
-	getLiteralValueAtPath(
-		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
-	): LiteralValueOrUnknown {
-		const returnExpression = this.getReturnExpression(recursionTracker);
-		if (returnExpression === UNKNOWN_EXPRESSION) {
-			return UnknownValue;
-		}
-		return recursionTracker.withTrackedEntityAtPath(
-			path,
-			returnExpression,
-			() => {
-				this.deoptimizableDependentExpressions.push(origin);
-				return returnExpression.getLiteralValueAtPath(path, recursionTracker, origin);
-			},
-			UnknownValue
-		);
-	}
-
-	getReturnExpressionWhenCalledAtPath(
-		path: ObjectPath,
-		callOptions: CallOptions,
-		recursionTracker: PathTracker,
-		origin: DeoptimizableEntity
-	): ExpressionEntity {
-		const returnExpression = this.getReturnExpression(recursionTracker);
-		if (this.returnExpression === UNKNOWN_EXPRESSION) {
-			return UNKNOWN_EXPRESSION;
-		}
-		return recursionTracker.withTrackedEntityAtPath(
-			path,
-			returnExpression,
-			() => {
-				this.deoptimizableDependentExpressions.push(origin);
-				return returnExpression.getReturnExpressionWhenCalledAtPath(
-					path,
-					callOptions,
-					recursionTracker,
-					origin
-				);
-			},
-			UNKNOWN_EXPRESSION
-		);
+	): LiteralValueOrUnknown | SkippedChain {
+		return getChainElementLiteralValueAtPath(this, this.callee, path, recursionTracker, origin);
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
-		try {
-			for (const argument of this.arguments) {
-				if (argument.hasEffects(context)) return true;
-			}
-			if (
-				(this.context.options.treeshake as NormalizedTreeshakingOptions).annotations &&
-				this.annotations
-			)
-				return false;
-			return (
-				this.callee.hasEffects(context) ||
-				this.callee.hasEffectsWhenCalledAtPath(EMPTY_PATH, this.callOptions, context)
-			);
-		} finally {
-			if (!this.deoptimized) this.applyDeoptimizations();
+		if (!this.deoptimized) this.applyDeoptimizations();
+		for (const argument of this.arguments) {
+			if (argument.hasEffects(context)) return true;
 		}
-	}
-
-	hasEffectsWhenAccessedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
+		if (this.annotationPure) {
+			return false;
+		}
 		return (
-			!context.accessed.trackEntityAtPathAndGetIfTracked(path, this) &&
-			this.getReturnExpression().hasEffectsWhenAccessedAtPath(path, context)
+			this.callee.hasEffects(context) ||
+			this.callee.hasEffectsOnInteractionAtPath(EMPTY_PATH, this.interaction, context)
 		);
 	}
 
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
+	hasEffectsAsChainElement(context: HasEffectsContext): boolean | SkippedChain {
+		const calleeHasEffects =
+			'hasEffectsAsChainElement' in this.callee
+				? (this.callee as ChainElement).hasEffectsAsChainElement(context)
+				: this.callee.hasEffects(context);
+		if (calleeHasEffects === IS_SKIPPED_CHAIN) return IS_SKIPPED_CHAIN;
+		if (
+			this.optional &&
+			this.callee.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this) == null
+		) {
+			return (!this.annotationPure && calleeHasEffects) || IS_SKIPPED_CHAIN;
+		}
+		// We only apply deoptimizations lazily once we know we are not skipping
+		if (!this.deoptimized) this.applyDeoptimizations();
+		for (const argument of this.arguments) {
+			if (argument.hasEffects(context)) return true;
+		}
 		return (
-			!context.assigned.trackEntityAtPathAndGetIfTracked(path, this) &&
-			this.getReturnExpression().hasEffectsWhenAssignedAtPath(path, context)
-		);
-	}
-
-	hasEffectsWhenCalledAtPath(
-		path: ObjectPath,
-		callOptions: CallOptions,
-		context: HasEffectsContext
-	): boolean {
-		return (
-			!(
-				callOptions.withNew ? context.instantiated : context.called
-			).trackEntityAtPathAndGetIfTracked(path, callOptions, this) &&
-			this.getReturnExpression().hasEffectsWhenCalledAtPath(path, callOptions, context)
+			!this.annotationPure &&
+			(calleeHasEffects ||
+				this.callee.hasEffectsOnInteractionAtPath(EMPTY_PATH, this.interaction, context))
 		);
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
-		if (!this.deoptimized) this.applyDeoptimizations();
+		if (!this.included) this.includeNode(context);
 		if (includeChildrenRecursively) {
-			super.include(context, includeChildrenRecursively);
+			super.include(context, true);
 			if (
 				includeChildrenRecursively === INCLUDE_PARAMETERS &&
 				this.callee instanceof Identifier &&
@@ -233,13 +119,23 @@ export default class CallExpression extends NodeBase implements DeoptimizableEnt
 				this.callee.variable.markCalledFromTryStatement();
 			}
 		} else {
-			this.included = true;
 			this.callee.include(context, false);
+			this.callee.includeCallArgumentsWhenCalledAtPath(EMPTY_PATH, this.interaction, context);
 		}
-		this.callee.includeCallArguments(context, this.arguments);
-		const returnExpression = this.getReturnExpression();
-		if (!returnExpression.included) {
-			returnExpression.include(context, false);
+	}
+
+	includeNode(_context: InclusionContext) {
+		this.included = true;
+		if (!this.deoptimized) this.applyDeoptimizations();
+	}
+
+	initialise() {
+		super.initialise();
+		if (
+			this.annotations &&
+			(this.scope.context.options.treeshake as NormalizedTreeshakingOptions).annotations
+		) {
+			this.annotationPure = this.annotations.some(comment => comment.type === 'pure');
 		}
 	}
 
@@ -252,64 +148,38 @@ export default class CallExpression extends NodeBase implements DeoptimizableEnt
 			isCalleeOfRenderedParent: true,
 			renderedSurroundingElement
 		});
-		if (this.arguments.length > 0) {
-			if (this.arguments[this.arguments.length - 1].included) {
-				for (const arg of this.arguments) {
-					arg.render(code, options);
-				}
-			} else {
-				let lastIncludedIndex = this.arguments.length - 2;
-				while (lastIncludedIndex >= 0 && !this.arguments[lastIncludedIndex].included) {
-					lastIncludedIndex--;
-				}
-				if (lastIncludedIndex >= 0) {
-					for (let index = 0; index <= lastIncludedIndex; index++) {
-						this.arguments[index].render(code, options);
-					}
-					code.remove(
-						findFirstOccurrenceOutsideComment(
-							code.original,
-							',',
-							this.arguments[lastIncludedIndex].end
-						),
-						this.end - 1
-					);
-				} else {
-					code.remove(
-						findFirstOccurrenceOutsideComment(code.original, '(', this.callee.end) + 1,
-						this.end - 1
-					);
-				}
+		renderCallArguments(code, options, this);
+
+		if (this.callee instanceof Identifier && !this.hasCheckedForWarnings) {
+			this.hasCheckedForWarnings = true;
+			const variable = this.scope.findVariable(this.callee.name);
+			if (variable.isNamespace) {
+				this.scope.context.log(LOGLEVEL_WARN, logCannotCallNamespace(this.callee.name), this.start);
+			}
+			if (this.callee.name === 'eval') {
+				this.scope.context.log(LOGLEVEL_WARN, logEval(this.scope.context.module.id), this.start);
 			}
 		}
 	}
 
-	protected applyDeoptimizations(): void {
+	applyDeoptimizations() {
 		this.deoptimized = true;
-		const { thisParam } = this.callOptions;
-		if (thisParam) {
-			this.callee.deoptimizeThisOnEventAtPath(
-				EVENT_CALLED,
-				EMPTY_PATH,
-				thisParam,
-				SHARED_RECURSION_TRACKER
-			);
-		}
-		for (const argument of this.arguments) {
-			// This will make sure all properties of parameters behave as "unknown"
-			argument.deoptimizePath(UNKNOWN_PATH);
-		}
-		this.context.requestTreeshakingPass();
+		this.callee.deoptimizeArgumentsOnInteractionAtPath(
+			this.interaction,
+			EMPTY_PATH,
+			SHARED_RECURSION_TRACKER
+		);
+		this.scope.context.requestTreeshakingPass();
 	}
 
-	private getReturnExpression(
-		recursionTracker: PathTracker = SHARED_RECURSION_TRACKER
-	): ExpressionEntity {
+	protected getReturnExpression(
+		recursionTracker: EntityPathTracker = SHARED_RECURSION_TRACKER
+	): [expression: ExpressionEntity, isPure: boolean] {
 		if (this.returnExpression === null) {
-			this.returnExpression = UNKNOWN_EXPRESSION;
+			this.returnExpression = UNKNOWN_RETURN_EXPRESSION;
 			return (this.returnExpression = this.callee.getReturnExpressionWhenCalledAtPath(
 				EMPTY_PATH,
-				this.callOptions,
+				this.interaction,
 				recursionTracker,
 				this
 			));

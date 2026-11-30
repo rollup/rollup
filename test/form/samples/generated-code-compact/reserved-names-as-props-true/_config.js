@@ -1,4 +1,4 @@
-module.exports = {
+module.exports = defineTest({
 	description: 'escapes reserved names used as props',
 	options: {
 		external: ['external', 'external2', 'externalDefaultOnly'],
@@ -6,6 +6,7 @@ module.exports = {
 			compact: true,
 			exports: 'named',
 			generatedCode: { reservedNamesAsProps: true },
+			globals: id => id,
 			interop(id) {
 				if (id === 'externalDefaultOnly') return 'defaultOnly';
 				return 'auto';
@@ -14,10 +15,11 @@ module.exports = {
 		},
 		plugins: [
 			{
-				transform(code, id) {
+				name: 'test',
+				transform() {
 					return { syntheticNamedExports: true };
 				}
 			}
 		]
 	}
-};
+});

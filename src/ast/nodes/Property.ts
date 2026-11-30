@@ -1,42 +1,114 @@
-import MagicString from 'magic-string';
-import { NormalizedTreeshakingOptions } from '../../rollup/types';
-import { RenderOptions } from '../../utils/renderHelpers';
-import { HasEffectsContext } from '../ExecutionContext';
+import type MagicString from 'magic-string';
+import type { RenderOptions } from '../../utils/renderHelpers';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import { createHasEffectsContext } from '../ExecutionContext';
+import type { ObjectPath } from '../utils/PathTracker';
 import { UnknownKey } from '../utils/PathTracker';
-import LocalVariable from '../variables/LocalVariable';
-import * as NodeType from './NodeType';
-import { ExpressionEntity, UNKNOWN_EXPRESSION } from './shared/Expression';
+import type LocalVariable from '../variables/LocalVariable';
+import Identifier from './Identifier';
+import type Literal from './Literal';
+import type * as NodeType from './NodeType';
+import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
+import { type ExpressionEntity } from './shared/Expression';
 import MethodBase from './shared/MethodBase';
-import { ExpressionNode } from './shared/Node';
-import { PatternNode } from './shared/Pattern';
+import type { ExpressionNode, IncludeChildren } from './shared/Node';
+import { doNotDeoptimize, onlyIncludeSelfNoDeoptimize } from './shared/Node';
+import type { DeclarationPatternNode, PatternNode } from './shared/Pattern';
+import type { VariableKind } from './shared/VariableKinds';
 
-export default class Property extends MethodBase implements PatternNode {
+export default class Property extends MethodBase implements DeclarationPatternNode {
 	declare key: ExpressionNode;
 	declare kind: 'init' | 'get' | 'set';
-	declare method: boolean;
-	declare shorthand: boolean;
 	declare type: NodeType.tProperty;
-	protected deoptimized = false;
-	private declarationInit: ExpressionEntity | null = null;
 
-	declare(kind: string, init: ExpressionEntity): LocalVariable[] {
-		this.declarationInit = init;
-		return (this.value as PatternNode).declare(kind, UNKNOWN_EXPRESSION);
+	//declare method: boolean;
+	get method(): boolean {
+		return isFlagSet(this.flags, Flag.method);
+	}
+	set method(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.method, value);
 	}
 
-	hasEffects(context: HasEffectsContext): boolean {
-		if (!this.deoptimized) this.applyDeoptimizations();
-		const propertyReadSideEffects = (this.context.options.treeshake as NormalizedTreeshakingOptions)
-			.propertyReadSideEffects;
-		return (
-			(this.parent.type === 'ObjectPattern' && propertyReadSideEffects === 'always') ||
-			this.key.hasEffects(context) ||
-			this.value.hasEffects(context)
+	//declare shorthand: boolean;
+	get shorthand(): boolean {
+		return isFlagSet(this.flags, Flag.shorthand);
+	}
+	set shorthand(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.shorthand, value);
+	}
+
+	declare(
+		kind: VariableKind,
+		destructuredInitPath: ObjectPath,
+		init: ExpressionEntity
+	): LocalVariable[] {
+		return (this.value as DeclarationPatternNode).declare(
+			kind,
+			this.getPathInProperty(destructuredInitPath),
+			init
 		);
 	}
 
+	deoptimizeAssignment(destructuredInitPath: ObjectPath, init: ExpressionEntity): void {
+		(this.value as PatternNode).deoptimizeAssignment?.(
+			this.getPathInProperty(destructuredInitPath),
+			init
+		);
+	}
+
+	hasEffects(context: HasEffectsContext): boolean {
+		return this.key.hasEffects(context) || this.value.hasEffects(context);
+	}
+
+	hasEffectsWhenDestructuring(
+		context: HasEffectsContext,
+		destructuredInitPath: ObjectPath,
+		init: ExpressionEntity
+	): boolean {
+		return (this.value as PatternNode).hasEffectsWhenDestructuring?.(
+			context,
+			this.getPathInProperty(destructuredInitPath),
+			init
+		);
+	}
+
+	includeDestructuredIfNecessary(
+		context: InclusionContext,
+		destructuredInitPath: ObjectPath,
+		init: ExpressionEntity
+	): boolean {
+		const path = this.getPathInProperty(destructuredInitPath);
+		let included =
+			(this.value as PatternNode).includeDestructuredIfNecessary(context, path, init) ||
+			this.included;
+		if ((included ||= this.key.hasEffects(createHasEffectsContext()))) {
+			this.key.include(context, false);
+			if (!this.value.included) {
+				this.value.includeNode(context);
+				// Unfortunately, we need to include the value again now, so that any
+				// declared variables are properly included.
+				(this.value as PatternNode).includeDestructuredIfNecessary(context, path, init);
+			}
+		}
+		if (!this.included && included) {
+			this.includeNode(context);
+		}
+		return this.included;
+	}
+
+	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren) {
+		this.included = true;
+		this.key.include(context, includeChildrenRecursively);
+		this.value.include(context, includeChildrenRecursively);
+	}
+
+	includePath(path: ObjectPath, context: InclusionContext) {
+		this.included = true;
+		this.value.includePath(path, context);
+	}
+
 	markDeclarationReached(): void {
-		(this.value as PatternNode).markDeclarationReached();
+		(this.value as DeclarationPatternNode).markDeclarationReached();
 	}
 
 	render(code: MagicString, options: RenderOptions): void {
@@ -46,11 +118,22 @@ export default class Property extends MethodBase implements PatternNode {
 		this.value.render(code, options, { isShorthandProperty: this.shorthand });
 	}
 
-	protected applyDeoptimizations(): void {
-		this.deoptimized = true;
-		if (this.declarationInit !== null) {
-			this.declarationInit.deoptimizePath([UnknownKey, UnknownKey]);
-			this.context.requestTreeshakingPass();
-		}
+	setAssignedValue(value: ExpressionEntity): void {
+		(this.value as PatternNode).setAssignedValue(value);
+	}
+
+	private getPathInProperty(destructuredInitPath: ObjectPath): ObjectPath {
+		return destructuredInitPath.at(-1) === UnknownKey
+			? destructuredInitPath
+			: // For now, we only consider static paths as we do not know how to
+				// deoptimize the path in the dynamic case.
+				this.computed
+				? [...destructuredInitPath, UnknownKey]
+				: this.key instanceof Identifier
+					? [...destructuredInitPath, this.key.name]
+					: [...destructuredInitPath, String((this.key as Literal).value)];
 	}
 }
+
+Property.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
+Property.prototype.applyDeoptimizations = doNotDeoptimize;

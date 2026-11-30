@@ -1,4 +1,4 @@
-System.register(['./generated-otherEntry.js'], (function (exports) {
+System.register(['./otherEntry.js'], (function (exports) {
 	'use strict';
 	return {
 		setters: [function (module) {

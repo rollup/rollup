@@ -1,6 +1,6 @@
-module.exports = {
+const path = require('node:path');
+
+module.exports = defineTest({
 	description: 'ESM CLI --plugin /absolute/path',
-	minNodeVersion: 12,
-	skipIfWindows: true,
-	command: `echo 'console.log(1 ? 2 : 3);' | rollup -p "\`pwd\`/my-esm-plugin.mjs={comment: 'Absolute ESM'}"`
-};
+	spawnArgs: ['main.js', '-p', `${__dirname}${path.sep}my-esm-plugin.mjs={comment: 'Absolute ESM'}`]
+});

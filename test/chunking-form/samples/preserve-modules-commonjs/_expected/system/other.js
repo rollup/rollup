@@ -1,14 +1,22 @@
-System.register(['./_virtual/other.js_commonjs-exports.js'], (function (exports) {
+System.register(['./_virtual/other.js'], (function (exports) {
 	'use strict';
 	var other;
 	return {
 		setters: [function (module) {
 			other = module.__exports;
-			exports('default', module.__exports);
 		}],
 		execute: (function () {
 
-			other.value = 43;
+			exports("__require", requireOther);
+
+			var hasRequiredOther;
+
+			function requireOther () {
+				if (hasRequiredOther) return other;
+				hasRequiredOther = 1;
+				other.value = 43;
+				return other;
+			}
 
 		})
 	};

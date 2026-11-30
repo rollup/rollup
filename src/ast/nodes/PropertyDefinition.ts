@@ -1,41 +1,50 @@
-import { CallOptions } from '../CallOptions';
-import { DeoptimizableEntity } from '../DeoptimizableEntity';
-import { HasEffectsContext } from '../ExecutionContext';
-import { NodeEvent } from '../NodeEvents';
-import { ObjectPath, PathTracker } from '../utils/PathTracker';
-import * as NodeType from './NodeType';
-import PrivateIdentifier from './PrivateIdentifier';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
+import { checkEffectForNodes } from '../utils/checkEffectForNodes';
+import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
+import { UNKNOWN_PATH } from '../utils/PathTracker';
+import type Decorator from './Decorator';
+import type * as NodeType from './NodeType';
+import type PrivateIdentifier from './PrivateIdentifier';
+import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import {
-	ExpressionEntity,
-	LiteralValueOrUnknown,
-	UNKNOWN_EXPRESSION,
+	type ExpressionEntity,
+	type LiteralValueOrUnknown,
+	UNKNOWN_RETURN_EXPRESSION,
 	UnknownValue
 } from './shared/Expression';
-import { ExpressionNode, NodeBase } from './shared/Node';
+import { doNotDeoptimize, type ExpressionNode, NodeBase } from './shared/Node';
 
 export default class PropertyDefinition extends NodeBase {
-	declare computed: boolean;
 	declare key: ExpressionNode | PrivateIdentifier;
 	declare static: boolean;
 	declare type: NodeType.tPropertyDefinition;
 	declare value: ExpressionNode | null;
+	declare decorators: Decorator[];
+
+	get computed(): boolean {
+		return isFlagSet(this.flags, Flag.computed);
+	}
+	set computed(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.computed, value);
+	}
+
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker
+	): void {
+		this.value?.deoptimizeArgumentsOnInteractionAtPath(interaction, path, recursionTracker);
+	}
 
 	deoptimizePath(path: ObjectPath): void {
 		this.value?.deoptimizePath(path);
 	}
 
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
-		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
-	): void {
-		this.value?.deoptimizeThisOnEventAtPath(event, path, thisParameter, recursionTracker);
-	}
-
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		return this.value
@@ -45,35 +54,38 @@ export default class PropertyDefinition extends NodeBase {
 
 	getReturnExpressionWhenCalledAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
-		recursionTracker: PathTracker,
+		interaction: NodeInteractionCalled,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
-	): ExpressionEntity {
+	): [expression: ExpressionEntity, isPure: boolean] {
 		return this.value
-			? this.value.getReturnExpressionWhenCalledAtPath(path, callOptions, recursionTracker, origin)
-			: UNKNOWN_EXPRESSION;
+			? this.value.getReturnExpressionWhenCalledAtPath(path, interaction, recursionTracker, origin)
+			: UNKNOWN_RETURN_EXPRESSION;
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
 		return (
 			this.key.hasEffects(context) ||
-			(this.static && this.value !== null && this.value.hasEffects(context))
+			(this.static && !!this.value?.hasEffects(context)) ||
+			checkEffectForNodes(this.decorators, context)
 		);
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return !this.value || this.value.hasEffectsWhenAccessedAtPath(path, context);
-	}
-
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return !this.value || this.value.hasEffectsWhenAssignedAtPath(path, context);
-	}
-
-	hasEffectsWhenCalledAtPath(
+	hasEffectsOnInteractionAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
+		interaction: NodeInteraction,
 		context: HasEffectsContext
 	): boolean {
-		return !this.value || this.value.hasEffectsWhenCalledAtPath(path, callOptions, context);
+		return !this.value || this.value.hasEffectsOnInteractionAtPath(path, interaction, context);
+	}
+
+	includeNode(context: InclusionContext) {
+		this.included = true;
+		this.value?.includePath(UNKNOWN_PATH, context);
+		for (const decorator of this.decorators) {
+			decorator.includePath(UNKNOWN_PATH, context);
+		}
 	}
 }
+
+PropertyDefinition.prototype.applyDeoptimizations = doNotDeoptimize;

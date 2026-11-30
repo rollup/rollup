@@ -1,20 +1,43 @@
 {
-	"compilerOptions": {
-		"allowSyntheticDefaultImports": true,
-		"forceConsistentCasingInFileNames": true,
-		"isolatedModules": true,
-		"module": "ESNext",
-		"moduleResolution": "Node",
-		"noEmitOnError": true,
-		"noUnusedLocals": true,
-		"noUnusedParameters": true,
-		"pretty": true,
-		"resolveJsonModule": true,
-		"skipLibCheck": true,
-		"strict": true,
-		"target": "ES2018",
-		"useDefineForClassFields": false
-	},
-	"include": ["typings/**/*.d.ts", "src", "cli", "browser", "rollup.config.ts"],
-	"exclude": ["dist", "node_modules", "test/typescript"]
+  "compilerOptions": {
+    "allowSyntheticDefaultImports": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "forceConsistentCasingInFileNames": true,
+    "lib": [
+      "ES2022",
+      "ESNext.Disposable",
+      "DOM"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmitOnError": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": {
+      "rollup": [
+        "./node_modules/rollup"
+      ]
+    },
+    "pretty": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "target": "ES2022",
+    "types": ["node"],
+    "useDefineForClassFields": false
+  },
+  "include": [
+    "browser",
+    "cli",
+    "native",
+    "rollup.config.ts",
+    "src",
+    "typings"
+  ],
+  "exclude": [
+    "browser/dist",
+    "dist",
+    "node_modules",
+    "test/typescript"
+  ]
 }

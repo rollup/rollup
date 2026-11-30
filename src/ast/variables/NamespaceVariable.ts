@@ -1,20 +1,36 @@
-import Module, { AstContext } from '../../Module';
-import { MERGE_NAMESPACES_VARIABLE } from '../../utils/interopHelpers';
-import { RenderOptions } from '../../utils/renderHelpers';
+import type { AstContext, default as Module } from '../../Module';
+import {
+	escapeExportName,
+	isNamespaceExportName,
+	unescapeExportName
+} from '../../utils/exportNames';
+import { stringifyObjectKeyIfNeeded } from '../../utils/identifierHelpers';
+import { getToStringTagValue, MERGE_NAMESPACES_VARIABLE } from '../../utils/interopHelpers';
+import type { RenderOptions } from '../../utils/renderHelpers';
 import { getSystemExportStatement } from '../../utils/systemJsRendering';
-import Identifier from '../nodes/Identifier';
-import ChildScope from '../scopes/ChildScope';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type { NodeInteraction } from '../NodeInteractions';
+import { INTERACTION_ASSIGNED, INTERACTION_CALLED } from '../NodeInteractions';
+import type { LiteralValueOrUnknown } from '../nodes/shared/Expression';
+import { deoptimizeInteraction, UnknownValue } from '../nodes/shared/Expression';
+import type IdentifierBase from '../nodes/shared/IdentifierBase';
+import type { NodeBase } from '../nodes/shared/Node';
+import type ChildScope from '../scopes/ChildScope';
+import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
+import { SymbolToStringTag, UNKNOWN_PATH } from '../utils/PathTracker';
+import ExportDefaultVariable from './ExportDefaultVariable';
 import Variable from './Variable';
 
 export default class NamespaceVariable extends Variable {
-	context: AstContext;
+	readonly context: AstContext;
 	declare isNamespace: true;
-	module: Module;
+	readonly module: Module;
 
-	private memberVariables: { [name: string]: Variable } | null = null;
-	private mergedNamespaces: Variable[] = [];
+	private areAllMembersDeoptimized = false;
+	private mergedNamespaces: readonly Variable[] = [];
+	private nonExplicitNamespacesIncluded = false;
 	private referencedEarly = false;
-	private references: Identifier[] = [];
+	private readonly references: IdentifierBase[] = [];
 
 	constructor(context: AstContext) {
 		super(context.getModuleName());
@@ -22,30 +38,103 @@ export default class NamespaceVariable extends Variable {
 		this.module = context.module;
 	}
 
-	addReference(identifier: Identifier): void {
+	addReference(identifier: IdentifierBase): void {
 		this.references.push(identifier);
 		this.name = identifier.name;
+		this.markReferencedFrom(identifier);
 	}
 
-	getMemberVariables(): { [name: string]: Variable } {
-		if (this.memberVariables) {
-			return this.memberVariables;
+	addUsedPlace(usedPlace: NodeBase): void {
+		super.addUsedPlace(usedPlace);
+		// This also covers accesses like `otherNamespace.namespace` that are
+		// resolved to this variable without an identifier reference
+		this.markReferencedFrom(usedPlace);
+	}
+
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker
+	) {
+		if (path.length > 1 || (path.length === 1 && interaction.type === INTERACTION_CALLED)) {
+			const key = path[0];
+			if (typeof key === 'string') {
+				this.getMemberVariable(key)?.deoptimizeArgumentsOnInteractionAtPath(
+					interaction,
+					path.slice(1),
+					recursionTracker
+				);
+			} else {
+				deoptimizeInteraction(interaction);
+			}
 		}
-		const memberVariables: { [name: string]: Variable } = Object.create(null);
-		for (const name of this.context.getExports().concat(this.context.getReexports())) {
-			if (name[0] !== '*' && name !== this.module.info.syntheticNamedExports) {
-				const exportedVariable = this.context.traceExport(name);
-				if (exportedVariable) {
-					memberVariables[name] = exportedVariable;
+	}
+
+	deoptimizePath(path: ObjectPath) {
+		if (path.length > 1) {
+			const key = path[0];
+			if (typeof key === 'string') {
+				this.getMemberVariable(key)?.deoptimizePath(path.slice(1));
+			} else if (!this.areAllMembersDeoptimized) {
+				this.areAllMembersDeoptimized = true;
+				for (const variable of this.module.getExportedVariablesByName().values()) {
+					variable.deoptimizePath(UNKNOWN_PATH);
 				}
 			}
 		}
-		return (this.memberVariables = memberVariables);
 	}
 
-	include(): void {
-		this.included = true;
-		this.context.includeAllExports();
+	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+		if (path[0] === SymbolToStringTag) {
+			return 'Module';
+		}
+		return UnknownValue;
+	}
+
+	hasEffectsOnInteractionAtPath(
+		path: ObjectPath,
+		interaction: NodeInteraction,
+		context: HasEffectsContext
+	): boolean {
+		const { type } = interaction;
+		if (path.length === 0) {
+			// This can only be a call anyway
+			return true;
+		}
+		if (path.length === 1 && type !== INTERACTION_CALLED) {
+			return type === INTERACTION_ASSIGNED;
+		}
+		const key = path[0];
+		if (typeof key !== 'string') {
+			return true;
+		}
+		const memberVariable = this.getMemberVariable(key);
+		return (
+			!memberVariable ||
+			memberVariable.hasEffectsOnInteractionAtPath(path.slice(1), interaction, context)
+		);
+	}
+
+	includePath(path: ObjectPath, context: InclusionContext): void {
+		super.includePath(path, context);
+		this.includeMemberPath(path, context);
+	}
+
+	includeMemberPath(path: ObjectPath, context: InclusionContext): void {
+		if (path.length > 0) {
+			const [name, ...remainingPath] = path;
+			if (typeof name === 'string') {
+				const variable = this.getMemberVariable(name);
+				if (variable) {
+					this.context.includeVariableInModule(variable, remainingPath, context);
+				} else {
+					this.includeNonExplicitNamespaces();
+				}
+			} else if (name) {
+				this.module.includeAllExports();
+				this.includeNonExplicitNamespaces();
+			}
+		}
 	}
 
 	prepare(accessedGlobalsByScope: Map<ChildScope, Set<string>>): void {
@@ -54,46 +143,58 @@ export default class NamespaceVariable extends Variable {
 		}
 	}
 
-	renderBlock(options: RenderOptions): string {
+	renderBlock(options: RenderOptions, isHoisted: boolean): string {
 		const {
 			exportNamesByVariable,
 			format,
 			freeze,
 			indent: t,
-			namespaceToStringTag,
+			symbols,
 			snippets: { _, cnst, getObject, getPropertyAccess, n, s }
 		} = options;
-		const memberVariables = this.getMemberVariables();
-		const members: [key: string | null, value: string][] = Object.entries(memberVariables).map(
-			([name, original]) => {
-				if (this.referencedEarly || original.isReassigned) {
+		const memberVariables = this.module.getExportedVariablesByName();
+		const members: [key: string | null, value: string][] = [...memberVariables.entries()]
+			.filter(([name, variable]) => !isNamespaceExportName(name) && variable.included)
+			.map(([name, variable]) => {
+				const key = unescapeExportName(name);
+				if (
+					isHoisted ||
+					variable.isReassigned ||
+					variable === this ||
+					(variable.module &&
+						!variable.module.info.isExternal &&
+						variable.module.execIndex > this.module.execIndex)
+				) {
 					return [
 						null,
-						`get ${name}${_}()${_}{${_}return ${original.getName(getPropertyAccess)}${s}${_}}`
+						`get ${stringifyObjectKeyIfNeeded(key)}${_}()${_}{${_}return ${variable.getName(
+							getPropertyAccess
+						)}${s}${_}}`
 					];
 				}
 
-				return [name, original.getName(getPropertyAccess)];
-			}
-		);
-
-		if (namespaceToStringTag) {
-			members.unshift([null, `[Symbol.toStringTag]:${_}'Module'`]);
-		}
-
+				return [key, variable.getName(getPropertyAccess)];
+			});
 		members.unshift([null, `__proto__:${_}null`]);
 
 		let output = getObject(members, { lineBreakIndent: { base: '', t } });
 		if (this.mergedNamespaces.length > 0) {
-			const assignmentArgs = this.mergedNamespaces.map(variable =>
+			const assignmentArguments = this.mergedNamespaces.map(variable =>
 				variable.getName(getPropertyAccess)
 			);
-			output = `/*#__PURE__*/${MERGE_NAMESPACES_VARIABLE}(${output}, [${assignmentArgs.join(
+			output = `/*#__PURE__*/${MERGE_NAMESPACES_VARIABLE}(${output},${_}[${assignmentArguments.join(
 				`,${_}`
 			)}])`;
-		}
-		if (freeze) {
-			output = `/*#__PURE__*/Object.freeze(${output})`;
+		} else {
+			// The helper to merge namespaces will also take care of freezing and toStringTag
+			if (symbols) {
+				output = `/*#__PURE__*/Object.defineProperty(${output},${_}Symbol.toStringTag,${_}${getToStringTagValue(
+					getObject
+				)})`;
+			}
+			if (freeze) {
+				output = `/*#__PURE__*/Object.freeze(${output})`;
+			}
 		}
 
 		const name = this.getName(getPropertyAccess);
@@ -106,20 +207,64 @@ export default class NamespaceVariable extends Variable {
 		return output;
 	}
 
-	renderFirst(): boolean {
+	getIncludedMemberNamespaces(): NamespaceVariable[] {
+		const memberNamespaces: NamespaceVariable[] = [];
+		for (const variable of this.module.getExportedVariablesByName().values()) {
+			if (!variable.included) continue;
+			const namespace =
+				variable instanceof ExportDefaultVariable
+					? variable.getOriginalNamespaceVariable()
+					: variable;
+			if (namespace instanceof NamespaceVariable && namespace !== this) {
+				memberNamespaces.push(namespace);
+			}
+		}
+		return memberNamespaces;
+	}
+
+	getMergedNamespaces(): readonly Variable[] {
+		return this.mergedNamespaces;
+	}
+
+	/**
+	 * Whether code that runs before the end of this module can access the
+	 * namespace object. The chunk decides if it can actually be created early.
+	 */
+	isReferencedEarly(): boolean {
 		return this.referencedEarly;
 	}
 
-	setMergedNamespaces(mergedNamespaces: Variable[]): void {
+	setMergedNamespaces(mergedNamespaces: readonly Variable[]): void {
 		this.mergedNamespaces = mergedNamespaces;
-		const moduleExecIndex = this.context.getModuleExecIndex();
-		for (const identifier of this.references) {
-			if (identifier.context.getModuleExecIndex() <= moduleExecIndex) {
-				this.referencedEarly = true;
-				break;
-			}
+	}
+
+	private getMemberVariable(name: string): Variable | undefined {
+		return this.module.getExportedVariablesByName().get(escapeExportName(name));
+	}
+
+	private markReferencedFrom(node: NodeBase): void {
+		// Module execution order is known once references are bound
+		if (node.scope.context.getModuleExecIndex() <= this.context.getModuleExecIndex()) {
+			this.referencedEarly = true;
+		}
+	}
+
+	private includeNonExplicitNamespaces(): void {
+		if (!this.nonExplicitNamespacesIncluded) {
+			this.nonExplicitNamespacesIncluded = true;
+			this.setMergedNamespaces(this.module.includeAndGetAdditionalMergedNamespaces());
 		}
 	}
 }
 
 NamespaceVariable.prototype.isNamespace = true;
+
+// This is a proxy that does not include the namespace object when a path is included
+export const getDynamicNamespaceVariable = (namespace: NamespaceVariable): NamespaceVariable =>
+	Object.create(namespace, {
+		includePath: {
+			value(path: ObjectPath, context: InclusionContext): void {
+				namespace.includeMemberPath(path, context);
+			}
+		}
+	});

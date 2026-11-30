@@ -1,12 +1,12 @@
-const { unlinkSync } = require('fs');
-const path = require('path');
-const { atomicWriteFileSync } = require('../../../utils');
+const { unlinkSync } = require('node:fs');
+const path = require('node:path');
+const { atomicWriteFileSync } = require('../../../testHelpers');
 
 let mainFile;
 
-module.exports = {
+module.exports = defineTest({
 	description: 'waits for bundle input',
-	command: 'rollup -c --waitForBundleInput',
+	spawnArgs: ['-c', '--waitForBundleInput'],
 	before() {
 		mainFile = path.resolve(__dirname, 'main.js');
 	},
@@ -21,4 +21,4 @@ module.exports = {
 		// We wait for a regular abort as we do not watch
 		return false;
 	}
-};
+});

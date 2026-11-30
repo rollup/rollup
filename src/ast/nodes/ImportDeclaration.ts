@@ -1,19 +1,22 @@
-import MagicString from 'magic-string';
-import { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
-import ImportDefaultSpecifier from './ImportDefaultSpecifier';
-import ImportNamespaceSpecifier from './ImportNamespaceSpecifier';
-import ImportSpecifier from './ImportSpecifier';
-import Literal from './Literal';
-import * as NodeType from './NodeType';
-import { NodeBase } from './shared/Node';
+import type MagicString from 'magic-string';
+import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
+import type ImportAttribute from './ImportAttribute';
+import type ImportDefaultSpecifier from './ImportDefaultSpecifier';
+import type ImportNamespaceSpecifier from './ImportNamespaceSpecifier';
+import type ImportSpecifier from './ImportSpecifier';
+import type Literal from './Literal';
+import type * as NodeType from './NodeType';
+import { doNotDeoptimize, NodeBase, onlyIncludeSelfNoDeoptimize } from './shared/Node';
 
 export default class ImportDeclaration extends NodeBase {
+	declare attributes: ImportAttribute[];
 	declare needsBoundaries: true;
+	declare phase: 'source' | 'defer' | undefined;
 	declare source: Literal<string>;
 	declare specifiers: (ImportSpecifier | ImportDefaultSpecifier | ImportNamespaceSpecifier)[];
 	declare type: NodeType.tImportDeclaration;
 
-	// Do not bind specifiers
+	// Do not bind specifiers or attributes
 	bind(): void {}
 
 	hasEffects(): boolean {
@@ -21,7 +24,8 @@ export default class ImportDeclaration extends NodeBase {
 	}
 
 	initialise(): void {
-		this.context.addImport(this);
+		super.initialise();
+		this.scope.context.addImport(this);
 	}
 
 	render(code: MagicString, _options: RenderOptions, nodeRenderOptions?: NodeRenderOptions): void {
@@ -30,3 +34,5 @@ export default class ImportDeclaration extends NodeBase {
 }
 
 ImportDeclaration.prototype.needsBoundaries = true;
+ImportDeclaration.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
+ImportDeclaration.prototype.applyDeoptimizations = doNotDeoptimize;

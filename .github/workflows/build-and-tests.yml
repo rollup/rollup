@@ -1,0 +1,714 @@
+name: CI
+env:
+  DEBUG: napi:*
+  APP_NAME: rollup
+  MACOSX_DEPLOYMENT_TARGET: '10.13'
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*.*.**'
+  pull_request:
+    types:
+      - synchronize
+      - opened
+      - reopened
+  merge_group:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint and Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.10.0
+      - name: Install and Cache Node Dependencies
+        uses: ./.github/actions/install-and-cache-node-deps
+      - name: Lint
+        run: npm run ci:lint
+      - name: Vulnerabilities
+        run: npm run check-audit
+      - name: Optional Dependencies
+        run: npm run test:package
+      - name: CLI Docs
+        run: npm run test:options
+      - name: Generated Code
+        run: |
+          git restore .
+          npm run build:ast-converters
+          git diff HEAD --exit-code --ignore-space-at-eol
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        settings:
+          # WASM
+          - host: ubuntu-latest
+            target: wasm32-unknown-unknown
+            name: wasm
+            is-wasm-build: true
+            build: npm run build:wasm
+            path: |
+              wasm/
+              .empty
+          - host: ubuntu-latest
+            target: wasm32-unknown-unknown
+            name: wasm-node
+            is-wasm-build: true
+            build: npm run build:wasm:node
+            path: |
+              wasm-node/
+              .empty
+
+          # Windows
+          - host: windows-latest
+            target: x86_64-pc-windows-msvc
+            env:
+              RUSTFLAGS: -Ctarget-feature=+crt-static
+          - host: windows-latest
+            target: i686-pc-windows-msvc
+          - host: windows-latest
+            target: aarch64-pc-windows-msvc
+          - host: windows-latest
+            target: x86_64-pc-windows-gnu
+            msystem: ucrt64
+            toolchain: ucrt-x86_64
+            setup: |
+              rustup default
+              rustVersion=$(sed -n 's/channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+              rustup install "$rustVersion"
+              rustup set default-host x86_64-pc-windows-gnu
+              rustup show
+            build: >-
+              set -e &&
+              which rustup &&
+              rustup target add x86_64-pc-windows-gnu &&
+              npm run build:napi -- --release --target x86_64-pc-windows-gnu
+            env:
+              MINGW_ARCH: ucrt64
+
+          # MacOS
+          - host: macos-latest
+            target: x86_64-apple-darwin
+          - host: macos-latest
+            target: aarch64-apple-darwin
+
+          # Linux
+          - host: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            cross: napi
+            env:
+              # As host and target match, cc ignores the napi cross compiler and uses the runner's
+              # gcc, which defaults to x86-64-v3 on Ubuntu 26.04
+              CFLAGS_x86_64_unknown_linux_gnu: -march=x86-64
+          - host: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            cross: zig
+          - host: ubuntu-latest
+            target: armv7-unknown-linux-gnueabihf
+            env:
+              TARGET_CC: clang
+              CFLAGS: -fuse-ld=lld
+            setup: ./.github/scripts/install-apt-packages.sh gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libatomic1-armhf-cross
+            cross: napi
+          - host: ubuntu-latest
+            target: armv7-unknown-linux-musleabihf
+            cross: zig
+          - host: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            env:
+              TARGET_CC: clang
+              CFLAGS: -fuse-ld=lld
+            setup: ./.github/scripts/install-apt-packages.sh gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+            cross: napi
+          - host: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            cross: zig
+          - host: ubuntu-latest
+            target: armv7-linux-androideabi
+            cross: napi
+          - host: ubuntu-latest
+            target: aarch64-linux-android
+            cross: napi
+            # There are compile issues when using the cache with Android
+            cache-cargo: false
+          - host: ubuntu-latest
+            target: x86_64-linux-android
+            # napi-rs only configures the NDK compiler and linker for arm and aarch64 Android
+            setup: |
+              ndk_bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+              echo "CC_x86_64_linux_android=$ndk_bin/x86_64-linux-android24-clang" >> "$GITHUB_ENV"
+              echo "CXX_x86_64_linux_android=$ndk_bin/x86_64-linux-android24-clang++" >> "$GITHUB_ENV"
+              echo "CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$ndk_bin/x86_64-linux-android24-clang" >> "$GITHUB_ENV"
+            cache-cargo: false
+          - host: ubuntu-latest
+            target: riscv64gc-unknown-linux-gnu
+            setup: ./.github/scripts/install-apt-packages.sh gcc-riscv64-linux-gnu g++-riscv64-linux-gnu
+          - host: ubuntu-latest
+            target: riscv64gc-unknown-linux-musl
+            cross: zig
+          - host: ubuntu-latest
+            target: powerpc64le-unknown-linux-gnu
+            env:
+              TARGET_CC: clang
+              CFLAGS: -fuse-ld=lld
+            setup: ./.github/scripts/install-apt-packages.sh gcc-powerpc64le-linux-gnu g++-powerpc64le-linux-gnu
+            cross: napi
+          - host: ubuntu-latest
+            target: powerpc64le-unknown-linux-musl
+            cross: zig
+          - host: ubuntu-latest
+            target: s390x-unknown-linux-gnu
+            env:
+              CC: clang
+              TARGET_CC: clang
+              CFLAGS: -fuse-ld=lld
+            setup: ./.github/scripts/install-apt-packages.sh gcc-s390x-linux-gnu g++-s390x-linux-gnu
+            cross: napi
+          - host: ubuntu-latest
+            target: loongarch64-unknown-linux-gnu
+            setup: |
+              ./.github/scripts/install-apt-packages.sh gcc-13-loongarch64-linux-gnu
+              sudo update-alternatives \
+                --install /usr/bin/loongarch64-linux-gnu-gcc loongarch64-linux-gnu-gcc /usr/bin/loongarch64-linux-gnu-gcc-13 100 \
+                --slave /usr/bin/loongarch64-linux-gnu-gcc-ar loongarch64-linux-gnu-gcc-ar /usr/bin/loongarch64-linux-gnu-gcc-ar-13 \
+                --slave /usr/bin/loongarch64-linux-gnu-gcc-nm loongarch64-linux-gnu-gcc-nm /usr/bin/loongarch64-linux-gnu-gcc-nm-13 \
+                --slave /usr/bin/loongarch64-linux-gnu-gcc-ranlib loongarch64-linux-gnu-gcc-ranlib /usr/bin/loongarch64-linux-gnu-gcc-ranlib-13 \
+                --slave /usr/bin/loongarch64-linux-gnu-gcov loongarch64-linux-gnu-gcov /usr/bin/loongarch64-linux-gnu-gcov-13
+              sudo update-alternatives \
+                --install /usr/bin/loongarch64-linux-gnu-cpp loongarch64-linux-gnu-cpp /usr/bin/loongarch64-linux-gnu-cpp-13 100
+          - host: ubuntu-latest
+            target: loongarch64-unknown-linux-musl
+            cross: zig
+          - host: ubuntu-latest
+            target: aarch64-unknown-linux-ohos
+
+          # FreeBSD
+          - host: ubuntu-latest
+            target: x86_64-unknown-freebsd
+            cross: cross
+            build-std: true
+          - host: ubuntu-latest
+            target: aarch64-unknown-freebsd
+            cross: cross
+            build-std: true
+
+    name: Build ${{ matrix.settings.name || matrix.settings.target }}
+    runs-on: ${{ matrix.settings.host }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ matrix.settings.target != 'x86_64-pc-windows-gnu' }}
+        with:
+          node-version: 24.10.0
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
+        with:
+          msystem: ${{ matrix.settings.msystem }}
+          install: mingw-w64-${{ matrix.settings.toolchain }}-toolchain base-devel binutils
+          pacboy: >-
+            rustup:p
+            nodejs:p
+            rust-wasm:p
+          update: true
+          path-type: inherit
+          release: false
+      - name: Install Toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: nightly-2025-07-25
+          components: ${{ matrix.settings.build-std && 'rust-src' || '' }}
+          targets: ${{ !matrix.settings.build-std && matrix.settings.target || '' }}
+      - name: Setup OpenHarmony SDK
+        if: ${{ contains(matrix.settings.target, 'ohos') }}
+        uses: openharmony-rs/setup-ohos-sdk@b312caf8a43bb836aa24c08f65f97e1f09a89cad # v1.0.1
+      - name: Restore Cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.settings.cache-cargo != false
+        with:
+          path: |
+            .cargo-cache
+            rust/target/
+          key: ${{ matrix.settings.target }}-cargo-${{ matrix.settings.host }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: ${{ matrix.settings.target }}-cargo-${{ matrix.settings.host }}
+      - uses: goto-bus-stop/setup-zig@abea47f85e598557f500fa1fd2ab7464fcb39406 # v2.2.1
+        if: ${{ matrix.settings.cross == 'zig' }}
+        with:
+          version: 0.14.1
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        if: ${{ matrix.settings.cross == 'zig' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          tool: cargo-zigbuild
+      - name: Install cross
+        if: ${{ matrix.settings.cross == 'cross' }}
+        # 0.2.5 is getting old, aarch64-unknown-freebsd support added since then...
+        run: cargo install --git https://github.com/cross-rs/cross --rev e281947ca900da425e4ecea7483cfde646c8a1ea cross
+        shell: bash
+      - name: Setup toolchain
+        run: ${{ matrix.settings.setup }}
+        if: ${{ matrix.settings.setup }}
+        shell: bash
+      - name: Install and Cache Node Dependencies
+        uses: ./.github/actions/install-and-cache-node-deps
+      - name: Msys2 build
+        if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
+        run: ${{ matrix.settings.build }}
+        shell: msys2 {0}
+      - name: Build (Matrix override)
+        env: ${{ matrix.settings.env || fromJSON('{}') }}
+        run: ${{ matrix.settings.build }}
+        if: ${{ matrix.settings.build && matrix.settings.target != 'x86_64-pc-windows-gnu' }}
+      - name: Build (Classic)
+        env: ${{ matrix.settings.env || fromJSON('{}') }}
+        run: npm run build:napi -- --release --target ${{ matrix.settings.target }} ${{ matrix.settings.cross == 'zig' && '-x' || matrix.settings.cross == 'napi' && '--use-napi-cross' || matrix.settings.cross == 'cross' && '--use-cross' || '' }} -- ${{ matrix.settings.build-std && '-Zbuild-std=std,core,alloc,panic_unwind -Zbuild-std-features=panic-unwind' || '' }}
+        if: ${{ !matrix.settings.build }}
+        shell: bash
+      - name: Check glibc symbol compatibility
+        # riscv64 and loongarch64 use classic apt cross-gcc toolchains whose glibc
+        # floor tracks the runner image (currently 2.34/2.36) rather than the
+        # manylinux-derived napi cross toolchain; pinning them to 2.28 would
+        # require a separate sysroot toolchain change.
+        if: ${{ !matrix.settings.is-wasm-build && contains(matrix.settings.target, 'linux-gnu') && !contains(matrix.settings.target, 'android') && !contains(matrix.settings.target, 'ohos') && !contains(matrix.settings.target, 'riscv64') && !contains(matrix.settings.target, 'loongarch64') }}
+        run: |
+          set -e
+          set -o pipefail
+          failed=0
+          checked=0
+          for file in ${APP_NAME:-rollup}.*.node; do
+            [ -f "$file" ] || continue
+            checked=$((checked + 1))
+            echo "Checking $file for glibc symbol versions..."
+            # Extract highest required GLIBC version from the binary
+            max_glibc=$(objdump -T "$file" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sed 's/GLIBC_//' | sort -Vu | tail -1 || true)
+            if [ -n "$max_glibc" ]; then
+              echo "  Highest required GLIBC: $max_glibc"
+              # napi-cross sysroot is manylinux2014-based (glibc 2.17). Allow a small guard band
+              # up to 2.28 (the floor reported by users running RHEL8/Debian 11) to account for
+              # symbols the manylinux2014 sysroot itself legitimately references above 2.17.
+              if [ "$(printf '%s\n2.28\n' "$max_glibc" | sort -V | tail -1)" != "2.28" ]; then
+                echo "::error::$file requires GLIBC_$max_glibc, exceeding the supported floor of 2.28 (RHEL8/Debian 11)"
+                failed=1
+              fi
+            else
+              echo "  No GLIBC symbols found (statically linked or musl)."
+            fi
+          done
+          if [ "$checked" = "0" ]; then
+            echo "::error::No native .node artifacts found to check (pattern: ${APP_NAME:-rollup}.*.node)"
+            exit 1
+          fi
+          [ "$failed" = "0" ]
+        shell: bash
+      - name: Check for AVX and BMI instructions
+        if: ${{ startsWith(matrix.settings.target, 'x86_64-unknown-linux') }}
+        run: |
+          set -e
+          checked=0
+          for file in ${APP_NAME:-rollup}.*.node; do
+            [ -f "$file" ] || continue
+            checked=$((checked + 1))
+            echo "Checking $file for AVX, BMI, LZCNT and MOVBE instructions..."
+            disassembly=$(objdump -d --no-show-raw-insn "$file")
+            unsupported_instructions=$(grep -E '[[:space:]](v[a-z0-9]+[[:space:]].*%[xyz]mm|(andn|bextr|blsi|blsmsk|blsr|bzhi|lzcnt|movbe|mulx|pdep|pext|rorx|sarx|shlx|shrx)[bwlq]?[[:space:]])' <<< "$disassembly" || true)
+            if [ -n "$unsupported_instructions" ]; then
+              head -20 <<< "$unsupported_instructions"
+              echo "::error::$file contains $(wc -l <<< "$unsupported_instructions") AVX/BMI instructions, which crash CPUs older than Haswell"
+              exit 1
+            fi
+          done
+          if [ "$checked" = "0" ]; then
+            echo "::error::No native .node artifacts found to check (pattern: ${APP_NAME:-rollup}.*.node)"
+            exit 1
+          fi
+        shell: bash
+      - name: Save Cargo cache
+        if: github.ref == 'refs/heads/master' && matrix.settings.cache-cargo != false
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cargo-cache
+            rust/target/
+          key: ${{ matrix.settings.target }}-cargo-${{ matrix.settings.host }}-${{ hashFiles('rust/Cargo.lock') }}
+      - name: Upload wasm artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bindings-${{ matrix.settings.name }}
+          path: ${{ matrix.settings.path }}
+          if-no-files-found: error
+        if: ${{ matrix.settings.is-wasm-build }}
+      - name: Upload napi artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bindings-${{ matrix.settings.target }}
+          path: ${{ env.APP_NAME }}.*.node
+          if-no-files-found: error
+        if: ${{ !matrix.settings.is-wasm-build }}
+
+  build-openbsd:
+    name: Build x86_64-unknown-openbsd
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os:
+          - name: openbsd
+            architecture: x86-64
+            version: '8.0'
+
+    steps:
+      - name: Checkout Commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore Cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cargo-cache
+            rust/target/
+          key: x86_64-unknown-openbsd-cargo-ubuntu-latest-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: x86_64-unknown-openbsd-cargo-ubuntu-latest
+
+      - name: Install and Cache Node Dependencies
+        uses: ./.github/actions/install-and-cache-node-deps
+
+      - name: Build (OpenBSD)
+        uses: cross-platform-actions/action@30cde56b87a128507bebea9531205087890ee360 # v1.8.0
+        with:
+          operating_system: ${{ matrix.os.name }}
+          architecture: ${{ matrix.os.architecture }}
+          version: ${{ matrix.os.version }}
+          run: |
+            sudo pkg_add rust node cmake
+            sed -i 's^rustflags.*^^g' rust/bindings_napi/.cargo/config.toml
+            npm run build:napi -- --release
+
+      - name: Save Cargo cache
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cargo-cache
+            rust/target/
+          key: x86_64-unknown-openbsd-cargo-ubuntu-latest-${{ hashFiles('rust/Cargo.lock') }}
+
+      - name: Upload napi artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bindings-x86_64-unknown-openbsd
+          path: ${{ env.APP_NAME }}.*.node
+          if-no-files-found: error
+
+  # smoke test for some architectures that do not receive the full test suite
+  smoke-test:
+    permissions:
+      packages: write # for caching container images
+    name: Smoke Test ${{ matrix.settings.target }}
+    needs:
+      - build
+    strategy:
+      fail-fast: false
+      matrix:
+        settings:
+          - arch: aarch64
+            distro: alpine_latest
+            target: aarch64-unknown-linux-musl
+          #          - arch: armv7
+          #            distro: ubuntu_latest
+          #            target: armv7-unknown-linux-gnueabihf
+          #            use-nvm: true
+          # There is a bug that hangs the build when running npm
+          #          - arch: armv7
+          #            distro: alpine_latest
+          #            target: armv7-unknown-linux-musleabihf
+          # This one has become very flaky as of late
+          #          - arch: ppc64le
+          #            distro: ubuntu_latest
+          #            target: powerpc64le-unknown-linux-gnu
+          #            use-nvm: true
+          - arch: s390x
+            distro: ubuntu_latest
+            target: s390x-unknown-linux-gnu
+            use-nvm: true
+            # big-endian: also check that the WASM build produces the same output as the native one
+            smoke-test-wasm: true
+          # I could not find a way to install Node without compiling from source
+          #          - arch: riscv64
+          #            distro: ubuntu_latest
+          #            target: riscv64gc-unknown-linux-gnu
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout Commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install and Cache Node Dependencies
+        uses: ./.github/actions/install-and-cache-node-deps
+      - name: Build JS
+        run: npm run build:cjs
+      - name: Download napi artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bindings-${{ matrix.settings.target }}
+          path: dist/
+      - name: Download wasm-node artifact
+        if: ${{ matrix.settings.smoke-test-wasm }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bindings-wasm-node
+          path: dist-wasm/
+      - name: Build wasm-node dist
+        if: ${{ matrix.settings.smoke-test-wasm }}
+        run: |
+          cp -r dist/. dist-wasm/
+          cp native.wasm.js dist-wasm/native.js
+      - name: Run Smoke Test
+        uses: uraimo/run-on-arch-action@9893a0f995e5148dcc313ba661820f3992cffcc1 # v3.3
+        with:
+          arch: ${{ matrix.settings.arch }}
+          distro: ${{ matrix.settings.distro }}
+          githubToken: ${{ github.token }}
+          install: |
+            case "${{ matrix.settings.distro }}" in
+              ubuntu*)
+                apt-get update -y
+                apt-get install -y curl git libatomic1
+                if [[ -z "${{ matrix.settings.use-nvm }}" ]]; then
+                  curl -fsSL https://deb.nodesource.com/setup_lts.x | bash -
+                  apt-get install -y nodejs
+                fi
+                ;;
+              alpine*)
+                apk add nodejs npm git
+                ;;
+            esac
+          run: |
+            set -e
+            if [[ -n "${{ matrix.settings.use-nvm }}" ]]; then
+              curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.1/install.sh | bash
+              source ~/.nvm/nvm.sh
+              nvm install --lts
+            fi
+            echo "Node: $(node -v)"
+            echo "npm: $(npm -v)"
+            git config --global --add safe.directory /home/runner/work/rollup/rollup
+            chmod +x dist/bin/rollup
+            dist/bin/rollup --version | grep -E 'rollup v[0-9]+\.[0-9]+\.[0-9]+'
+            mv dist dist-build
+            node dist-build/bin/rollup --config rollup.config.ts --configPlugin typescript --configTest --forceExit
+            cp dist-build/rollup.*.node dist/
+            dist/bin/rollup --version | grep -E 'rollup v[0-9]+\.[0-9]+\.[0-9]+'
+            if [[ -n "${{ matrix.settings.smoke-test-wasm }}" ]]; then
+              node dist-wasm/bin/rollup --version | grep -E 'rollup v[0-9]+\.[0-9]+\.[0-9]+'
+              printf 'export const value = -1.5 + 1e-310;\nexport const text = `héllo ${value}`;\n' > smoke.js
+              dist/bin/rollup smoke.js --format es --silent > smoke-native.js
+              node dist-wasm/bin/rollup smoke.js --format es --silent > smoke-wasm.js
+              diff smoke-native.js smoke-wasm.js
+            fi
+
+  test:
+    name: Test Node ${{ matrix.node }} (${{ matrix.settings.target }})
+    needs:
+      - build
+      - build-openbsd
+    strategy:
+      fail-fast: false
+      matrix:
+        settings:
+          - host: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            package: linux-x64-gnu
+          - host: windows-latest
+            target: x86_64-pc-windows-msvc
+            package: win32-x64-msvc
+          - host: macos-latest
+            target: aarch64-apple-darwin
+            package: darwin-arm64
+          - host: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            package: linux-arm64-gnu
+          - host: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            package: win32-arm64-msvc
+        node:
+          - '18.20.0'
+          - 24
+        exclude:
+          # Windows ARM builds were not provided for a while
+          - settings:
+              target: aarch64-pc-windows-msvc
+            node: '18.20.0'
+    runs-on: ${{ matrix.settings.host }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+      - name: Install and Cache Node Dependencies
+        uses: ./.github/actions/install-and-cache-node-deps
+      - name: Prepare Build Artifacts
+        uses: ./.github/actions/prepare-build-artifacts
+      - name: Test install
+        shell: bash
+        run: |
+          TARBALL_DIR=$(mktemp -d)
+          npm pack --ignore-scripts --pack-destination $TARBALL_DIR
+          echo "Testing installation of package ${{ matrix.settings.package }}"
+          cd npm/${{ matrix.settings.package }}
+          npm pack --ignore-scripts --pack-destination $TARBALL_DIR
+          INSTALL_DIR=$(mktemp -d)
+          cd "$INSTALL_DIR"
+          npm init -y
+          npm install $TARBALL_DIR/*
+          node -e "console.log(require('rollup'))"
+      - name: Test Rollup
+        shell: bash
+        run: cp artifacts/*/*.node dist/ && npm run test:only
+        env:
+          CI: true
+
+  coverage-and-additional-tests:
+    name: Coverage and Additional Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.10.0
+      - name: Install and Cache Node Dependencies
+        uses: ./.github/actions/install-and-cache-node-deps
+      - name: Install leak test dependency
+        # Installed up front so that npm's tree reconciliation cannot modify
+        # node_modules while tests run; scripts are unnecessary as weak-napi
+        # ships the linux-x64 prebuild that node-gyp-build loads at runtime.
+        run: npm install --no-save --ignore-scripts weak-napi@2.0.2
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: nightly-2025-07-25
+          components: llvm-tools-preview
+          targets: wasm32-unknown-unknown
+      - name: Restore Cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cargo-cache
+            rust/target/
+          key: coverage-and-additional-tests-cargo-ubuntu-latest-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            coverage-and-additional-tests-cargo-ubuntu-latest
+            coverage-cargo-ubuntu-latest
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          tool: cargo-llvm-cov@0.8.7
+      - name: Build and run tests with coverage
+        # continue-on-error so the coverage upload still runs when tests fail;
+        # the final step then fails the job.
+        id: run-tests
+        continue-on-error: true
+        run: bash scripts/coverage.sh ci:coverage
+      - name: Check generated license files
+        run: |
+          npm run build:rust-licenses
+          npm run build:licenses
+          git diff --exit-code -- LICENSE.md browser/LICENSE.md licenses/
+      - name: Save Cargo cache
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cargo-cache
+            rust/target/
+          key: coverage-and-additional-tests-cargo-ubuntu-latest-${{ hashFiles('rust/Cargo.lock') }}
+      - name: Upload coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/rust.lcov,coverage/lcov.info
+          disable_search: true
+      - name: Fail if the coverage run failed
+        if: ${{ steps.run-tests.outcome == 'failure' }}
+        run: |
+          echo "::error::The coverage run failed; see the Build and run tests with coverage step"
+          exit 1
+
+  publish:
+    permissions:
+      pull-requests: write # for writing comments
+      issues: write # for writing comments
+      contents: write # for creating a release
+      id-token: write # Required for OIDC
+    name: Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs:
+      - lint
+      - test
+      - smoke-test
+      - coverage-and-additional-tests
+    # This needs to be adapted for Rollup 5
+    if: startsWith(github.ref_name, 'v4')
+    steps:
+      - name: Checkout Commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Necessary to find the commits included in the release
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.10.0
+          registry-url: 'https://registry.npmjs.org'
+      - name: Update npm for publishing
+        run: npm install -g npm@11.15.0
+      - name: Install and Cache Node Dependencies
+        uses: ./.github/actions/install-and-cache-node-deps
+      - name: Prepare Build Artifacts
+        uses: ./.github/actions/prepare-build-artifacts
+      - name: Publish
+        run: |
+          if git --no-pager log -1 --pretty=%B | grep "^[0-9]\+\.[0-9]\+\.[0-9]\+$";
+          then
+            echo "Publishing regular release"
+            npm publish --access public
+          elif git --no-pager log -1 --pretty=%B | grep "^[0-9]\+\.[0-9]\+\.[0-9]\+-[0-9]\+$";
+          then
+            echo "Publishing beta release"
+            npm publish --tag beta --access public
+          else
+            echo "Not a release, skipping publish"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          ROLLUP_RELEASE: 'releasing'

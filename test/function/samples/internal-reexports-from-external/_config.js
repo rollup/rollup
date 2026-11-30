@@ -1,22 +1,24 @@
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 
-module.exports = {
+module.exports = defineTest({
 	description: 'supports namespaces with external star reexports',
 	options: {
 		external: ['fs', 'path'],
-		plugins: {
-			transform(code, id) {
-				if (id.endsWith('override.js')) {
-					return {
-						code,
-						syntheticNamedExports: true
-					};
+		plugins: [
+			{
+				transform(code, id) {
+					if (id.endsWith('override.js')) {
+						return {
+							code,
+							syntheticNamedExports: true
+						};
+					}
+					return null;
 				}
-				return null;
 			}
-		}
+		]
 	},
 	exports(exports) {
 		assert.strictEqual(exports.fs.readFile, fs.readFile);
@@ -27,4 +29,4 @@ module.exports = {
 		assert.strictEqual(exports.fsOverride.readFileSync, fs.readFileSync);
 		assert.strictEqual(exports.fsOverride.dirname, path.dirname);
 	}
-};
+});

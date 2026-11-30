@@ -3,11 +3,11 @@ System.register(['lib'], (function (exports) {
 	var value;
 	return {
 		setters: [function (module) {
-			value = module["default"];
+			value = module.default;
 		}],
 		execute: (function () {
 
-			var dep = exports('d', 2 * value);
+			var dep = exports("d", 2 * value);
 
 		})
 	};

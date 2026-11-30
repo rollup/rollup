@@ -1,10 +1,12 @@
-define(['exports', './generated-otherEntry'], (function (exports, otherEntry) { 'use strict';
+define(['exports'], (function (exports) { 'use strict';
 
+	let a = {};
+	let b = {};
 
+	let c = {};
 
-	exports.b = otherEntry.b;
-	exports.c = otherEntry.c;
-
-	Object.defineProperty(exports, '__esModule', { value: true });
+	exports.a = a;
+	exports.b = b;
+	exports.c = c;
 
 }));

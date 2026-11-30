@@ -1,15 +1,31 @@
-import { DeoptimizableEntity } from '../DeoptimizableEntity';
-import { HasEffectsContext } from '../ExecutionContext';
-import { EMPTY_PATH, ObjectPath, PathTracker } from '../utils/PathTracker';
+import type MagicString from 'magic-string';
+import type { RenderOptions } from '../../utils/renderHelpers';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type { NodeInteraction } from '../NodeInteractions';
+import { INTERACTION_ACCESSED, NODE_INTERACTION_UNKNOWN_ASSIGNMENT } from '../NodeInteractions';
+import {
+	EMPTY_PATH,
+	type EntityPathTracker,
+	type ObjectPath,
+	SHARED_RECURSION_TRACKER
+} from '../utils/PathTracker';
+import { getRenderedLiteralValue } from '../utils/renderLiteralValue';
 import Identifier from './Identifier';
-import { LiteralValue } from './Literal';
-import * as NodeType from './NodeType';
-import { LiteralValueOrUnknown, UnknownValue } from './shared/Expression';
-import { ExpressionNode, NodeBase } from './shared/Node';
+import type { LiteralValue } from './Literal';
+import type * as NodeType from './NodeType';
+import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
+import type { InclusionOptions } from './shared/Expression';
+import {
+	type LiteralValueOrUnknown,
+	UnknownFalsyValue,
+	UnknownTruthyValue,
+	UnknownValue
+} from './shared/Expression';
+import type { IncludeChildren } from './shared/Node';
+import { type ExpressionNode, NodeBase, onlyIncludeSelf } from './shared/Node';
 
-const unaryOperators: {
-	[operator: string]: (value: LiteralValue) => LiteralValueOrUnknown;
-} = {
+const unaryOperators: Record<string, (value: LiteralValue) => LiteralValueOrUnknown> = {
 	'!': value => !value,
 	'+': value => +(value as NonNullable<LiteralValue>),
 	'-': value => -(value as NonNullable<LiteralValue>),
@@ -19,21 +35,40 @@ const unaryOperators: {
 	'~': value => ~(value as NonNullable<LiteralValue>)
 };
 
+const UNASSIGNED = Symbol('Unassigned');
+
 export default class UnaryExpression extends NodeBase {
 	declare argument: ExpressionNode;
 	declare operator: '!' | '+' | '-' | 'delete' | 'typeof' | 'void' | '~';
-	declare prefix: boolean;
 	declare type: NodeType.tUnaryExpression;
-	protected deoptimized = false;
+	renderedLiteralValue: string | typeof UnknownValue | typeof UNASSIGNED = UNASSIGNED;
+
+	get prefix(): boolean {
+		return isFlagSet(this.flags, Flag.prefix);
+	}
+	set prefix(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.prefix, value);
+	}
+
+	deoptimizeCache(): void {
+		this.renderedLiteralValue = UnknownValue;
+	}
 
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		if (path.length > 0) return UnknownValue;
 		const argumentValue = this.argument.getLiteralValueAtPath(EMPTY_PATH, recursionTracker, origin);
-		if (argumentValue === UnknownValue) return UnknownValue;
+		if (typeof argumentValue === 'symbol') {
+			if (this.operator === 'void') return undefined;
+			if (this.operator === '!') {
+				if (argumentValue === UnknownFalsyValue) return true;
+				if (argumentValue === UnknownTruthyValue) return false;
+			}
+			return UnknownValue;
+		}
 
 		return unaryOperators[this.operator](argumentValue);
 	}
@@ -44,22 +79,68 @@ export default class UnaryExpression extends NodeBase {
 		return (
 			this.argument.hasEffects(context) ||
 			(this.operator === 'delete' &&
-				this.argument.hasEffectsWhenAssignedAtPath(EMPTY_PATH, context))
+				this.argument.hasEffectsOnInteractionAtPath(
+					EMPTY_PATH,
+					NODE_INTERACTION_UNKNOWN_ASSIGNMENT,
+					context
+				))
 		);
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath): boolean {
-		if (this.operator === 'void') {
-			return path.length > 0;
-		}
-		return path.length > 1;
+	hasEffectsOnInteractionAtPath(path: ObjectPath, { type }: NodeInteraction): boolean {
+		return type !== INTERACTION_ACCESSED || path.length > (this.operator === 'void' ? 0 : 1);
 	}
 
-	protected applyDeoptimizations(): void {
+	applyDeoptimizations() {
 		this.deoptimized = true;
 		if (this.operator === 'delete') {
 			this.argument.deoptimizePath(EMPTY_PATH);
-			this.context.requestTreeshakingPass();
+			this.scope.context.requestTreeshakingPass();
+		}
+	}
+
+	getRenderedLiteralValue(includeChildrenRecursively: IncludeChildren) {
+		if (this.renderedLiteralValue !== UNASSIGNED) return this.renderedLiteralValue;
+		return (this.renderedLiteralValue = includeChildrenRecursively
+			? UnknownValue
+			: getRenderedLiteralValue(
+					this.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
+				));
+	}
+
+	include(
+		context: InclusionContext,
+		includeChildrenRecursively: IncludeChildren,
+		_options?: InclusionOptions
+	): void {
+		if (!this.deoptimized) this.applyDeoptimizations();
+		this.included = true;
+		// Check if the argument is an identifier that should be preserved as a reference for readability
+		const shouldPreserveArgument =
+			this.argument instanceof Identifier && this.argument.variable?.included;
+		if (
+			typeof this.getRenderedLiteralValue(includeChildrenRecursively) === 'symbol' ||
+			this.argument.shouldBeIncluded(context) ||
+			shouldPreserveArgument
+		) {
+			this.argument.include(context, includeChildrenRecursively);
+			this.renderedLiteralValue = UnknownValue;
+		}
+	}
+
+	render(code: MagicString, options: RenderOptions) {
+		if (typeof this.renderedLiteralValue === 'symbol') {
+			super.render(code, options);
+		} else {
+			let value = this.renderedLiteralValue;
+			if (!CHARACTERS_THAT_DO_NOT_REQUIRE_SPACE.test(code.original[this.start - 1])) {
+				value = ` ${value}`;
+			}
+			code.overwrite(this.start, this.end, value);
 		}
 	}
 }
+
+const CHARACTERS_THAT_DO_NOT_REQUIRE_SPACE = /[\s([=%&*+-/<>^|,?:;]/;
+
+UnaryExpression.prototype.includeNode = onlyIncludeSelf;

@@ -1,21 +1,20 @@
-import { Entity } from './Entity';
-import { ExpressionEntity } from './nodes/shared/Expression';
-import { DiscriminatedPathTracker, PathTracker } from './utils/PathTracker';
-import ThisVariable from './variables/ThisVariable';
+import type { Entity } from './Entity';
+import type { ExpressionEntity } from './nodes/shared/Expression';
+import { DiscriminatedPathTracker, EntityPathTracker } from './utils/PathTracker';
+import type ThisVariable from './variables/ThisVariable';
 
 interface ExecutionContextIgnore {
 	breaks: boolean;
 	continues: boolean;
 	labels: Set<string>;
 	returnYield: boolean;
+	this: boolean;
 }
 
-export const BROKEN_FLOW_NONE = 0;
-export const BROKEN_FLOW_BREAK_CONTINUE = 1;
-export const BROKEN_FLOW_ERROR_RETURN_LABEL = 2;
-
 interface ControlFlowContext {
-	brokenFlow: number;
+	brokenFlow: boolean;
+	hasBreak: boolean;
+	hasContinue: boolean;
 	includedLabels: Set<string>;
 }
 
@@ -24,9 +23,9 @@ export interface InclusionContext extends ControlFlowContext {
 }
 
 export interface HasEffectsContext extends ControlFlowContext {
-	accessed: PathTracker;
-	assigned: PathTracker;
-	brokenFlow: number;
+	accessed: EntityPathTracker;
+	assigned: EntityPathTracker;
+	brokenFlow: boolean;
 	called: DiscriminatedPathTracker;
 	ignore: ExecutionContextIgnore;
 	instantiated: DiscriminatedPathTracker;
@@ -35,7 +34,9 @@ export interface HasEffectsContext extends ControlFlowContext {
 
 export function createInclusionContext(): InclusionContext {
 	return {
-		brokenFlow: BROKEN_FLOW_NONE,
+		brokenFlow: false,
+		hasBreak: false,
+		hasContinue: false,
 		includedCallArguments: new Set(),
 		includedLabels: new Set()
 	};
@@ -43,15 +44,18 @@ export function createInclusionContext(): InclusionContext {
 
 export function createHasEffectsContext(): HasEffectsContext {
 	return {
-		accessed: new PathTracker(),
-		assigned: new PathTracker(),
-		brokenFlow: BROKEN_FLOW_NONE,
+		accessed: new EntityPathTracker(),
+		assigned: new EntityPathTracker(),
+		brokenFlow: false,
 		called: new DiscriminatedPathTracker(),
+		hasBreak: false,
+		hasContinue: false,
 		ignore: {
 			breaks: false,
 			continues: false,
 			labels: new Set(),
-			returnYield: false
+			returnYield: false,
+			this: false
 		},
 		includedLabels: new Set(),
 		instantiated: new DiscriminatedPathTracker(),

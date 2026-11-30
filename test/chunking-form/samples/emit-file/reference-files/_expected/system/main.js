@@ -3,9 +3,9 @@ System.register([], (function (exports, module) {
 	return {
 		execute: (function () {
 
-			exports('s', showImage);
+			exports("s", showImage);
 
-			var logo = new URL('assets/logo1-a5ec488b.svg', module.meta.url).href;
+			var logo = new URL('assets/logo1-FquQRdV3.svg', module.meta.url).href;
 
 			function showImage(url) {
 				console.log(url);

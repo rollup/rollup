@@ -1,23 +1,38 @@
-import MagicString from 'magic-string';
-import { NO_SEMICOLON, RenderOptions } from '../../utils/renderHelpers';
-import { InclusionContext } from '../ExecutionContext';
+import type MagicString from 'magic-string';
+import { NO_SEMICOLON, type RenderOptions } from '../../utils/renderHelpers';
+import { renderSystemExportForLoop } from '../../utils/systemJsRendering';
+import type { InclusionContext } from '../ExecutionContext';
 import BlockScope from '../scopes/BlockScope';
-import Scope from '../scopes/Scope';
-import { EMPTY_PATH } from '../utils/PathTracker';
-import * as NodeType from './NodeType';
-import VariableDeclaration from './VariableDeclaration';
-import { ExpressionNode, IncludeChildren, StatementBase, StatementNode } from './shared/Node';
-import { PatternNode } from './shared/Pattern';
+import type ChildScope from '../scopes/ChildScope';
+import { markTopLevelAwait } from '../utils/markTopLevelAwait';
+import { EMPTY_PATH, UNKNOWN_PATH } from '../utils/PathTracker';
+import type * as NodeType from './NodeType';
+import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
+import { UNKNOWN_EXPRESSION } from './shared/Expression';
+import { includeLoopBody } from './shared/loops';
+import {
+	type ExpressionNode,
+	type IncludeChildren,
+	StatementBase,
+	type StatementNode
+} from './shared/Node';
+import type { PatternNode } from './shared/Pattern';
+import type VariableDeclaration from './VariableDeclaration';
 
 export default class ForOfStatement extends StatementBase {
-	declare await: boolean;
 	declare body: StatementNode;
 	declare left: VariableDeclaration | PatternNode;
 	declare right: ExpressionNode;
 	declare type: NodeType.tForOfStatement;
-	protected deoptimized = false;
 
-	createScope(parentScope: Scope): void {
+	get await(): boolean {
+		return isFlagSet(this.flags, Flag.await);
+	}
+	set await(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.await, value);
+	}
+
+	createScope(parentScope: ChildScope): void {
 		this.scope = new BlockScope(parentScope);
 	}
 
@@ -28,13 +43,24 @@ export default class ForOfStatement extends StatementBase {
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
-		if (!this.deoptimized) this.applyDeoptimizations();
+		const { body, deoptimized, left, right } = this;
+		if (!deoptimized) this.applyDeoptimizations();
+		if (!this.included) this.includeNode(context);
+		left.includeAsAssignmentTarget(context, includeChildrenRecursively || true, false);
+		right.include(context, includeChildrenRecursively);
+		includeLoopBody(context, body, includeChildrenRecursively);
+	}
+
+	includeNode(context: InclusionContext) {
 		this.included = true;
-		this.left.include(context, includeChildrenRecursively || true);
-		this.right.include(context, includeChildrenRecursively);
-		const { brokenFlow } = context;
-		this.body.includeAsSingleStatement(context, includeChildrenRecursively);
-		context.brokenFlow = brokenFlow;
+		if (!this.deoptimized) this.applyDeoptimizations();
+		this.right.includePath(UNKNOWN_PATH, context);
+	}
+
+	initialise() {
+		super.initialise();
+		if (this.await) markTopLevelAwait(this);
+		this.left.setAssignedValue(UNKNOWN_EXPRESSION);
 	}
 
 	render(code: MagicString, options: RenderOptions): void {
@@ -45,11 +71,15 @@ export default class ForOfStatement extends StatementBase {
 			code.prependLeft(this.right.start, ' ');
 		}
 		this.body.render(code, options);
+		if (options.format === 'system') {
+			renderSystemExportForLoop(this.left, this.body, code, options);
+		}
 	}
 
-	protected applyDeoptimizations(): void {
+	applyDeoptimizations() {
 		this.deoptimized = true;
 		this.left.deoptimizePath(EMPTY_PATH);
-		this.context.requestTreeshakingPass();
+		this.right.deoptimizePath(UNKNOWN_PATH);
+		this.scope.context.requestTreeshakingPass();
 	}
 }

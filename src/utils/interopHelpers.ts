@@ -1,40 +1,42 @@
-import { GenerateCodeSnippets } from './generateCodeSnippets';
+import type { InteropType } from '../rollup/types';
+import type { GenerateCodeSnippets } from './generateCodeSnippets';
 
 const INTEROP_DEFAULT_VARIABLE = '_interopDefault';
-const INTEROP_DEFAULT_LEGACY_VARIABLE = '_interopDefaultLegacy';
+const INTEROP_DEFAULT_COMPAT_VARIABLE = '_interopDefaultCompat';
 const INTEROP_NAMESPACE_VARIABLE = '_interopNamespace';
+const INTEROP_NAMESPACE_COMPAT_VARIABLE = '_interopNamespaceCompat';
 const INTEROP_NAMESPACE_DEFAULT_VARIABLE = '_interopNamespaceDefault';
 export const INTEROP_NAMESPACE_DEFAULT_ONLY_VARIABLE = '_interopNamespaceDefaultOnly';
 export const MERGE_NAMESPACES_VARIABLE = '_mergeNamespaces';
+export const DOCUMENT_CURRENT_SCRIPT = '_documentCurrentScript';
 
-export const defaultInteropHelpersByInteropType: { [interopType: string]: string | null } = {
+export const defaultInteropHelpersByInteropType: Record<InteropType, string | null> = {
 	auto: INTEROP_DEFAULT_VARIABLE,
+	compat: INTEROP_DEFAULT_COMPAT_VARIABLE,
 	default: null,
 	defaultOnly: null,
-	esModule: null,
-	false: null,
-	true: INTEROP_DEFAULT_LEGACY_VARIABLE
+	esModule: null
 };
 
-export const isDefaultAProperty = (interopType: string, externalLiveBindings: boolean): boolean =>
+export const isDefaultAProperty = (
+	interopType: InteropType,
+	externalLiveBindings: boolean
+): boolean =>
 	interopType === 'esModule' ||
-	(externalLiveBindings && (interopType === 'auto' || interopType === 'true'));
+	(externalLiveBindings && (interopType === 'auto' || interopType === 'compat'));
 
-export const namespaceInteropHelpersByInteropType: { [interopType: string]: string | null } = {
+export const namespaceInteropHelpersByInteropType: Record<InteropType, string | null> = {
 	auto: INTEROP_NAMESPACE_VARIABLE,
+	compat: INTEROP_NAMESPACE_COMPAT_VARIABLE,
 	default: INTEROP_NAMESPACE_DEFAULT_VARIABLE,
 	defaultOnly: INTEROP_NAMESPACE_DEFAULT_ONLY_VARIABLE,
-	esModule: null,
-	false: null,
-	true: INTEROP_NAMESPACE_VARIABLE
+	esModule: null
 };
 
 export const canDefaultBeTakenFromNamespace = (
-	interopType: string,
+	interopType: InteropType,
 	externalLiveBindings: boolean
-): boolean =>
-	isDefaultAProperty(interopType, externalLiveBindings) &&
-	defaultInteropHelpersByInteropType[interopType] === INTEROP_DEFAULT_VARIABLE;
+): boolean => interopType !== 'esModule' && isDefaultAProperty(interopType, externalLiveBindings);
 
 export const getHelpersBlock = (
 	additionalHelpers: ReadonlySet<string> | null,
@@ -43,7 +45,7 @@ export const getHelpersBlock = (
 	snippets: GenerateCodeSnippets,
 	liveBindings: boolean,
 	freeze: boolean,
-	namespaceToStringTag: boolean
+	symbols: boolean
 ): string => {
 	const usedHelpers = new Set(additionalHelpers);
 	for (const variable of HELPER_NAMES) {
@@ -53,37 +55,34 @@ export const getHelpersBlock = (
 	}
 	return HELPER_NAMES.map(variable =>
 		usedHelpers.has(variable)
-			? HELPER_GENERATORS[variable](
-					indent,
-					snippets,
-					liveBindings,
-					freeze,
-					namespaceToStringTag,
-					usedHelpers
-			  )
+			? HELPER_GENERATORS[variable](indent, snippets, liveBindings, freeze, symbols, usedHelpers)
 			: ''
 	).join('');
 };
 
-const HELPER_GENERATORS: {
-	[variable: string]: (
+const HELPER_GENERATORS: Record<
+	string,
+	(
 		indent: string,
 		snippets: GenerateCodeSnippets,
 		liveBindings: boolean,
 		freeze: boolean,
-		namespaceToStringTag: boolean,
+		symbols: boolean,
 		usedHelpers: ReadonlySet<string>
-	) => string;
-} = {
-	[INTEROP_DEFAULT_LEGACY_VARIABLE](_t, snippets, liveBindings) {
+	) => string
+> = {
+	[DOCUMENT_CURRENT_SCRIPT](_t, { _, n }) {
+		return `var ${DOCUMENT_CURRENT_SCRIPT}${_}=${_}typeof document${_}!==${_}'undefined'${_}?${_}document.currentScript${_}:${_}null;${n}`;
+	},
+	[INTEROP_DEFAULT_COMPAT_VARIABLE](_t, snippets, liveBindings) {
 		const { _, getDirectReturnFunction, n } = snippets;
 		const [left, right] = getDirectReturnFunction(['e'], {
 			functionReturn: true,
 			lineBreakIndent: null,
-			name: INTEROP_DEFAULT_LEGACY_VARIABLE
+			name: INTEROP_DEFAULT_COMPAT_VARIABLE
 		});
 		return (
-			`${left}e${_}&&${_}typeof e${_}===${_}'object'${_}&&${_}'default'${_}in e${_}?${_}` +
+			`${left}${getIsCompatNamespace(snippets)}${_}?${_}` +
 			`${
 				liveBindings ? getDefaultLiveBinding(snippets) : getDefaultStatic(snippets)
 			}${right}${n}${n}`
@@ -103,48 +102,62 @@ const HELPER_GENERATORS: {
 			}${right}${n}${n}`
 		);
 	},
+	[INTEROP_NAMESPACE_COMPAT_VARIABLE](t, snippets, liveBindings, freeze, symbols, usedHelpers) {
+		const { _, getDirectReturnFunction, n } = snippets;
+		if (usedHelpers.has(INTEROP_NAMESPACE_DEFAULT_VARIABLE)) {
+			const [left, right] = getDirectReturnFunction(['e'], {
+				functionReturn: true,
+				lineBreakIndent: null,
+				name: INTEROP_NAMESPACE_COMPAT_VARIABLE
+			});
+			return `${left}${getIsCompatNamespace(
+				snippets
+			)}${_}?${_}e${_}:${_}${INTEROP_NAMESPACE_DEFAULT_VARIABLE}(e)${right}${n}${n}`;
+		}
+		return (
+			`function ${INTEROP_NAMESPACE_COMPAT_VARIABLE}(e)${_}{${n}` +
+			`${t}if${_}(${getIsCompatNamespace(snippets)})${_}return e;${n}` +
+			createNamespaceObject(t, t, snippets, liveBindings, freeze, symbols) +
+			`}${n}${n}`
+		);
+	},
 	[INTEROP_NAMESPACE_DEFAULT_ONLY_VARIABLE](
 		_t,
-		{ _, getDirectReturnFunction, getObject, n },
+		snippets,
 		_liveBindings: boolean,
 		freeze: boolean,
-		namespaceToStringTag: boolean
+		symbols: boolean
 	) {
+		const { getDirectReturnFunction, getObject, n, _ } = snippets;
 		const [left, right] = getDirectReturnFunction(['e'], {
 			functionReturn: true,
 			lineBreakIndent: null,
 			name: INTEROP_NAMESPACE_DEFAULT_ONLY_VARIABLE
 		});
 		return `${left}${getFrozen(
-			getObject(
-				[
-					['__proto__', 'null'],
-					...(namespaceToStringTag
-						? [[null, `[Symbol.toStringTag]:${_}'Module'`] as [null, string]]
-						: []),
-					['default', 'e']
-				],
-				{ lineBreakIndent: null }
-			),
-			freeze
+			freeze,
+			getWithToStringTag(
+				symbols,
+				getObject(
+					[
+						[null, `__proto__:${_}null`],
+						['default', 'e']
+					],
+					{ lineBreakIndent: null }
+				),
+				snippets
+			)
 		)}${right}${n}${n}`;
 	},
-	[INTEROP_NAMESPACE_DEFAULT_VARIABLE](t, snippets, liveBindings, freeze, namespaceToStringTag) {
+	[INTEROP_NAMESPACE_DEFAULT_VARIABLE](t, snippets, liveBindings, freeze, symbols) {
 		const { _, n } = snippets;
 		return (
 			`function ${INTEROP_NAMESPACE_DEFAULT_VARIABLE}(e)${_}{${n}` +
-			createNamespaceObject(t, t, snippets, liveBindings, freeze, namespaceToStringTag) +
+			createNamespaceObject(t, t, snippets, liveBindings, freeze, symbols) +
 			`}${n}${n}`
 		);
 	},
-	[INTEROP_NAMESPACE_VARIABLE](
-		t,
-		snippets,
-		liveBindings,
-		freeze,
-		namespaceToStringTag,
-		usedHelpers
-	) {
+	[INTEROP_NAMESPACE_VARIABLE](t, snippets, liveBindings, freeze, symbols, usedHelpers) {
 		const { _, getDirectReturnFunction, n } = snippets;
 		if (usedHelpers.has(INTEROP_NAMESPACE_DEFAULT_VARIABLE)) {
 			const [left, right] = getDirectReturnFunction(['e'], {
@@ -157,11 +170,11 @@ const HELPER_GENERATORS: {
 		return (
 			`function ${INTEROP_NAMESPACE_VARIABLE}(e)${_}{${n}` +
 			`${t}if${_}(e${_}&&${_}e.__esModule)${_}return e;${n}` +
-			createNamespaceObject(t, t, snippets, liveBindings, freeze, namespaceToStringTag) +
+			createNamespaceObject(t, t, snippets, liveBindings, freeze, symbols) +
 			`}${n}${n}`
 		);
 	},
-	[MERGE_NAMESPACES_VARIABLE](t, snippets, liveBindings, freeze) {
+	[MERGE_NAMESPACES_VARIABLE](t, snippets, liveBindings, freeze, symbols) {
 		const { _, cnst, n } = snippets;
 		const useForEach = cnst === 'var' && liveBindings;
 		return (
@@ -180,7 +193,7 @@ const HELPER_GENERATORS: {
 				t,
 				snippets
 			)}${n}` +
-			`${t}return ${getFrozen('n', freeze)};${n}` +
+			`${t}return ${getFrozen(freeze, getWithToStringTag(symbols, 'n', snippets))};${n}` +
 			`}${n}${n}`
 		);
 	}
@@ -192,48 +205,49 @@ const getDefaultLiveBinding = ({ _, getObject }: GenerateCodeSnippets) =>
 const getDefaultStatic = ({ _, getPropertyAccess }: GenerateCodeSnippets) =>
 	`e${getPropertyAccess('default')}${_}:${_}e`;
 
+const getIsCompatNamespace = ({ _ }: GenerateCodeSnippets) =>
+	`e${_}&&${_}typeof e${_}===${_}'object'${_}&&${_}'default'${_}in e`;
+
 const createNamespaceObject = (
 	t: string,
-	i: string,
+	index: string,
 	snippets: GenerateCodeSnippets,
 	liveBindings: boolean,
 	freeze: boolean,
-	namespaceToStringTag: boolean
+	symbols: boolean
 ) => {
-	const { _, cnst, getPropertyAccess, n, s } = snippets;
+	const { _, cnst, getObject, getPropertyAccess, n, s } = snippets;
 	const copyProperty =
 		`{${n}` +
 		(liveBindings ? copyNonDefaultOwnPropertyLiveBinding : copyPropertyStatic)(
 			t,
-			i + t + t,
+			index + t + t,
 			snippets
 		) +
-		`${i}${t}}`;
+		`${index}${t}}`;
 	return (
-		`${i}${cnst} n${_}=${_}${
-			namespaceToStringTag
-				? `{__proto__:${_}null,${_}[Symbol.toStringTag]:${_}'Module'}`
-				: 'Object.create(null)'
-		};${n}` +
-		`${i}if${_}(e)${_}{${n}` +
-		`${i}${t}${loopOverKeys(copyProperty, !liveBindings, snippets)}${n}` +
-		`${i}}${n}` +
-		`${i}n${getPropertyAccess('default')}${_}=${_}e;${n}` +
-		`${i}return ${getFrozen('n', freeze)}${s}${n}`
+		`${index}${cnst} n${_}=${_}Object.create(null${
+			symbols ? `,${_}{${_}[Symbol.toStringTag]:${_}${getToStringTagValue(getObject)}${_}}` : ''
+		});${n}` +
+		`${index}if${_}(e)${_}{${n}` +
+		`${index}${t}${loopOverKeys(copyProperty, !liveBindings, snippets)}${n}` +
+		`${index}}${n}` +
+		`${index}n${getPropertyAccess('default')}${_}=${_}e;${n}` +
+		`${index}return ${getFrozen(freeze, 'n')}${s}${n}`
 	);
 };
 
 const loopOverKeys = (
 	body: string,
-	allowVarLoopVariable: boolean,
+	allowVariableLoopVariable: boolean,
 	{ _, cnst, getFunctionIntro, s }: GenerateCodeSnippets
 ) =>
-	cnst !== 'var' || allowVarLoopVariable
+	cnst !== 'var' || allowVariableLoopVariable
 		? `for${_}(${cnst} k in e)${_}${body}`
 		: `Object.keys(e).forEach(${getFunctionIntro(['k'], {
 				isAsync: false,
 				name: null
-		  })}${body})${s}`;
+			})}${body})${s}`;
 
 const loopOverNamespaces = (
 	body: string,
@@ -267,20 +281,20 @@ const loopOverNamespaces = (
 
 const copyNonDefaultOwnPropertyLiveBinding = (
 	t: string,
-	i: string,
+	index: string,
 	snippets: GenerateCodeSnippets
 ) => {
 	const { _, n } = snippets;
 	return (
-		`${i}if${_}(k${_}!==${_}'default')${_}{${n}` +
-		copyOwnPropertyLiveBinding(t, i + t, snippets) +
-		`${i}}${n}`
+		`${index}if${_}(k${_}!==${_}'default')${_}{${n}` +
+		copyOwnPropertyLiveBinding(t, index + t, snippets) +
+		`${index}}${n}`
 	);
 };
 
 const copyOwnPropertyLiveBinding = (
 	t: string,
-	i: string,
+	index: string,
 	{ _, cnst, getDirectReturnFunction, n }: GenerateCodeSnippets
 ) => {
 	const [left, right] = getDirectReturnFunction([], {
@@ -289,17 +303,17 @@ const copyOwnPropertyLiveBinding = (
 		name: null
 	});
 	return (
-		`${i}${cnst} d${_}=${_}Object.getOwnPropertyDescriptor(e,${_}k);${n}` +
-		`${i}Object.defineProperty(n,${_}k,${_}d.get${_}?${_}d${_}:${_}{${n}` +
-		`${i}${t}enumerable:${_}true,${n}` +
-		`${i}${t}get:${_}${left}e[k]${right}${n}` +
-		`${i}});${n}`
+		`${index}${cnst} d${_}=${_}Object.getOwnPropertyDescriptor(e,${_}k);${n}` +
+		`${index}Object.defineProperty(n,${_}k,${_}d.get${_}?${_}d${_}:${_}{${n}` +
+		`${index}${t}enumerable:${_}true,${n}` +
+		`${index}${t}get:${_}${left}e[k]${right}${n}` +
+		`${index}});${n}`
 	);
 };
 
 const copyPropertyLiveBinding = (
 	t: string,
-	i: string,
+	index: string,
 	{ _, cnst, getDirectReturnFunction, n }: GenerateCodeSnippets
 ) => {
 	const [left, right] = getDirectReturnFunction([], {
@@ -308,20 +322,37 @@ const copyPropertyLiveBinding = (
 		name: null
 	});
 	return (
-		`${i}${cnst} d${_}=${_}Object.getOwnPropertyDescriptor(e,${_}k);${n}` +
-		`${i}if${_}(d)${_}{${n}` +
-		`${i}${t}Object.defineProperty(n,${_}k,${_}d.get${_}?${_}d${_}:${_}{${n}` +
-		`${i}${t}${t}enumerable:${_}true,${n}` +
-		`${i}${t}${t}get:${_}${left}e[k]${right}${n}` +
-		`${i}${t}});${n}` +
-		`${i}}${n}`
+		`${index}${cnst} d${_}=${_}Object.getOwnPropertyDescriptor(e,${_}k);${n}` +
+		`${index}if${_}(d)${_}{${n}` +
+		`${index}${t}Object.defineProperty(n,${_}k,${_}d.get${_}?${_}d${_}:${_}{${n}` +
+		`${index}${t}${t}enumerable:${_}true,${n}` +
+		`${index}${t}${t}get:${_}${left}e[k]${right}${n}` +
+		`${index}${t}});${n}` +
+		`${index}}${n}`
 	);
 };
 
-const copyPropertyStatic = (_t: string, i: string, { _, n }: GenerateCodeSnippets) =>
-	`${i}n[k]${_}=${_}e[k];${n}`;
+const copyPropertyStatic = (_t: string, index: string, { _, n }: GenerateCodeSnippets) =>
+	`${index}n[k]${_}=${_}e[k];${n}`;
 
-const getFrozen = (fragment: string, freeze: boolean) =>
+const getFrozen = (freeze: boolean, fragment: string) =>
 	freeze ? `Object.freeze(${fragment})` : fragment;
 
+const getWithToStringTag = (
+	symbols: boolean,
+	fragment: string,
+	{ _, getObject }: GenerateCodeSnippets
+) =>
+	symbols
+		? `Object.defineProperty(${fragment},${_}Symbol.toStringTag,${_}${getToStringTagValue(
+				getObject
+			)})`
+		: fragment;
+
 export const HELPER_NAMES = Object.keys(HELPER_GENERATORS);
+
+export function getToStringTagValue(getObject: GenerateCodeSnippets['getObject']) {
+	return getObject([['value', "'Module'"]], {
+		lineBreakIndent: null
+	});
+}

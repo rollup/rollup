@@ -1,4 +1,12 @@
-import { __exports as other } from './_virtual/other.js_commonjs-exports.js';
-export { __exports as default } from './_virtual/other.js_commonjs-exports.js';
+import { __exports as other } from './_virtual/other.js';
 
-other.value = 43;
+var hasRequiredOther;
+
+function requireOther () {
+	if (hasRequiredOther) return other;
+	hasRequiredOther = 1;
+	other.value = 43;
+	return other;
+}
+
+export { requireOther as __require };

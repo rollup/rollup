@@ -5,15 +5,15 @@ System.register('myBundle', ['a', 'b'], (function (exports) {
     setters: [function (module) {
       Test$1 = module.Test;
     }, function (module) {
-      Test$2 = module["default"];
+      Test$2 = module.default;
     }],
     execute: (function () {
 
-      const Test = exports('Test', () => {
+      const Test = exports("Test", () => {
         console.log(Test$1);
       });
 
-      const Test1 = exports('Test1', () => {
+      const Test1 = exports("Test1", () => {
         console.log(Test$2);
       });
 

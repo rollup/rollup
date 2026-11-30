@@ -3,13 +3,13 @@ System.register('bundle', ['external'], (function (exports, module) {
 	var myExternal;
 	return {
 		setters: [function (module) {
-			myExternal = module["default"];
+			myExternal = module.default;
 		}],
 		execute: (function () {
 
-			const test = exports('test', () => myExternal);
+			const test = exports("test", () => myExternal);
 
-			const someDynamicImport = exports('someDynamicImport', () => module.import('external'));
+			const someDynamicImport = exports("someDynamicImport", () => module.import('external'));
 
 		})
 	};

@@ -1,8 +1,9 @@
-import MagicString from 'magic-string';
-import { RenderOptions } from '../../utils/renderHelpers';
-import { BROKEN_FLOW_ERROR_RETURN_LABEL, InclusionContext } from '../ExecutionContext';
-import * as NodeType from './NodeType';
-import { ExpressionNode, IncludeChildren, StatementBase } from './shared/Node';
+import type MagicString from 'magic-string';
+import type { RenderOptions } from '../../utils/renderHelpers';
+import { type InclusionContext } from '../ExecutionContext';
+import { UNKNOWN_PATH } from '../utils/PathTracker';
+import type * as NodeType from './NodeType';
+import { type ExpressionNode, type IncludeChildren, StatementBase } from './shared/Node';
 
 export default class ThrowStatement extends StatementBase {
 	declare argument: ExpressionNode;
@@ -13,9 +14,16 @@ export default class ThrowStatement extends StatementBase {
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
-		this.included = true;
+		if (!this.included) this.includeNode(context);
 		this.argument.include(context, includeChildrenRecursively);
-		context.brokenFlow = BROKEN_FLOW_ERROR_RETURN_LABEL;
+		context.brokenFlow = true;
+	}
+
+	includeNode(context: InclusionContext) {
+		if (!this.included) {
+			this.included = true;
+			this.argument.includePath(UNKNOWN_PATH, context);
+		}
 	}
 
 	render(code: MagicString, options: RenderOptions): void {

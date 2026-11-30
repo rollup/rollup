@@ -1,59 +1,37 @@
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
-import process from 'process';
 import alias from '@rollup/plugin-alias';
 import commonjs from '@rollup/plugin-commonjs';
 import json from '@rollup/plugin-json';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
+import replace from '@rollup/plugin-replace';
+import terser from '@rollup/plugin-terser';
 import typescript from '@rollup/plugin-typescript';
-import type { RollupOptions, WarningHandlerWithDefault } from 'rollup';
-import { string } from 'rollup-plugin-string';
-import { terser } from 'rollup-plugin-terser';
+import { fileURLToPath } from 'node:url';
+import type { Plugin, RollupOptions, WarningHandlerWithDefault } from 'rollup';
 import addCliEntry from './build-plugins/add-cli-entry';
-import conditionalFsEventsImport from './build-plugins/conditional-fsevents-import';
+import { moduleAliases } from './build-plugins/aliases';
+import { chokidarChangeThrottleReplacement } from './build-plugins/chokidar-change-throttle-replacement';
+import { chokidarReaddirThrottleReplacement } from './build-plugins/chokidar-readdir-throttle-replacement';
+import cleanBeforeWrite from './build-plugins/clean-before-write';
+import getLicenseFragmentCollector from './build-plugins/collect-license-fragment';
+import { copyBrowserTypes, copyNodeTypes } from './build-plugins/copy-types';
 import emitModulePackageFile from './build-plugins/emit-module-package-file';
+import { emitNativeEntry } from './build-plugins/emit-native-entry';
+import emitWasmFile from './build-plugins/emit-wasm-file';
 import esmDynamicImport from './build-plugins/esm-dynamic-import';
-import getLicenseHandler from './build-plugins/generate-license-file';
+import { externalNativeImport } from './build-plugins/external-native-import';
+import { fsEventsReplacement } from './build-plugins/fs-events-replacement';
+import getBanner from './build-plugins/get-banner';
+import loadCliHelp from './build-plugins/load-cli-help';
 import replaceBrowserModules from './build-plugins/replace-browser-modules';
-import { version } from './package.json';
-
-const commitHash = (function () {
-	try {
-		return readFileSync('.commithash', 'utf-8');
-	} catch {
-		return 'unknown';
-	}
-})();
-
-const { SOURCE_DATE_EPOCH } = process.env;
-const now = new Date(SOURCE_DATE_EPOCH ? 1000 * +SOURCE_DATE_EPOCH : Date.now()).toUTCString();
-
-const banner = `/*
-  @license
-	Rollup.js v${version}
-	${now} - commit ${commitHash}
-
-	https://github.com/rollup/rollup
-
-	Released under the MIT License.
-*/`;
+import './typings/declarations';
 
 const onwarn: WarningHandlerWithDefault = warning => {
-	// eslint-disable-next-line no-console
 	console.error(
 		'Building Rollup produced warnings that need to be resolved. ' +
 			'Please keep in mind that the browser build may never have external dependencies!'
 	);
-	throw new Error(warning.message);
-};
 
-const moduleAliases = {
-	entries: {
-		acorn: resolve('node_modules/acorn/dist/acorn.mjs'),
-		'help.md': resolve('cli/help.md'),
-		'package.json': resolve('package.json')
-	},
-	resolve: ['.js', '.json', '.md']
+	throw Object.assign(new Error(), warning);
 };
 
 const treeshake = {
@@ -62,49 +40,60 @@ const treeshake = {
 	tryCatchDeoptimization: false
 };
 
-const nodePlugins = [
+const nodePlugins: readonly Plugin[] = [
+	replace(fsEventsReplacement),
+	replace(chokidarReaddirThrottleReplacement),
+	replace(chokidarChangeThrottleReplacement),
 	alias(moduleAliases),
-	nodeResolve(),
+	nodeResolve({ preferBuiltins: true }),
 	json(),
-	conditionalFsEventsImport(),
-	string({ include: '**/*.md' }),
+	loadCliHelp(),
 	commonjs({
 		ignoreTryCatch: false,
 		include: 'node_modules/**'
 	}),
-	typescript()
+	typescript(),
+	cleanBeforeWrite('dist'),
+	externalNativeImport()
 ];
 
-export default (command: Record<string, unknown>): RollupOptions | RollupOptions[] => {
-	const { collectLicenses, writeLicense } = getLicenseHandler();
+export default async function getConfig(
+	command: Record<string, unknown>
+): Promise<RollupOptions | RollupOptions[]> {
+	const nodeLicenseDependencies = getLicenseFragmentCollector(
+		fileURLToPath(new URL('licenses/javascript-node.json', import.meta.url))
+	);
+
 	const commonJSBuild: RollupOptions = {
 		// 'fsevents' is a dependency of 'chokidar' that cannot be bundled as it contains binary code
 		external: ['fsevents'],
 		input: {
-			'loadConfigFile.js': 'cli/run/loadConfigFile.ts',
+			'getLogFilter.js': 'src/utils/getLogFilter.ts',
+			'loadConfigFile.js': 'cli/loadConfigFile.ts',
+			'parseAst.js': 'src/utils/parseAst.ts',
 			'rollup.js': 'src/node-entry.ts'
 		},
 		onwarn,
 		output: {
-			banner,
+			banner: getBanner,
 			chunkFileNames: 'shared/[name].js',
 			dir: 'dist',
 			entryFileNames: '[name]',
-			// TODO Only loadConfigFile is using default exports mode; this should be changed in Rollup@3
-			exports: 'auto',
+			exports: 'named',
 			externalLiveBindings: false,
 			format: 'cjs',
 			freeze: false,
 			generatedCode: 'es2015',
 			interop: 'default',
-			manualChunks: { rollup: ['src/node-entry.ts'] },
 			sourcemap: true
 		},
 		plugins: [
 			...nodePlugins,
+			emitNativeEntry(),
 			addCliEntry(),
 			esmDynamicImport(),
-			!command.configTest && collectLicenses()
+			nodeLicenseDependencies.collector(),
+			copyNodeTypes()
 		],
 		strictDeprecations: true,
 		treeshake
@@ -116,7 +105,11 @@ export default (command: Record<string, unknown>): RollupOptions | RollupOptions
 
 	const esmBuild: RollupOptions = {
 		...commonJSBuild,
-		input: { 'rollup.js': 'src/node-entry.ts' },
+		input: {
+			'getLogFilter.js': 'src/utils/getLogFilter.ts',
+			'parseAst.js': 'src/utils/parseAst.ts',
+			'rollup.js': 'src/node-entry.ts'
+		},
 		output: {
 			...commonJSBuild.output,
 			dir: 'dist/es',
@@ -124,15 +117,40 @@ export default (command: Record<string, unknown>): RollupOptions | RollupOptions
 			minifyInternalExports: false,
 			sourcemap: false
 		},
-		plugins: [...nodePlugins, emitModulePackageFile(), collectLicenses()]
+		plugins: [
+			...nodePlugins,
+			emitModulePackageFile(),
+			nodeLicenseDependencies.collector(),
+			nodeLicenseDependencies.writer()
+		]
 	};
+
+	if (command.configIsBuildNode) {
+		return [commonJSBuild, esmBuild];
+	}
+
+	const browserLicenseDependencies = getLicenseFragmentCollector(
+		fileURLToPath(new URL('licenses/javascript-browser.json', import.meta.url))
+	);
 
 	const browserBuilds: RollupOptions = {
 		input: 'src/browser-entry.ts',
 		onwarn,
 		output: [
-			{ banner, file: 'dist/rollup.browser.js', format: 'umd', name: 'rollup', sourcemap: true },
-			{ banner, file: 'dist/es/rollup.browser.js', format: 'es' }
+			{
+				banner: getBanner,
+				file: 'browser/dist/rollup.browser.js',
+				format: 'umd',
+				name: 'rollup',
+				plugins: [copyBrowserTypes()],
+				sourcemap: true
+			},
+			{
+				banner: getBanner,
+				file: 'browser/dist/es/rollup.browser.js',
+				format: 'es',
+				plugins: [emitModulePackageFile()]
+			}
 		],
 		plugins: [
 			replaceBrowserModules(),
@@ -142,12 +160,14 @@ export default (command: Record<string, unknown>): RollupOptions | RollupOptions
 			commonjs(),
 			typescript(),
 			terser({ module: true, output: { comments: 'some' } }),
-			collectLicenses(),
-			writeLicense()
+			browserLicenseDependencies.collector(),
+			browserLicenseDependencies.writer(),
+			cleanBeforeWrite('browser/dist'),
+			emitWasmFile()
 		],
 		strictDeprecations: true,
 		treeshake
 	};
 
 	return [commonJSBuild, esmBuild, browserBuilds];
-};
+}

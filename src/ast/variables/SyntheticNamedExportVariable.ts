@@ -1,11 +1,14 @@
-import Module, { AstContext } from '../../Module';
+import type Module from '../../Module';
+import type { AstContext } from '../../Module';
+import type { InclusionContext } from '../ExecutionContext';
+import { type ObjectPath } from '../utils/PathTracker';
 import ExportDefaultVariable from './ExportDefaultVariable';
 import Variable from './Variable';
 
 export default class SyntheticNamedExportVariable extends Variable {
-	context: AstContext;
-	module: Module;
-	syntheticNamespace: Variable;
+	readonly context: AstContext;
+	readonly module: Module;
+	readonly syntheticNamespace: Variable;
 
 	private baseVariable: Variable | null = null;
 
@@ -43,9 +46,9 @@ export default class SyntheticNamedExportVariable extends Variable {
 		return `${this.syntheticNamespace.getName(getPropertyAccess)}${getPropertyAccess(this.name)}`;
 	}
 
-	include(): void {
-		this.included = true;
-		this.context.includeVariableInModule(this.syntheticNamespace);
+	includePath(path: ObjectPath, context: InclusionContext): void {
+		super.includePath(path, context);
+		this.context.includeVariableInModule(this.syntheticNamespace, [this.name, ...path], context);
 	}
 
 	setRenderNames(baseName: string | null, name: string | null): void {

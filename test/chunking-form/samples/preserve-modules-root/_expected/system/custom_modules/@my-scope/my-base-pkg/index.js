@@ -1,18 +1,27 @@
-System.register(['../../../_virtual/index.js_commonjs-exports.js'], (function (exports) {
+System.register(['../../../_virtual/index.js'], (function (exports) {
 	'use strict';
 	var myBasePkg;
 	return {
 		setters: [function (module) {
 			myBasePkg = module.__exports;
-			exports('default', module.__exports);
 		}],
 		execute: (function () {
 
-			Object.defineProperty(myBasePkg, '__esModule', { value: true });
+			exports("__require", requireMyBasePkg);
 
-			var hello = 'world';
+			var hasRequiredMyBasePkg;
 
-			myBasePkg.hello = hello;
+			function requireMyBasePkg () {
+				if (hasRequiredMyBasePkg) return myBasePkg;
+				hasRequiredMyBasePkg = 1;
+
+				Object.defineProperty(myBasePkg, '__esModule', { value: true });
+
+				var hello = 'world';
+
+				myBasePkg.hello = hello;
+				return myBasePkg;
+			}
 
 		})
 	};

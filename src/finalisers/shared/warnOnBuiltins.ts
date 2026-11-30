@@ -1,44 +1,20 @@
-import { ChunkDependencies } from '../../Chunk';
-import { RollupWarning } from '../../rollup/types';
-import { printQuotedStringList } from '../../utils/printStringList';
+import builtinModules from 'builtin-modules';
+import type { ChunkDependency } from '../../Chunk';
+import type { LogHandler } from '../../rollup/types';
+import { LOGLEVEL_WARN } from '../../utils/logging';
+import { logMissingNodeBuiltins } from '../../utils/logs';
 
-const builtins = {
-	assert: true,
-	buffer: true,
-	console: true,
-	constants: true,
-	domain: true,
-	events: true,
-	http: true,
-	https: true,
-	os: true,
-	path: true,
-	process: true,
-	punycode: true,
-	querystring: true,
-	stream: true,
-	string_decoder: true,
-	timers: true,
-	tty: true,
-	url: true,
-	util: true,
-	vm: true,
-	zlib: true
-};
+const nodeBuiltins: ReadonlySet<string> = new Set(builtinModules);
 
 export default function warnOnBuiltins(
-	warn: (warning: RollupWarning) => void,
-	dependencies: ChunkDependencies
+	log: LogHandler,
+	dependencies: readonly ChunkDependency[]
 ): void {
-	const externalBuiltins = dependencies.map(({ id }) => id).filter(id => id in builtins);
+	const externalBuiltins = dependencies
+		.map(({ importPath }) => importPath)
+		.filter(importPath => nodeBuiltins.has(importPath) || importPath.startsWith('node:'));
 
-	if (!externalBuiltins.length) return;
+	if (externalBuiltins.length === 0) return;
 
-	warn({
-		code: 'MISSING_NODE_BUILTINS',
-		message: `Creating a browser bundle that depends on Node.js built-in modules (${printQuotedStringList(
-			externalBuiltins
-		)}). You might need to include https://github.com/snowpackjs/rollup-plugin-polyfill-node`,
-		modules: externalBuiltins
-	});
+	log(LOGLEVEL_WARN, logMissingNodeBuiltins(externalBuiltins));
 }

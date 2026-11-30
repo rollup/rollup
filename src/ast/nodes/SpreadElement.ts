@@ -1,27 +1,30 @@
-import { NormalizedTreeshakingOptions } from '../../rollup/types';
-import { HasEffectsContext } from '../ExecutionContext';
-import { NodeEvent } from '../NodeEvents';
-import { ObjectPath, PathTracker, UNKNOWN_PATH, UnknownKey } from '../utils/PathTracker';
-import * as NodeType from './NodeType';
-import { ExpressionEntity } from './shared/Expression';
-import { ExpressionNode, NodeBase } from './shared/Node';
+import type { NormalizedTreeshakingOptions } from '../../rollup/types';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type { NodeInteraction } from '../NodeInteractions';
+import { INTERACTION_CALLED, NODE_INTERACTION_UNKNOWN_ACCESS } from '../NodeInteractions';
+import {
+	type EntityPathTracker,
+	type ObjectPath,
+	UNKNOWN_PATH,
+	UnknownKey
+} from '../utils/PathTracker';
+import type * as NodeType from './NodeType';
+import { type ExpressionNode, NodeBase } from './shared/Node';
 
 export default class SpreadElement extends NodeBase {
 	declare argument: ExpressionNode;
 	declare type: NodeType.tSpreadElement;
-	protected deoptimized = false;
 
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
 		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
+		recursionTracker: EntityPathTracker
 	): void {
-		if (path.length > 0) {
-			this.argument.deoptimizeThisOnEventAtPath(
-				event,
-				[UnknownKey, ...path],
-				thisParameter,
+		// Spread values are copied as data properties, so only calling them can still reach the argument
+		if (path.length > 0 || interaction.type === INTERACTION_CALLED) {
+			this.argument.deoptimizeArgumentsOnInteractionAtPath(
+				interaction,
+				UNKNOWN_PATH,
 				recursionTracker
 			);
 		}
@@ -29,21 +32,31 @@ export default class SpreadElement extends NodeBase {
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (!this.deoptimized) this.applyDeoptimizations();
-		const { propertyReadSideEffects } = this.context.options
+		const { propertyReadSideEffects } = this.scope.context.options
 			.treeshake as NormalizedTreeshakingOptions;
 		return (
 			this.argument.hasEffects(context) ||
 			(propertyReadSideEffects &&
 				(propertyReadSideEffects === 'always' ||
-					this.argument.hasEffectsWhenAccessedAtPath(UNKNOWN_PATH, context)))
+					this.argument.hasEffectsOnInteractionAtPath(
+						UNKNOWN_PATH,
+						NODE_INTERACTION_UNKNOWN_ACCESS,
+						context
+					)))
 		);
 	}
 
-	protected applyDeoptimizations(): void {
+	includeNode(context: InclusionContext) {
+		this.included = true;
+		if (!this.deoptimized) this.applyDeoptimizations();
+		this.argument.includePath(UNKNOWN_PATH, context);
+	}
+
+	applyDeoptimizations() {
 		this.deoptimized = true;
 		// Only properties of properties of the argument could become subject to reassignment
 		// This will also reassign the return values of iterators
 		this.argument.deoptimizePath([UnknownKey, UnknownKey]);
-		this.context.requestTreeshakingPass();
+		this.scope.context.requestTreeshakingPass();
 	}
 }

@@ -1,11 +1,19 @@
-import MagicString from 'magic-string';
-import { NO_SEMICOLON, RenderOptions } from '../../utils/renderHelpers';
-import { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type MagicString from 'magic-string';
+import { NO_SEMICOLON, type RenderOptions } from '../../utils/renderHelpers';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import BlockScope from '../scopes/BlockScope';
-import Scope from '../scopes/Scope';
-import * as NodeType from './NodeType';
-import VariableDeclaration from './VariableDeclaration';
-import { ExpressionNode, IncludeChildren, StatementBase, StatementNode } from './shared/Node';
+import type ChildScope from '../scopes/ChildScope';
+import type * as NodeType from './NodeType';
+import { hasLoopBodyEffects, includeLoopBody } from './shared/loops';
+import {
+	doNotDeoptimize,
+	type ExpressionNode,
+	type IncludeChildren,
+	onlyIncludeSelfNoDeoptimize,
+	StatementBase,
+	type StatementNode
+} from './shared/Node';
+import type VariableDeclaration from './VariableDeclaration';
 
 export default class ForStatement extends StatementBase {
 	declare body: StatementNode;
@@ -14,44 +22,38 @@ export default class ForStatement extends StatementBase {
 	declare type: NodeType.tForStatement;
 	declare update: ExpressionNode | null;
 
-	createScope(parentScope: Scope): void {
+	createScope(parentScope: ChildScope): void {
 		this.scope = new BlockScope(parentScope);
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (
-			(this.init && this.init.hasEffects(context)) ||
-			(this.test && this.test.hasEffects(context)) ||
-			(this.update && this.update.hasEffects(context))
-		)
+			this.init?.hasEffects(context) ||
+			this.test?.hasEffects(context) ||
+			this.update?.hasEffects(context)
+		) {
 			return true;
-		const {
-			brokenFlow,
-			ignore: { breaks, continues }
-		} = context;
-		context.ignore.breaks = true;
-		context.ignore.continues = true;
-		if (this.body.hasEffects(context)) return true;
-		context.ignore.breaks = breaks;
-		context.ignore.continues = continues;
-		context.brokenFlow = brokenFlow;
-		return false;
+		}
+		return hasLoopBodyEffects(context, this.body);
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
 		this.included = true;
-		if (this.init) this.init.includeAsSingleStatement(context, includeChildrenRecursively);
-		if (this.test) this.test.include(context, includeChildrenRecursively);
-		const { brokenFlow } = context;
-		if (this.update) this.update.include(context, includeChildrenRecursively);
-		this.body.includeAsSingleStatement(context, includeChildrenRecursively);
-		context.brokenFlow = brokenFlow;
+		this.init?.include(context, includeChildrenRecursively, {
+			asSingleStatement: true
+		});
+		this.test?.include(context, includeChildrenRecursively);
+		this.update?.include(context, includeChildrenRecursively);
+		includeLoopBody(context, this.body, includeChildrenRecursively);
 	}
 
 	render(code: MagicString, options: RenderOptions): void {
-		if (this.init) this.init.render(code, options, NO_SEMICOLON);
-		if (this.test) this.test.render(code, options, NO_SEMICOLON);
-		if (this.update) this.update.render(code, options, NO_SEMICOLON);
+		this.init?.render(code, options, NO_SEMICOLON);
+		this.test?.render(code, options, NO_SEMICOLON);
+		this.update?.render(code, options, NO_SEMICOLON);
 		this.body.render(code, options);
 	}
 }
+
+ForStatement.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
+ForStatement.prototype.applyDeoptimizations = doNotDeoptimize;

@@ -1,20 +1,30 @@
-System.register(['external', './other.js', './_virtual/other.js_commonjs-exports.js'], (function (exports) {
+System.register(['external', './other.js'], (function (exports) {
 	'use strict';
-	var require$$0, other;
+	var require$$0, requireOther;
 	return {
 		setters: [function (module) {
-			require$$0 = module["default"];
-		}, function () {}, function (module) {
-			other = module.__exports;
+			require$$0 = module.default;
+		}, function (module) {
+			requireOther = module.__require;
 		}],
 		execute: (function () {
 
-			const external = require$$0;
-			const { value } = other;
+			exports("__require", requireCommonjs);
 
-			console.log(external, value);
+			var commonjs;
+			var hasRequiredCommonjs;
 
-			var commonjs = exports('default', 42);
+			function requireCommonjs () {
+				if (hasRequiredCommonjs) return commonjs;
+				hasRequiredCommonjs = 1;
+				const external = require$$0;
+				const { value } = requireOther();
+
+				console.log(external, value);
+
+				commonjs = 42;
+				return commonjs;
+			}
 
 		})
 	};

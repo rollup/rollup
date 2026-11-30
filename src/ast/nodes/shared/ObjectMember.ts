@@ -1,69 +1,60 @@
-import { CallOptions } from '../../CallOptions';
-import { DeoptimizableEntity } from '../../DeoptimizableEntity';
-import { HasEffectsContext } from '../../ExecutionContext';
-import { NodeEvent } from '../../NodeEvents';
-import { ObjectPath, PathTracker } from '../../utils/PathTracker';
-import { ExpressionEntity, LiteralValueOrUnknown } from './Expression';
+import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
+import type { HasEffectsContext } from '../../ExecutionContext';
+import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
+import type { EntityPathTracker, ObjectPath } from '../../utils/PathTracker';
+import { ExpressionEntity, type LiteralValueOrUnknown } from './Expression';
 
 export class ObjectMember extends ExpressionEntity {
-	constructor(private readonly object: ExpressionEntity, private readonly key: string) {
+	constructor(
+		private readonly object: ExpressionEntity,
+		private readonly path: ObjectPath
+	) {
 		super();
 	}
 
-	deoptimizePath(path: ObjectPath): void {
-		this.object.deoptimizePath([this.key, ...path]);
-	}
-
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
 		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
+		recursionTracker: EntityPathTracker
 	): void {
-		this.object.deoptimizeThisOnEventAtPath(
-			event,
-			[this.key, ...path],
-			thisParameter,
+		this.object.deoptimizeArgumentsOnInteractionAtPath(
+			interaction,
+			[...this.path, ...path],
 			recursionTracker
 		);
 	}
 
+	deoptimizePath(path: ObjectPath): void {
+		this.object.deoptimizePath([...this.path, ...path]);
+	}
+
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		return this.object.getLiteralValueAtPath([this.key, ...path], recursionTracker, origin);
+		return this.object.getLiteralValueAtPath([...this.path, ...path], recursionTracker, origin);
 	}
 
 	getReturnExpressionWhenCalledAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
-		recursionTracker: PathTracker,
+		interaction: NodeInteractionCalled,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
-	): ExpressionEntity {
+	): [expression: ExpressionEntity, isPure: boolean] {
 		return this.object.getReturnExpressionWhenCalledAtPath(
-			[this.key, ...path],
-			callOptions,
+			[...this.path, ...path],
+			interaction,
 			recursionTracker,
 			origin
 		);
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		if (path.length === 0) return false;
-		return this.object.hasEffectsWhenAccessedAtPath([this.key, ...path], context);
-	}
-
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return this.object.hasEffectsWhenAssignedAtPath([this.key, ...path], context);
-	}
-
-	hasEffectsWhenCalledAtPath(
+	hasEffectsOnInteractionAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
+		interaction: NodeInteraction,
 		context: HasEffectsContext
 	): boolean {
-		return this.object.hasEffectsWhenCalledAtPath([this.key, ...path], callOptions, context);
+		return this.object.hasEffectsOnInteractionAtPath([...this.path, ...path], interaction, context);
 	}
 }

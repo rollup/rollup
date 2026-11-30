@@ -1,11 +1,9 @@
-const path = require('path');
-
-module.exports = {
+module.exports = defineTest({
 	description: 'watches using a node_modules config files',
-	command: 'rollup --watch --config node:custom',
+	spawnArgs: ['--watch', '--config', 'node:custom'],
 	abortOnStderr(data) {
-		if (data.includes(`created _actual${path.sep}main.js`)) {
+		if (data.includes(`created _actual/main.js`)) {
 			return true;
 		}
 	}
-};
+});

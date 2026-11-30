@@ -1,13 +1,10 @@
 'use strict';
 
-Object.defineProperty(exports, '__esModule', { value: true });
-
-require('./generated-dep.js');
 var external = require('external');
 
+console.log('dep');
 
-
-Object.defineProperty(exports, 'dep', {
+Object.defineProperty(exports, "dep", {
 	enumerable: true,
 	get: function () { return external.asdf; }
 });

@@ -1,10 +1,10 @@
 System.register(['starexternal2', 'external2'], (function (exports) {
 	'use strict';
 	return {
-		setters: [function () {}, function () {}],
+		setters: [null, null],
 		execute: (function () {
 
-			var dep = exports('d', 'dep');
+			var dep = exports("d", 'dep');
 
 		})
 	};

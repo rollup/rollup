@@ -1,14 +1,14 @@
-const assert = require('assert');
+const assert = require('node:assert');
 const buble = require('buble');
-const MagicString = require('magic-string');
 const { SourceMapConsumer } = require('source-map');
 const getLocation = require('../../getLocation');
 
-module.exports = {
+module.exports = defineTest({
 	description: 'preserves sourcemap chains when transforming',
 	options: {
 		plugins: [
 			{
+				name: 'test-plugin1',
 				transform(source) {
 					return buble.transform(source, {
 						transforms: { modules: false }
@@ -17,7 +17,9 @@ module.exports = {
 			},
 
 			{
-				transform(source) {
+				name: 'test-plugin2',
+				async transform(source) {
+					const { default: MagicString } = await import('magic-string');
 					const s = new MagicString(source);
 					s.append('\nassert.equal( 1 + 1, 2 );\nassert.equal( 2 + 2, 4 );');
 
@@ -46,4 +48,4 @@ module.exports = {
 		assert.equal(originalLoc.line, 3);
 		assert.equal(originalLoc.column, 8);
 	}
-};
+});

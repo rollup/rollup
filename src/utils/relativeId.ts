@@ -1,8 +1,17 @@
-import { basename, extname, isAbsolute, relative, resolve } from './path';
+import { relative } from '../../browser/src/path';
+import { basename, dirname, extname, isAbsolute, normalize, resolve } from './path';
 
 export function getAliasName(id: string): string {
 	const base = basename(id);
-	return base.substr(0, base.length - extname(id).length);
+	return base.slice(0, Math.max(0, base.length - extname(id).length));
+}
+
+export function getDynamicAliasName(id: string): string {
+	const aliasName = getAliasName(id);
+	if (aliasName !== 'index') return aliasName;
+	const directoryName = basename(dirname(id));
+	// with the separator, a bare drive letter and the empty name of a root path count too
+	return isPathFragment(directoryName + '/') ? aliasName : directoryName;
 }
 
 export default function relativeId(id: string): string {
@@ -15,4 +24,29 @@ export function isPathFragment(name: string): boolean {
 	return (
 		name[0] === '/' || (name[0] === '.' && (name[1] === '/' || name[1] === '.')) || isAbsolute(name)
 	);
+}
+
+const UPPER_DIR_REGEX = /^(\.\.\/)*\.\.$/;
+
+export function getImportPath(
+	importerId: string,
+	targetPath: string,
+	stripJsExtension: boolean,
+	ensureFileName: boolean
+): string {
+	while (targetPath.startsWith('../')) {
+		targetPath = targetPath.slice(3);
+		importerId = '_/' + importerId;
+	}
+	let relativePath = normalize(relative(dirname(importerId), targetPath));
+	if (stripJsExtension && relativePath.endsWith('.js')) {
+		relativePath = relativePath.slice(0, -3);
+	}
+	if (ensureFileName) {
+		if (relativePath === '') return '../' + basename(targetPath);
+		if (UPPER_DIR_REGEX.test(relativePath)) {
+			return [...relativePath.split('/'), '..', basename(targetPath)].join('/');
+		}
+	}
+	return relativePath ? (relativePath.startsWith('..') ? relativePath : './' + relativePath) : '.';
 }

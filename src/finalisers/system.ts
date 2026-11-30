@@ -1,10 +1,13 @@
-import { Bundle, Bundle as MagicStringBundle } from 'magic-string';
-import { ChunkDependencies, ChunkExports, ModuleDeclarations } from '../Chunk';
-import { NormalizedOutputOptions } from '../rollup/types';
-import { GenerateCodeSnippets } from '../utils/generateCodeSnippets';
+import type { Bundle as MagicStringBundle } from 'magic-string';
+import type { ChunkDependency, ChunkExports, ModuleDeclarations } from '../Chunk';
+import type { NormalizedOutputOptions } from '../rollup/types';
+import { unescapeExportName } from '../utils/exportNames';
+import type { GenerateCodeSnippets } from '../utils/generateCodeSnippets';
+import { stringifyObjectKeyIfNeeded } from '../utils/identifierHelpers';
 import { getHelpersBlock } from '../utils/interopHelpers';
 import { MISSING_EXPORT_SHIM_VARIABLE } from '../utils/variableNames';
-import { FinaliserOptions } from './index';
+import type { FinaliserOptions } from './index';
+import throwOnPhase from './shared/throwOnPhase';
 
 export default function system(
 	magicString: MagicStringBundle,
@@ -13,6 +16,7 @@ export default function system(
 		dependencies,
 		exports,
 		hasExports,
+		id,
 		indent: t,
 		intro,
 		snippets,
@@ -23,11 +27,12 @@ export default function system(
 		externalLiveBindings,
 		freeze,
 		name,
-		namespaceToStringTag,
+		generatedCode: { symbols },
 		strict,
 		systemNullSetters
 	}: NormalizedOutputOptions
-): Bundle {
+): void {
+	throwOnPhase('system', id, dependencies);
 	const { _, getFunctionIntro, getNonArrowFunctionIntro, n, s } = snippets;
 	const { importBindings, setters, starExcludes } = analyzeDependencies(
 		dependencies,
@@ -36,34 +41,35 @@ export default function system(
 		snippets
 	);
 	const registeredName = name ? `'${name}',${_}` : '';
-	const wrapperParams = accessedGlobals.has('module')
+	const wrapperParameters = accessedGlobals.has('module')
 		? ['exports', 'module']
 		: hasExports
-		? ['exports']
-		: [];
+			? ['exports']
+			: [];
 
 	// factory function should be wrapped by parentheses to avoid lazy parsing,
 	// cf. https://v8.dev/blog/preparser#pife
 	let wrapperStart =
 		`System.register(${registeredName}[` +
-		dependencies.map(({ id }) => `'${id}'`).join(`,${_}`) +
-		`],${_}(${getNonArrowFunctionIntro(wrapperParams, { isAsync: false, name: null })}{${n}${t}${
-			strict ? "'use strict';" : ''
-		}` +
+		dependencies.map(({ importPath }) => `'${importPath}'`).join(`,${_}`) +
+		`],${_}(${getNonArrowFunctionIntro(wrapperParameters, {
+			isAsync: false,
+			name: null
+		})}{${n}${t}${strict ? "'use strict';" : ''}` +
 		getStarExcludesBlock(starExcludes, t, snippets) +
 		getImportBindingsBlock(importBindings, t, snippets) +
 		`${n}${t}return${_}{${
-			setters.length
+			setters.length > 0
 				? `${n}${t}${t}setters:${_}[${setters
 						.map(setter =>
 							setter
 								? `${getFunctionIntro(['module'], {
 										isAsync: false,
 										name: null
-								  })}{${n}${t}${t}${t}${setter}${n}${t}${t}}`
+									})}{${n}${t}${t}${t}${setter}${n}${t}${t}}`
 								: systemNullSetters
-								? `null`
-								: `${getFunctionIntro([], { isAsync: false, name: null })}{}`
+									? `null`
+									: `${getFunctionIntro([], { isAsync: false, name: null })}{}`
 						)
 						.join(`,${_}`)}],`
 				: ''
@@ -75,29 +81,24 @@ export default function system(
 
 	const wrapperEnd = `${t}${t}})${n}${t}}${s}${n}}));`;
 
-	magicString.prepend(
-		intro +
-			getHelpersBlock(
-				null,
-				accessedGlobals,
-				t,
-				snippets,
-				externalLiveBindings,
-				freeze,
-				namespaceToStringTag
-			) +
-			getHoistedExportsBlock(exports, t, snippets)
-	);
-	magicString.append(
-		`${outro}${n}${n}` +
-			getSyntheticExportsBlock(exports, t, snippets) +
-			getMissingExportsBlock(exports, t, snippets)
-	);
-	return magicString.indent(`${t}${t}${t}`).append(wrapperEnd).prepend(wrapperStart);
+	magicString
+		.prepend(
+			intro +
+				getHelpersBlock(null, accessedGlobals, t, snippets, externalLiveBindings, freeze, symbols) +
+				getHoistedExportsBlock(exports, t, snippets)
+		)
+		.append(
+			`${outro}${n}${n}` +
+				getSyntheticExportsBlock(exports, t, snippets) +
+				getMissingExportsBlock(exports, t, snippets)
+		)
+		.indent(`${t}${t}${t}`)
+		.append(wrapperEnd)
+		.prepend(wrapperStart);
 }
 
 function analyzeDependencies(
-	dependencies: ChunkDependencies,
+	dependencies: ChunkDependency[],
 	exports: ChunkExports,
 	t: string,
 	{ _, cnst, getObject, getPropertyAccess, n }: GenerateCodeSnippets
@@ -114,7 +115,9 @@ function analyzeDependencies(
 				if (specifier.imported === '*') {
 					setter.push(`${specifier.local}${_}=${_}module;`);
 				} else {
-					setter.push(`${specifier.local}${_}=${_}module${getPropertyAccess(specifier.imported)};`);
+					setter.push(
+						`${specifier.local}${_}=${_}module${getPropertyAccess(unescapeExportName(specifier.imported))};`
+					);
 				}
 			}
 		}
@@ -126,17 +129,18 @@ function analyzeDependencies(
 					hasStarReexport = true;
 				} else {
 					reexportedNames.push([
-						reexported,
-						imported === '*' ? 'module' : `module${getPropertyAccess(imported)}`
+						unescapeExportName(reexported),
+						imported === '*' ? 'module' : `module${getPropertyAccess(unescapeExportName(imported))}`
 					]);
 				}
 			}
 			if (reexportedNames.length > 1 || hasStarReexport) {
-				const exportMapping = getObject(reexportedNames, { lineBreakIndent: null });
 				if (hasStarReexport) {
 					if (!starExcludes) {
 						starExcludes = getStarExcludes({ dependencies, exports });
 					}
+					reexportedNames.unshift([null, `__proto__:${_}null`]);
+					const exportMapping = getObject(reexportedNames, { lineBreakIndent: null });
 					setter.push(
 						`${cnst} setter${_}=${_}${exportMapping};`,
 						`for${_}(${cnst} name in module)${_}{`,
@@ -145,11 +149,12 @@ function analyzeDependencies(
 						'exports(setter);'
 					);
 				} else {
+					const exportMapping = getObject(reexportedNames, { lineBreakIndent: null });
 					setter.push(`exports(${exportMapping});`);
 				}
 			} else {
 				const [key, value] = reexportedNames[0];
-				setter.push(`exports('${key}',${_}${value});`);
+				setter.push(`exports(${JSON.stringify(key)},${_}${value});`);
 			}
 		}
 		setters.push(setter.join(`${n}${t}${t}${t}`));
@@ -158,12 +163,12 @@ function analyzeDependencies(
 }
 
 const getStarExcludes = ({ dependencies, exports }: ModuleDeclarations): Set<string> => {
-	const starExcludes = new Set(exports.map(expt => expt.exported));
+	const starExcludes = new Set(exports.map(expt => unescapeExportName(expt.exported)));
 	starExcludes.add('default');
 	for (const { reexports } of dependencies) {
 		if (reexports) {
 			for (const reexport of reexports) {
-				if (reexport.reexported !== '*') starExcludes.add(reexport.reexported);
+				if (reexport.reexported !== '*') starExcludes.add(unescapeExportName(reexport.reexported));
 			}
 		}
 	}
@@ -171,22 +176,28 @@ const getStarExcludes = ({ dependencies, exports }: ModuleDeclarations): Set<str
 };
 
 const getStarExcludesBlock = (
-	starExcludes: Set<string> | null,
+	starExcludes: ReadonlySet<string> | null,
 	t: string,
 	{ _, cnst, getObject, n }: GenerateCodeSnippets
-): string =>
-	starExcludes
-		? `${n}${t}${cnst} _starExcludes${_}=${_}${getObject(
-				[...starExcludes].map(prop => [prop, '1']),
-				{ lineBreakIndent: { base: t, t } }
-		  )};`
-		: '';
+): string => {
+	if (starExcludes) {
+		const fields: [key: string | null, value: string][] = [...starExcludes].map(property => [
+			property,
+			'1'
+		]);
+		fields.unshift([null, `__proto__:${_}null`]);
+		return `${n}${t}${cnst} _starExcludes${_}=${_}${getObject(fields, {
+			lineBreakIndent: { base: t, t }
+		})};`;
+	}
+	return '';
+};
 
 const getImportBindingsBlock = (
-	importBindings: string[],
+	importBindings: readonly string[],
 	t: string,
 	{ _, n }: GenerateCodeSnippets
-): string => (importBindings.length ? `${n}${t}var ${importBindings.join(`,${_}`)};` : '');
+): string => (importBindings.length > 0 ? `${n}${t}var ${importBindings.join(`,${_}`)};` : '');
 
 const getHoistedExportsBlock = (
 	exports: ChunkExports,
@@ -200,7 +211,7 @@ const getHoistedExportsBlock = (
 	);
 
 function getExportsBlock(
-	exports: { name: string; value: string }[],
+	exports: readonly { name: string; value: string }[],
 	t: string,
 	{ _, n }: GenerateCodeSnippets
 ): string {
@@ -208,11 +219,16 @@ function getExportsBlock(
 		return '';
 	}
 	if (exports.length === 1) {
-		return `exports('${exports[0].name}',${_}${exports[0].value});${n}${n}`;
+		return `exports(${JSON.stringify(unescapeExportName(exports[0].name))},${_}${exports[0].value});${n}${n}`;
 	}
 	return (
 		`exports({${n}` +
-		exports.map(({ name, value }) => `${t}${name}:${_}${value}`).join(`,${n}`) +
+		exports
+			.map(
+				({ name, value }) =>
+					`${t}${stringifyObjectKeyIfNeeded(unescapeExportName(name))}:${_}${value}`
+			)
+			.join(`,${n}`) +
 		`${n}});${n}${n}`
 	);
 }

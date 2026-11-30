@@ -1,47 +1,50 @@
-import MagicString from 'magic-string';
+import type MagicString from 'magic-string';
 import { BLANK } from '../../utils/blank';
 import {
 	getCommaSeparatedNodesWithBoundaries,
-	NodeRenderOptions,
+	type NodeRenderOptions,
 	removeLineBreaks,
-	RenderOptions
+	type RenderOptions
 } from '../../utils/renderHelpers';
 import { treeshakeNode } from '../../utils/treeshakeNode';
-import { CallOptions } from '../CallOptions';
-import { DeoptimizableEntity } from '../DeoptimizableEntity';
-import { HasEffectsContext, InclusionContext } from '../ExecutionContext';
-import { NodeEvent } from '../NodeEvents';
-import { ObjectPath, PathTracker } from '../utils/PathTracker';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type { NodeInteraction } from '../NodeInteractions';
+import { type EntityPathTracker, type ObjectPath } from '../utils/PathTracker';
 import ExpressionStatement from './ExpressionStatement';
-import * as NodeType from './NodeType';
-import { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
-import { ExpressionNode, IncludeChildren, NodeBase } from './shared/Node';
+import type * as NodeType from './NodeType';
+import type { LiteralValueOrUnknown } from './shared/Expression';
+import {
+	doNotDeoptimize,
+	type ExpressionNode,
+	type IncludeChildren,
+	NodeBase,
+	onlyIncludeSelfNoDeoptimize
+} from './shared/Node';
 
 export default class SequenceExpression extends NodeBase {
 	declare expressions: ExpressionNode[];
 	declare type: NodeType.tSequenceExpression;
 
-	deoptimizePath(path: ObjectPath): void {
-		this.expressions[this.expressions.length - 1].deoptimizePath(path);
-	}
-
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
 		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
+		recursionTracker: EntityPathTracker
 	): void {
-		this.expressions[this.expressions.length - 1].deoptimizeThisOnEventAtPath(
-			event,
+		this.expressions[this.expressions.length - 1].deoptimizeArgumentsOnInteractionAtPath(
+			interaction,
 			path,
-			thisParameter,
 			recursionTracker
 		);
 	}
 
+	deoptimizePath(path: ObjectPath): void {
+		this.expressions[this.expressions.length - 1].deoptimizePath(path);
+	}
+
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		return this.expressions[this.expressions.length - 1].getLiteralValueAtPath(
@@ -58,28 +61,14 @@ export default class SequenceExpression extends NodeBase {
 		return false;
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return (
-			path.length > 0 &&
-			this.expressions[this.expressions.length - 1].hasEffectsWhenAccessedAtPath(path, context)
-		);
-	}
-
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return this.expressions[this.expressions.length - 1].hasEffectsWhenAssignedAtPath(
-			path,
-			context
-		);
-	}
-
-	hasEffectsWhenCalledAtPath(
+	hasEffectsOnInteractionAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
+		interaction: NodeInteraction,
 		context: HasEffectsContext
 	): boolean {
-		return this.expressions[this.expressions.length - 1].hasEffectsWhenCalledAtPath(
+		return this.expressions[this.expressions.length - 1].hasEffectsOnInteractionAtPath(
 			path,
-			callOptions,
+			interaction,
 			context
 		);
 	}
@@ -92,9 +81,19 @@ export default class SequenceExpression extends NodeBase {
 				includeChildrenRecursively ||
 				(expression === lastExpression && !(this.parent instanceof ExpressionStatement)) ||
 				expression.shouldBeIncluded(context)
-			)
+			) {
 				expression.include(context, includeChildrenRecursively);
+			}
 		}
+	}
+
+	includePath(path: ObjectPath, context: InclusionContext): void {
+		this.included = true;
+		this.expressions[this.expressions.length - 1].includePath(path, context);
+	}
+
+	removeAnnotations(code: MagicString) {
+		this.expressions[0].removeAnnotations(code);
 	}
 
 	render(
@@ -136,3 +135,6 @@ export default class SequenceExpression extends NodeBase {
 		}
 	}
 }
+
+SequenceExpression.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
+SequenceExpression.prototype.applyDeoptimizations = doNotDeoptimize;

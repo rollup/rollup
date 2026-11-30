@@ -1,12 +1,12 @@
+import { type HasEffectsContext, type InclusionContext } from '../ExecutionContext';
+import type Identifier from './Identifier';
+import type * as NodeType from './NodeType';
 import {
-	BROKEN_FLOW_BREAK_CONTINUE,
-	BROKEN_FLOW_ERROR_RETURN_LABEL,
-	HasEffectsContext,
-	InclusionContext
-} from '../ExecutionContext';
-import Identifier from './Identifier';
-import * as NodeType from './NodeType';
-import { StatementBase } from './shared/Node';
+	doNotDeoptimize,
+	type IncludeChildren,
+	onlyIncludeSelfNoDeoptimize,
+	StatementBase
+} from './shared/Node';
 
 export default class BreakStatement extends StatementBase {
 	declare label: Identifier | null;
@@ -16,20 +16,25 @@ export default class BreakStatement extends StatementBase {
 		if (this.label) {
 			if (!context.ignore.labels.has(this.label.name)) return true;
 			context.includedLabels.add(this.label.name);
-			context.brokenFlow = BROKEN_FLOW_ERROR_RETURN_LABEL;
 		} else {
 			if (!context.ignore.breaks) return true;
-			context.brokenFlow = BROKEN_FLOW_BREAK_CONTINUE;
+			context.hasBreak = true;
 		}
+		context.brokenFlow = true;
 		return false;
 	}
 
-	include(context: InclusionContext): void {
+	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
 		this.included = true;
 		if (this.label) {
-			this.label.include();
+			this.label.include(context, includeChildrenRecursively);
 			context.includedLabels.add(this.label.name);
+		} else {
+			context.hasBreak = true;
 		}
-		context.brokenFlow = this.label ? BROKEN_FLOW_ERROR_RETURN_LABEL : BROKEN_FLOW_BREAK_CONTINUE;
+		context.brokenFlow = true;
 	}
 }
+
+BreakStatement.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
+BreakStatement.prototype.applyDeoptimizations = doNotDeoptimize;

@@ -1,18 +1,20 @@
-import { InternalModuleFormat } from '../../rollup/types';
+import type { AstContext } from '../../Module';
+import type { InternalModuleFormat } from '../../rollup/types';
 import { getSafeName } from '../../utils/safeName';
-import ImportExpression from '../nodes/ImportExpression';
-import { ExpressionEntity } from '../nodes/shared/Expression';
-import Variable from '../variables/Variable';
+import type ImportExpression from '../nodes/ImportExpression';
+import type { ExpressionEntity } from '../nodes/shared/Expression';
+import type Variable from '../variables/Variable';
 import Scope from './Scope';
 
 export default class ChildScope extends Scope {
-	accessedOutsideVariables = new Map<string, Variable>();
-	parent: Scope;
-	private declare accessedDynamicImports?: Set<ImportExpression>;
+	readonly accessedOutsideVariables = new Map<string, Variable>();
+	declare private accessedDynamicImports?: Set<ImportExpression>;
 
-	constructor(parent: Scope) {
+	constructor(
+		readonly parent: Scope,
+		readonly context: AstContext
+	) {
 		super();
-		this.parent = parent;
 		parent.children.push(this);
 	}
 
@@ -26,7 +28,7 @@ export default class ChildScope extends Scope {
 	}
 
 	addAccessedGlobals(
-		globals: string[],
+		globals: readonly string[],
 		accessedGlobalsByScope: Map<ChildScope, Set<string>>
 	): void {
 		const accessedGlobals = accessedGlobalsByScope.get(this) || new Set();
@@ -45,7 +47,9 @@ export default class ChildScope extends Scope {
 	}
 
 	addReturnExpression(expression: ExpressionEntity): void {
-		this.parent instanceof ChildScope && this.parent.addReturnExpression(expression);
+		if (this.parent instanceof ChildScope) {
+			this.parent.addReturnExpression(expression);
+		}
 	}
 
 	addUsedOutsideNames(
@@ -55,11 +59,12 @@ export default class ChildScope extends Scope {
 		accessedGlobalsByScope: ReadonlyMap<ChildScope, ReadonlySet<string>>
 	): void {
 		for (const variable of this.accessedOutsideVariables.values()) {
-			if (variable.included) {
-				usedNames.add(variable.getBaseVariableName());
-				if (format === 'system' && exportNamesByVariable.has(variable)) {
-					usedNames.add('exports');
-				}
+			this.addUsedOutsideVariableName(variable, usedNames, format, exportNamesByVariable);
+		}
+		// Hoisted declarations render their binding here without referencing it.
+		if (this.hoistedVariables) {
+			for (const variable of this.hoistedVariables.values()) {
+				this.addUsedOutsideVariableName(variable, usedNames, format, exportNamesByVariable);
 			}
 		}
 		const accessedGlobals = accessedGlobalsByScope.get(this);
@@ -90,7 +95,7 @@ export default class ChildScope extends Scope {
 		}
 		for (const [name, variable] of this.variables) {
 			if (variable.included || variable.alwaysRendered) {
-				variable.setRenderNames(null, getSafeName(name, usedNames));
+				variable.setRenderNames(null, getSafeName(name, usedNames, variable.forbiddenNames));
 			}
 		}
 		for (const scope of this.children) {
@@ -98,8 +103,30 @@ export default class ChildScope extends Scope {
 		}
 	}
 
+	private addUsedOutsideVariableName(
+		variable: Variable,
+		usedNames: Set<string>,
+		format: InternalModuleFormat,
+		exportNamesByVariable: ReadonlyMap<Variable, readonly string[]>
+	): void {
+		if (!variable.included) return;
+		usedNames.add(variable.getBaseVariableName());
+		// In system format, exported variables are assigned via `exports(name, value)`.
+		// Any scope that renders such a variable must treat `exports` as used so that a
+		// nested binding of the same name does not shadow the wrapper's `exports` argument.
+		if (format === 'system' && exportNamesByVariable.has(variable)) {
+			usedNames.add('exports');
+		}
+	}
+
 	findLexicalBoundary(): ChildScope {
 		return (this.parent as ChildScope).findLexicalBoundary();
+	}
+
+	findGlobal(name: string): Variable {
+		const variable = this.parent.findVariable(name);
+		this.accessedOutsideVariables.set(name, variable);
+		return variable;
 	}
 
 	findVariable(name: string): Variable {

@@ -1,86 +1,125 @@
-import { CallOptions, NO_ARGS } from '../../CallOptions';
-import { DeoptimizableEntity } from '../../DeoptimizableEntity';
-import { HasEffectsContext } from '../../ExecutionContext';
-import { EVENT_ACCESSED, EVENT_ASSIGNED, EVENT_CALLED, NodeEvent } from '../../NodeEvents';
+import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
+import type { HasEffectsContext, InclusionContext } from '../../ExecutionContext';
+import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
+import {
+	INTERACTION_ACCESSED,
+	INTERACTION_ASSIGNED,
+	INTERACTION_CALLED,
+	NODE_INTERACTION_UNKNOWN_CALL
+} from '../../NodeInteractions';
 import {
 	EMPTY_PATH,
-	ObjectPath,
-	PathTracker,
+	type EntityPathTracker,
+	type ObjectPath,
 	SHARED_RECURSION_TRACKER
 } from '../../utils/PathTracker';
-import PrivateIdentifier from '../PrivateIdentifier';
-import { ExpressionEntity, LiteralValueOrUnknown, UNKNOWN_EXPRESSION } from './Expression';
-import { ExpressionNode, NodeBase } from './Node';
-import { PatternNode } from './Pattern';
+import type PrivateIdentifier from '../PrivateIdentifier';
+import { Flag, isFlagSet, setFlag } from './BitFlags';
+import {
+	type ExpressionEntity,
+	type LiteralValueOrUnknown,
+	UNKNOWN_RETURN_EXPRESSION
+} from './Expression';
+import type FunctionBase from './FunctionBase';
+import {
+	doNotDeoptimize,
+	type ExpressionNode,
+	NodeBase,
+	onlyIncludeSelfNoDeoptimize
+} from './Node';
+import type { DeclarationPatternNode } from './Pattern';
 
 export default class MethodBase extends NodeBase implements DeoptimizableEntity {
-	declare computed: boolean;
 	declare key: ExpressionNode | PrivateIdentifier;
 	declare kind: 'constructor' | 'method' | 'init' | 'get' | 'set';
-	declare value: ExpressionNode | (ExpressionNode & PatternNode);
+	declare value: ExpressionNode | (ExpressionNode & DeclarationPatternNode);
 
-	private accessedValue: ExpressionEntity | null = null;
-	private accessorCallOptions: CallOptions = {
-		args: NO_ARGS,
-		thisParam: null,
-		withNew: false
-	};
+	get computed(): boolean {
+		return isFlagSet(this.flags, Flag.computed);
+	}
+	set computed(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.computed, value);
+	}
+
+	private accessedValue: [expression: ExpressionEntity, isPure: boolean] | null = null;
+
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker
+	): void {
+		if (interaction.type === INTERACTION_ACCESSED && this.kind === 'get' && path.length === 0) {
+			return this.value.deoptimizeArgumentsOnInteractionAtPath(
+				{
+					args: interaction.args,
+					type: INTERACTION_CALLED,
+					withNew: false
+				},
+				EMPTY_PATH,
+				recursionTracker
+			);
+		}
+		if (interaction.type === INTERACTION_ASSIGNED && this.kind === 'set' && path.length === 0) {
+			return this.value.deoptimizeArgumentsOnInteractionAtPath(
+				{
+					args: interaction.args,
+					type: INTERACTION_CALLED,
+					withNew: false
+				},
+				EMPTY_PATH,
+				recursionTracker
+			);
+		}
+		this.getAccessedValue()[0].deoptimizeArgumentsOnInteractionAtPath(
+			interaction,
+			path,
+			recursionTracker
+		);
+	}
+
+	includeCallArgumentsWhenCalledAtPath(
+		path: ObjectPath,
+		interaction: NodeInteractionCalled,
+		context: InclusionContext
+	): void {
+		this.getAccessedValue()[0].includeCallArgumentsWhenCalledAtPath(path, interaction, context);
+	}
 
 	// As getter properties directly receive their values from fixed function
 	// expressions, there is no known situation where a getter is deoptimized.
 	deoptimizeCache(): void {}
 
 	deoptimizePath(path: ObjectPath): void {
-		this.getAccessedValue().deoptimizePath(path);
+		this.getAccessedValue()[0].deoptimizePath(path);
 	}
 
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
+	getKnownFunctionAtPath(
 		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
-	): void {
-		if (event === EVENT_ACCESSED && this.kind === 'get' && path.length === 0) {
-			return this.value.deoptimizeThisOnEventAtPath(
-				EVENT_CALLED,
-				EMPTY_PATH,
-				thisParameter,
-				recursionTracker
-			);
-		}
-		if (event === EVENT_ASSIGNED && this.kind === 'set' && path.length === 0) {
-			return this.value.deoptimizeThisOnEventAtPath(
-				EVENT_CALLED,
-				EMPTY_PATH,
-				thisParameter,
-				recursionTracker
-			);
-		}
-		this.getAccessedValue().deoptimizeThisOnEventAtPath(
-			event,
-			path,
-			thisParameter,
-			recursionTracker
-		);
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): FunctionBase | null {
+		return this.kind === 'get' || this.kind === 'set'
+			? null
+			: this.value.getKnownFunctionAtPath(path, recursionTracker, origin);
 	}
 
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		return this.getAccessedValue().getLiteralValueAtPath(path, recursionTracker, origin);
+		return this.getAccessedValue()[0].getLiteralValueAtPath(path, recursionTracker, origin);
 	}
 
 	getReturnExpressionWhenCalledAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
-		recursionTracker: PathTracker,
+		interaction: NodeInteractionCalled,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
-	): ExpressionEntity {
-		return this.getAccessedValue().getReturnExpressionWhenCalledAtPath(
+	): [expression: ExpressionEntity, isPure: boolean] {
+		return this.getAccessedValue()[0].getReturnExpressionWhenCalledAtPath(
 			path,
-			callOptions,
+			interaction,
 			recursionTracker,
 			origin
 		);
@@ -90,42 +129,54 @@ export default class MethodBase extends NodeBase implements DeoptimizableEntity 
 		return this.key.hasEffects(context);
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		if (this.kind === 'get' && path.length === 0) {
-			return this.value.hasEffectsWhenCalledAtPath(EMPTY_PATH, this.accessorCallOptions, context);
-		}
-		return this.getAccessedValue().hasEffectsWhenAccessedAtPath(path, context);
-	}
-
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		if (this.kind === 'set') {
-			return this.value.hasEffectsWhenCalledAtPath(EMPTY_PATH, this.accessorCallOptions, context);
-		}
-		return this.getAccessedValue().hasEffectsWhenAssignedAtPath(path, context);
-	}
-
-	hasEffectsWhenCalledAtPath(
+	hasEffectsOnInteractionAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
+		interaction: NodeInteraction,
 		context: HasEffectsContext
 	): boolean {
-		return this.getAccessedValue().hasEffectsWhenCalledAtPath(path, callOptions, context);
+		if (this.kind === 'get' && interaction.type === INTERACTION_ACCESSED && path.length === 0) {
+			return this.value.hasEffectsOnInteractionAtPath(
+				EMPTY_PATH,
+				{
+					args: interaction.args,
+					type: INTERACTION_CALLED,
+					withNew: false
+				},
+				context
+			);
+		}
+		// setters are only called for empty paths
+		if (this.kind === 'set' && interaction.type === INTERACTION_ASSIGNED) {
+			return this.value.hasEffectsOnInteractionAtPath(
+				EMPTY_PATH,
+				{
+					args: interaction.args,
+					type: INTERACTION_CALLED,
+					withNew: false
+				},
+				context
+			);
+		}
+		return this.getAccessedValue()[0].hasEffectsOnInteractionAtPath(path, interaction, context);
 	}
 
-	protected getAccessedValue(): ExpressionEntity {
+	protected getAccessedValue(): [expression: ExpressionEntity, isPure: boolean] {
 		if (this.accessedValue === null) {
 			if (this.kind === 'get') {
-				this.accessedValue = UNKNOWN_EXPRESSION;
+				this.accessedValue = UNKNOWN_RETURN_EXPRESSION;
 				return (this.accessedValue = this.value.getReturnExpressionWhenCalledAtPath(
 					EMPTY_PATH,
-					this.accessorCallOptions,
+					NODE_INTERACTION_UNKNOWN_CALL,
 					SHARED_RECURSION_TRACKER,
 					this
 				));
 			} else {
-				return (this.accessedValue = this.value);
+				return (this.accessedValue = [this.value, false]);
 			}
 		}
 		return this.accessedValue;
 	}
 }
+
+MethodBase.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
+MethodBase.prototype.applyDeoptimizations = doNotDeoptimize;

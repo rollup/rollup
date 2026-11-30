@@ -1,11 +1,15 @@
-import type Chunk from '../Chunk';
-import ExternalModule from '../ExternalModule';
-import type Module from '../Module';
 import type ChildScope from '../ast/scopes/ChildScope';
 import ExportDefaultVariable from '../ast/variables/ExportDefaultVariable';
+import type ExternalVariable from '../ast/variables/ExternalVariable';
 import type SyntheticNamedExportVariable from '../ast/variables/SyntheticNamedExportVariable';
 import type Variable from '../ast/variables/Variable';
+import type Chunk from '../Chunk';
+import ExternalChunk from '../ExternalChunk';
+import ExternalModule from '../ExternalModule';
+import type Module from '../Module';
 import type { GetInterop, InternalModuleFormat } from '../rollup/types';
+import { unescapeExportName } from './exportNames';
+import { makeLegal } from './identifierHelpers';
 import {
 	canDefaultBeTakenFromNamespace,
 	defaultInteropHelpersByInteropType,
@@ -15,13 +19,14 @@ import {
 import { getSafeName } from './safeName';
 
 export interface DependenciesToBeDeconflicted {
-	deconflictedDefault: ReadonlySet<ExternalModule>;
-	deconflictedNamespace: ReadonlySet<ExternalModule | Chunk>;
-	dependencies: ReadonlySet<ExternalModule | Chunk>;
+	deconflictedDefault: ReadonlySet<ExternalChunk>;
+	deconflictedNamespace: ReadonlySet<Chunk | ExternalChunk>;
+	dependencies: ReadonlySet<Chunk | ExternalChunk>;
 }
 
-const DECONFLICT_IMPORTED_VARIABLES_BY_FORMAT: {
-	[format in InternalModuleFormat]: (
+const DECONFLICT_IMPORTED_VARIABLES_BY_FORMAT: Record<
+	InternalModuleFormat,
+	(
 		usedNames: Set<string>,
 		imports: ReadonlySet<Variable>,
 		dependenciesToBeDeconflicted: DependenciesToBeDeconflicted,
@@ -29,9 +34,10 @@ const DECONFLICT_IMPORTED_VARIABLES_BY_FORMAT: {
 		preserveModules: boolean,
 		externalLiveBindings: boolean,
 		chunkByModule: ReadonlyMap<Module, Chunk>,
+		externalChunkByModule: ReadonlyMap<ExternalModule, ExternalChunk>,
 		syntheticExports: ReadonlySet<SyntheticNamedExportVariable>
-	) => void;
-} = {
+	) => void
+> = {
 	amd: deconflictImportsOther,
 	cjs: deconflictImportsOther,
 	es: deconflictImportsEsmOrSystem,
@@ -50,12 +56,13 @@ export function deconflictChunk(
 	preserveModules: boolean,
 	externalLiveBindings: boolean,
 	chunkByModule: ReadonlyMap<Module, Chunk>,
+	externalChunkByModule: ReadonlyMap<ExternalModule, ExternalChunk>,
 	syntheticExports: ReadonlySet<SyntheticNamedExportVariable>,
 	exportNamesByVariable: ReadonlyMap<Variable, readonly string[]>,
 	accessedGlobalsByScope: ReadonlyMap<ChildScope, ReadonlySet<string>>,
 	includedNamespaces: ReadonlySet<Module>
 ): void {
-	const reversedModules = modules.slice().reverse();
+	const reversedModules = [...modules].reverse();
 	for (const module of reversedModules) {
 		module.scope.addUsedOutsideNames(
 			usedNames,
@@ -65,6 +72,7 @@ export function deconflictChunk(
 		);
 	}
 	deconflictTopLevelVariables(usedNames, reversedModules, includedNamespaces);
+
 	DECONFLICT_IMPORTED_VARIABLES_BY_FORMAT[format](
 		usedNames,
 		imports,
@@ -73,6 +81,7 @@ export function deconflictChunk(
 		preserveModules,
 		externalLiveBindings,
 		chunkByModule,
+		externalChunkByModule,
 		syntheticExports
 	);
 
@@ -89,21 +98,33 @@ function deconflictImportsEsmOrSystem(
 	preserveModules: boolean,
 	_externalLiveBindings: boolean,
 	chunkByModule: ReadonlyMap<Module, Chunk>,
+	externalChunkByModule: ReadonlyMap<ExternalModule, ExternalChunk>,
 	syntheticExports: ReadonlySet<SyntheticNamedExportVariable>
 ) {
 	// This is needed for namespace reexports
 	for (const dependency of dependenciesToBeDeconflicted.dependencies) {
-		if (preserveModules || dependency instanceof ExternalModule) {
-			dependency.variableName = getSafeName(dependency.suggestedVariableName, usedNames);
+		if (preserveModules || dependency instanceof ExternalChunk) {
+			dependency.variableName = getSafeName(dependency.suggestedVariableName, usedNames, null);
 		}
 	}
 	for (const variable of imports) {
 		const module = variable.module!;
 		const name = variable.name;
-		if (variable.isNamespace && (preserveModules || module instanceof ExternalModule)) {
+		if (
+			variable.isNamespace &&
+			(module instanceof ExternalModule || (preserveModules && !module.info.syntheticNamedExports))
+		) {
 			variable.setRenderNames(
 				null,
-				(module instanceof ExternalModule ? module : chunkByModule.get(module)!).variableName
+				(module instanceof ExternalModule
+					? externalChunkByModule.get(module)!
+					: chunkByModule.get(module)!
+				).variableName
+			);
+		} else if (module instanceof ExternalModule && (variable as ExternalVariable).isSourcePhase) {
+			variable.setRenderNames(
+				null,
+				getSafeName(module.suggestedVariableName + '__source', usedNames, variable.forbiddenNames)
 			);
 		} else if (module instanceof ExternalModule && name === 'default') {
 			variable.setRenderNames(
@@ -114,15 +135,19 @@ function deconflictImportsEsmOrSystem(
 					)
 						? module.suggestedVariableName + '__default'
 						: module.suggestedVariableName,
-					usedNames
+					usedNames,
+					variable.forbiddenNames
 				)
 			);
 		} else {
-			variable.setRenderNames(null, getSafeName(name, usedNames));
+			variable.setRenderNames(
+				null,
+				getSafeName(makeLegal(name), usedNames, variable.forbiddenNames)
+			);
 		}
 	}
 	for (const variable of syntheticExports) {
-		variable.setRenderNames(null, getSafeName(variable.name, usedNames));
+		variable.setRenderNames(null, getSafeName(variable.name, usedNames, variable.forbiddenNames));
 	}
 }
 
@@ -133,42 +158,36 @@ function deconflictImportsOther(
 	interop: GetInterop,
 	preserveModules: boolean,
 	externalLiveBindings: boolean,
-	chunkByModule: ReadonlyMap<Module, Chunk>
+	chunkByModule: ReadonlyMap<Module, Chunk>,
+	externalChunkByModule: ReadonlyMap<ExternalModule, ExternalChunk>
 ): void {
-	for (const chunkOrExternalModule of dependencies) {
-		chunkOrExternalModule.variableName = getSafeName(
-			chunkOrExternalModule.suggestedVariableName,
-			usedNames
-		);
+	for (const chunk of dependencies) {
+		chunk.variableName = getSafeName(chunk.suggestedVariableName, usedNames, null);
 	}
-	for (const externalModuleOrChunk of deconflictedNamespace) {
-		externalModuleOrChunk.namespaceVariableName = getSafeName(
-			`${externalModuleOrChunk.suggestedVariableName}__namespace`,
-			usedNames
+	for (const chunk of deconflictedNamespace) {
+		chunk.namespaceVariableName = getSafeName(
+			`${chunk.suggestedVariableName}__namespace`,
+			usedNames,
+			null
 		);
 	}
 	for (const externalModule of deconflictedDefault) {
-		if (
+		externalModule.defaultVariableName =
 			deconflictedNamespace.has(externalModule) &&
-			canDefaultBeTakenFromNamespace(String(interop(externalModule.id)), externalLiveBindings)
-		) {
-			externalModule.defaultVariableName = externalModule.namespaceVariableName;
-		} else {
-			externalModule.defaultVariableName = getSafeName(
-				`${externalModule.suggestedVariableName}__default`,
-				usedNames
-			);
-		}
+			canDefaultBeTakenFromNamespace(interop(externalModule.id), externalLiveBindings)
+				? externalModule.namespaceVariableName
+				: getSafeName(`${externalModule.suggestedVariableName}__default`, usedNames, null);
 	}
 	for (const variable of imports) {
 		const module = variable.module;
 		if (module instanceof ExternalModule) {
+			const chunk = externalChunkByModule.get(module)!;
 			const name = variable.name;
 			if (name === 'default') {
-				const moduleInterop = String(interop(module.id));
+				const moduleInterop = interop(module.id);
 				const variableName = defaultInteropHelpersByInteropType[moduleInterop]
-					? module.defaultVariableName
-					: module.variableName;
+					? chunk.defaultVariableName
+					: chunk.variableName;
 				if (isDefaultAProperty(moduleInterop, externalLiveBindings)) {
 					variable.setRenderNames(variableName, 'default');
 				} else {
@@ -177,17 +196,16 @@ function deconflictImportsOther(
 			} else if (name === '*') {
 				variable.setRenderNames(
 					null,
-					namespaceInteropHelpersByInteropType[String(interop(module.id))]
-						? module.namespaceVariableName
-						: module.variableName
+					namespaceInteropHelpersByInteropType[interop(module.id)]
+						? chunk.namespaceVariableName
+						: chunk.variableName
 				);
 			} else {
-				// if the second parameter is `null`, it uses its "name" for the property name
-				variable.setRenderNames(module.variableName, null);
+				variable.setRenderNames(chunk.variableName, unescapeExportName(name));
 			}
 		} else {
 			const chunk = chunkByModule.get(module!)!;
-			if (preserveModules && variable.isNamespace) {
+			if (preserveModules && variable.isNamespace && !module!.info.syntheticNamedExports) {
 				variable.setRenderNames(
 					null,
 					chunk.exportMode === 'default' ? chunk.namespaceVariableName : chunk.variableName
@@ -197,7 +215,7 @@ function deconflictImportsOther(
 			} else {
 				variable.setRenderNames(
 					chunk.variableName,
-					chunk.getVariableExportName(variable) as string | null
+					unescapeExportName(chunk.getVariableExportName(variable))
 				);
 			}
 		}
@@ -210,6 +228,7 @@ function deconflictTopLevelVariables(
 	includedNamespaces: ReadonlySet<Module>
 ): void {
 	for (const module of modules) {
+		module.info.safeVariableNames ||= {};
 		for (const variable of module.scope.variables.values()) {
 			if (
 				variable.included &&
@@ -219,12 +238,32 @@ function deconflictTopLevelVariables(
 					(variable instanceof ExportDefaultVariable && variable.getOriginalVariable() !== variable)
 				)
 			) {
-				variable.setRenderNames(null, getSafeName(variable.name, usedNames));
+				// We need to make sure that variables that corresponding to object
+				// prototype methods are not accidentally matched.
+				const cachedSafeVariableName = Object.getOwnPropertyDescriptor(
+					module.info.safeVariableNames,
+					variable.name
+				)?.value;
+
+				if (cachedSafeVariableName && !usedNames.has(cachedSafeVariableName)) {
+					usedNames.add(cachedSafeVariableName);
+					variable.setRenderNames(null, cachedSafeVariableName);
+					continue;
+				}
+
+				variable.setRenderNames(
+					null,
+					getSafeName(variable.name, usedNames, variable.forbiddenNames)
+				);
+				module.info.safeVariableNames[variable.name] = variable.renderName!;
 			}
 		}
 		if (includedNamespaces.has(module)) {
 			const namespace = module.namespace;
-			namespace.setRenderNames(null, getSafeName(namespace.name, usedNames));
+			namespace.setRenderNames(
+				null,
+				getSafeName(namespace.name, usedNames, namespace.forbiddenNames)
+			);
 		}
 	}
 }

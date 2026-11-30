@@ -1,4 +1,4 @@
-module.exports = {
+module.exports = defineTest({
 	description: 'uses arrow functions',
 	options: {
 		external: [
@@ -10,7 +10,9 @@ module.exports = {
 		],
 		strictDeprecations: false,
 		output: {
+			dynamicImportInCjs: false,
 			generatedCode: { arrowFunctions: true },
+			globals: id => id,
 			interop(id) {
 				if (id === 'externalDefault') {
 					return 'default';
@@ -21,10 +23,12 @@ module.exports = {
 				if (id === 'externalAuto') {
 					return 'auto';
 				}
-				return true;
+				return 'compat';
 			},
 			name: 'bundle',
-			noConflict: true
+			noConflict: true,
+			systemNullSetters: false
 		}
-	}
-};
+	},
+	expectedWarnings: ['DEPRECATED_FEATURE']
+});

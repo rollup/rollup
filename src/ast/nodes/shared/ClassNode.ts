@@ -1,23 +1,28 @@
-import { CallOptions } from '../../CallOptions';
-import { DeoptimizableEntity } from '../../DeoptimizableEntity';
-import { HasEffectsContext, InclusionContext } from '../../ExecutionContext';
-import { NodeEvent } from '../../NodeEvents';
+import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
+import { type HasEffectsContext, type InclusionContext } from '../../ExecutionContext';
+import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
+import { INTERACTION_CALLED } from '../../NodeInteractions';
 import ChildScope from '../../scopes/ChildScope';
-import Scope from '../../scopes/Scope';
+import { checkEffectForNodes } from '../../utils/checkEffectForNodes';
 import {
 	EMPTY_PATH,
-	ObjectPath,
-	PathTracker,
+	type EntityPathTracker,
+	isAnyWellKnown,
+	type ObjectPath,
 	SHARED_RECURSION_TRACKER,
+	UNKNOWN_PATH,
 	UnknownKey
 } from '../../utils/PathTracker';
-import ClassBody from '../ClassBody';
+import type ClassBody from '../ClassBody';
+import type Decorator from '../Decorator';
 import Identifier from '../Identifier';
-import Literal from '../Literal';
+import type Literal from '../Literal';
 import MethodDefinition from '../MethodDefinition';
-import { ExpressionEntity, LiteralValueOrUnknown, UnknownValue } from './Expression';
-import { ExpressionNode, IncludeChildren, NodeBase } from './Node';
-import { ObjectEntity, ObjectProperty } from './ObjectEntity';
+import PropertyDefinition from '../PropertyDefinition';
+import { isStaticBlock } from '../StaticBlock';
+import { type ExpressionEntity, type LiteralValueOrUnknown } from './Expression';
+import { type ExpressionNode, type IncludeChildren, NodeBase, onlyIncludeSelf } from './Node';
+import { ObjectEntity, type ObjectProperty } from './ObjectEntity';
 import { ObjectMember } from './ObjectMember';
 import { OBJECT_PROTOTYPE } from './ObjectPrototype';
 
@@ -25,11 +30,26 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 	declare body: ClassBody;
 	declare id: Identifier | null;
 	declare superClass: ExpressionNode | null;
-	private declare classConstructor: MethodDefinition | null;
+	declare decorators: Decorator[];
+	declare private classConstructor: MethodDefinition | null;
+	declare private instanceEntity: ObjectEntity;
+	private instanceFieldValues: ExpressionNode[] | null = null;
 	private objectEntity: ObjectEntity | null = null;
 
-	createScope(parentScope: Scope): void {
-		this.scope = new ChildScope(parentScope);
+	createScope(parentScope: ChildScope): void {
+		this.scope = new ChildScope(parentScope, parentScope.context);
+	}
+
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker
+	): void {
+		this.getObjectEntity().deoptimizeArgumentsOnInteractionAtPath(
+			interaction,
+			path,
+			recursionTracker
+		);
 	}
 
 	deoptimizeCache(): void {
@@ -40,23 +60,9 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 		this.getObjectEntity().deoptimizePath(path);
 	}
 
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
-		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
-	): void {
-		this.getObjectEntity().deoptimizeThisOnEventAtPath(
-			event,
-			path,
-			thisParameter,
-			recursionTracker
-		);
-	}
-
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
@@ -64,62 +70,57 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 
 	getReturnExpressionWhenCalledAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
-		recursionTracker: PathTracker,
+		interaction: NodeInteractionCalled,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
-	): ExpressionEntity {
+	): [expression: ExpressionEntity, isPure: boolean] {
 		return this.getObjectEntity().getReturnExpressionWhenCalledAtPath(
 			path,
-			callOptions,
+			interaction,
 			recursionTracker,
 			origin
 		);
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
+		if (!this.deoptimized) this.applyDeoptimizations();
 		const initEffect = this.superClass?.hasEffects(context) || this.body.hasEffects(context);
 		this.id?.markDeclarationReached();
-		return initEffect || super.hasEffects(context);
+		return initEffect || super.hasEffects(context) || checkEffectForNodes(this.decorators, context);
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return this.getObjectEntity().hasEffectsWhenAccessedAtPath(path, context);
-	}
-
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return this.getObjectEntity().hasEffectsWhenAssignedAtPath(path, context);
-	}
-
-	hasEffectsWhenCalledAtPath(
+	hasEffectsOnInteractionAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
+		interaction: NodeInteraction,
 		context: HasEffectsContext
 	): boolean {
-		if (path.length === 0) {
-			return (
-				!callOptions.withNew ||
-				(this.classConstructor !== null
-					? this.classConstructor.hasEffectsWhenCalledAtPath(EMPTY_PATH, callOptions, context)
-					: this.superClass !== null &&
-					  this.superClass.hasEffectsWhenCalledAtPath(path, callOptions, context))
-			);
-		} else {
-			return this.getObjectEntity().hasEffectsWhenCalledAtPath(path, callOptions, context);
-		}
+		return interaction.type === INTERACTION_CALLED && path.length === 0
+			? !interaction.withNew ||
+					(this.classConstructor === null
+						? this.superClass?.hasEffectsOnInteractionAtPath(path, interaction, context)
+						: this.classConstructor.hasEffectsOnInteractionAtPath(path, interaction, context)) ||
+					this.hasEffectsOnInstanceFieldInitialization(context)
+			: this.getObjectEntity().hasEffectsOnInteractionAtPath(path, interaction, context);
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
-		this.included = true;
+		if (!this.included) this.includeNode(context);
 		this.superClass?.include(context, includeChildrenRecursively);
 		this.body.include(context, includeChildrenRecursively);
+		for (const decorator of this.decorators) decorator.include(context, includeChildrenRecursively);
 		if (this.id) {
 			this.id.markDeclarationReached();
-			this.id.include();
+			this.id.include(context, includeChildrenRecursively);
 		}
 	}
 
 	initialise(): void {
-		this.id?.declare('class', this);
+		super.initialise();
+		this.id?.declare('class', EMPTY_PATH, this);
+		this.instanceEntity = new ObjectEntity(new Map(), new ObjectMember(this, ['prototype']));
+		// This makes sure that all deoptimizations of "this" are applied to the
+		// instance entity, even if the class is only instantiated by unknown code.
+		this.body.scope.instanceThisVariable.addArgumentForDeoptimization(this.instanceEntity);
 		for (const method of this.body.body) {
 			if (method instanceof MethodDefinition && method.kind === 'constructor') {
 				this.classConstructor = method;
@@ -129,6 +130,55 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 		this.classConstructor = null;
 	}
 
+	applyDeoptimizations() {
+		this.deoptimized = true;
+		for (const definition of this.body.body) {
+			if (
+				!isStaticBlock(definition) &&
+				!(
+					definition.static ||
+					(definition instanceof MethodDefinition && definition.kind === 'constructor')
+				)
+			) {
+				// Calls to methods are not tracked, ensure that the return value is deoptimized
+				definition.deoptimizePath(UNKNOWN_PATH);
+			}
+		}
+		this.scope.context.requestTreeshakingPass();
+	}
+
+	private hasEffectsOnInstanceFieldInitialization(context: HasEffectsContext): boolean {
+		const fieldValues = this.getInstanceFieldValues();
+		if (fieldValues.length === 0) return false;
+		const { replacedVariableInits } = context;
+		const thisVariable = this.body.scope.instanceThisVariable;
+		const thisInit = replacedVariableInits.get(thisVariable);
+		replacedVariableInits.set(thisVariable, this.instanceEntity);
+		const hasEffects = fieldValues.some(value => value.hasEffects(context));
+		if (thisInit) {
+			replacedVariableInits.set(thisVariable, thisInit);
+		} else {
+			replacedVariableInits.delete(thisVariable);
+		}
+		return hasEffects;
+	}
+
+	private getInstanceFieldValues(): ExpressionNode[] {
+		if (this.instanceFieldValues === null) {
+			this.instanceFieldValues = [];
+			for (const definition of this.body.body) {
+				if (
+					definition instanceof PropertyDefinition &&
+					!definition.static &&
+					definition.value !== null
+				) {
+					this.instanceFieldValues.push(definition.value);
+				}
+			}
+		}
+		return this.instanceFieldValues;
+	}
+
 	private getObjectEntity(): ObjectEntity {
 		if (this.objectEntity !== null) {
 			return this.objectEntity;
@@ -136,6 +186,7 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 		const staticProperties: ObjectProperty[] = [];
 		const dynamicMethods: ObjectProperty[] = [];
 		for (const definition of this.body.body) {
+			if (isStaticBlock(definition)) continue;
 			const properties = definition.static ? staticProperties : dynamicMethods;
 			const definitionKind = (definition as MethodDefinition | { kind: undefined }).kind;
 			// Note that class fields do not end up on the prototype
@@ -148,8 +199,12 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 					SHARED_RECURSION_TRACKER,
 					this
 				);
-				if (keyValue === UnknownValue) {
-					properties.push({ key: UnknownKey, kind, property: definition });
+				if (typeof keyValue === 'symbol') {
+					properties.push({
+						key: isAnyWellKnown(keyValue) ? keyValue : UnknownKey,
+						kind,
+						property: definition
+					});
 					continue;
 				} else {
 					key = String(keyValue);
@@ -167,7 +222,7 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 			kind: 'init',
 			property: new ObjectEntity(
 				dynamicMethods,
-				this.superClass ? new ObjectMember(this.superClass, 'prototype') : OBJECT_PROTOTYPE
+				this.superClass ? new ObjectMember(this.superClass, ['prototype']) : OBJECT_PROTOTYPE
 			)
 		});
 		return (this.objectEntity = new ObjectEntity(
@@ -176,3 +231,5 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 		));
 	}
 }
+
+ClassNode.prototype.includeNode = onlyIncludeSelf;

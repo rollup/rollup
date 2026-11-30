@@ -1,6 +1,6 @@
-const path = require('path');
+const path = require('node:path');
 
-module.exports = {
+module.exports = defineTest({
 	description: '`this.error(...)` accepts { line, column } object as second parameter (#1265)',
 	options: {
 		plugins: [
@@ -15,7 +15,7 @@ module.exports = {
 	error: {
 		code: 'PLUGIN_ERROR',
 		plugin: 'test',
-		message: 'nope',
+		message: '[plugin test] main.js (1:22): nope',
 		hook: 'transform',
 		id: path.join(__dirname, 'main.js'),
 		watchFiles: [path.join(__dirname, 'main.js')],
@@ -29,4 +29,4 @@ module.exports = {
 			                         ^
 		`
 	}
-};
+});

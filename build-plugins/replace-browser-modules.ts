@@ -1,37 +1,41 @@
-import { dirname, join, resolve } from 'path';
-import type { Plugin } from 'rollup';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Plugin as RollupPlugin } from 'rollup';
+import type { Plugin } from 'vite';
 
-const ID_CRYPTO = resolve('src/utils/crypto');
-const ID_FS = resolve('src/utils/fs');
-const ID_HOOKACTIONS = resolve('src/utils/hookActions');
-const ID_PATH = resolve('src/utils/path');
-const ID_PERFORMANCE = resolve('src/utils/performance');
-const ID_PROCESS = resolve('src/utils/process');
-const ID_RESOLVEID = resolve('src/utils/resolveId');
+const resolve = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 
-export default function replaceBrowserModules(): Plugin {
+const JS_REPLACED_MODULES = ['fs', 'hookActions', 'path', 'performance', 'process', 'initWasm'];
+
+type ModulesMap = [string, string][];
+
+const jsModulesMap: ModulesMap = JS_REPLACED_MODULES.flatMap(module => {
+	const originalId = resolve(`src/utils/${module}`);
+	const replacementId = resolve(`browser/src/${module}.ts`);
+	return [
+		[originalId, replacementId],
+		[`${originalId}.ts`, replacementId]
+	];
+});
+
+const wasmModulesMap: ModulesMap = [[resolve('native'), resolve('browser/src/wasm.ts')]];
+
+const resolutions: ReadonlyMap<string, string> = new Map([...jsModulesMap, ...wasmModulesMap]);
+
+export default function replaceBrowserModules(): Plugin & RollupPlugin {
 	return {
+		apply: 'serve',
+		enforce: 'pre',
 		name: 'replace-browser-modules',
-		resolveId(source, importee) {
-			if (importee && source[0] === '.') {
-				const resolved = join(dirname(importee), source);
-				switch (resolved) {
-					case ID_CRYPTO:
-						return resolve('browser/crypto.ts');
-					case ID_FS:
-						return resolve('browser/fs.ts');
-					case ID_HOOKACTIONS:
-						return resolve('browser/hookActions.ts');
-					case ID_PATH:
-						return resolve('browser/path.ts');
-					case ID_PERFORMANCE:
-						return resolve('browser/performance.ts');
-					case ID_PROCESS:
-						return resolve('browser/process.ts');
-					case ID_RESOLVEID:
-						return resolve('browser/resolveId.ts');
-				}
+		resolveId(source: string, importer: string | undefined) {
+			if (importer && source[0] === '.') {
+				return resolutions.get(path.join(path.dirname(importer), source));
 			}
+		},
+		transformIndexHtml(html) {
+			// Unfortunately, picomatch sneaks as a dependency into the dev bundle.
+			// This fixes an error.
+			return html.replace('</head>', '<script>window.process={}</script></head>');
 		}
 	};
 }

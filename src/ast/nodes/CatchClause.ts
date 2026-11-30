@@ -1,35 +1,37 @@
-import CatchScope from '../scopes/CatchScope';
-import Scope from '../scopes/Scope';
+import type ChildScope from '../scopes/ChildScope';
+import ParameterScope from '../scopes/ParameterScope';
+import { EMPTY_PATH } from '../utils/PathTracker';
 import BlockStatement from './BlockStatement';
-import * as NodeType from './NodeType';
+import type * as NodeType from './NodeType';
 import { UNKNOWN_EXPRESSION } from './shared/Expression';
-import { GenericEsTreeNode, NodeBase } from './shared/Node';
-import { PatternNode } from './shared/Pattern';
+import { type GenericEsTreeNode, NodeBase, onlyIncludeSelf } from './shared/Node';
+import type { DeclarationPatternNode } from './shared/Pattern';
 
 export default class CatchClause extends NodeBase {
 	declare body: BlockStatement;
-	declare param: PatternNode | null;
+	declare param: DeclarationPatternNode | null;
 	declare preventChildBlockScope: true;
-	declare scope: CatchScope;
+	declare scope: ParameterScope;
 	declare type: NodeType.tCatchClause;
 
-	createScope(parentScope: Scope): void {
-		this.scope = new CatchScope(parentScope, this.context);
+	createScope(parentScope: ChildScope): void {
+		this.scope = new ParameterScope(parentScope, true);
 	}
 
-	parseNode(esTreeNode: GenericEsTreeNode): void {
-		// Parameters need to be declared first as the logic is that initializers
-		// of hoisted body variables are associated with parameters of the same
-		// name instead of the variable
-		const { param } = esTreeNode;
+	parseNode(esTreeNode: GenericEsTreeNode): this {
+		const { body, param, type } = esTreeNode;
+		this.type = type as NodeType.tCatchClause;
 		if (param) {
-			(this.param as GenericEsTreeNode) = new (this.context.getNodeConstructor(param.type))(
-				param,
+			this.param = new (this.scope.context.getNodeConstructor(param.type))(
 				this,
 				this.scope
-			);
-			this.param!.declare('parameter', UNKNOWN_EXPRESSION);
+			).parseNode(param) as unknown as DeclarationPatternNode;
+			this.param!.declare('parameter', EMPTY_PATH, UNKNOWN_EXPRESSION);
 		}
-		super.parseNode(esTreeNode);
+		this.body = new BlockStatement(this, this.scope.bodyScope).parseNode(body);
+		return super.parseNode(esTreeNode);
 	}
 }
+
+CatchClause.prototype.preventChildBlockScope = true;
+CatchClause.prototype.includeNode = onlyIncludeSelf;

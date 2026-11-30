@@ -3,7 +3,7 @@ System.register(['./one.js'], (function (exports) {
 	var __icon__$1;
 	return {
 		setters: [function (module) {
-			__icon__$1 = module["default"];
+			__icon__$1 = module.default;
 		}],
 		execute: (function () {
 
@@ -15,7 +15,7 @@ System.register(['./one.js'], (function (exports) {
 				two: __icon__
 			});
 
-			const __component__ = exports('Component_one', { icons });
+			const __component__ = exports("Component_one", { icons });
 
 		})
 	};

@@ -1,20 +1,38 @@
-import MagicString from 'magic-string';
-import { RenderOptions, renderStatementList } from '../../utils/renderHelpers';
-import { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type MagicString from 'magic-string';
+import { type RenderOptions, renderStatementList } from '../../utils/renderHelpers';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import BlockScope from '../scopes/BlockScope';
-import ChildScope from '../scopes/ChildScope';
-import Scope from '../scopes/Scope';
+import type ChildScope from '../scopes/ChildScope';
 import ExpressionStatement from './ExpressionStatement';
 import * as NodeType from './NodeType';
+import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import { UNKNOWN_EXPRESSION } from './shared/Expression';
-import { IncludeChildren, Node, StatementBase, StatementNode } from './shared/Node';
+import {
+	doNotDeoptimize,
+	type IncludeChildren,
+	type Node,
+	onlyIncludeSelfNoDeoptimize,
+	StatementBase,
+	type StatementNode
+} from './shared/Node';
 
 export default class BlockStatement extends StatementBase {
-	declare body: StatementNode[];
+	declare body: readonly StatementNode[];
 	declare type: NodeType.tBlockStatement;
 
-	private declare deoptimizeBody: boolean;
-	private directlyIncluded = false;
+	private get deoptimizeBody(): boolean {
+		return isFlagSet(this.flags, Flag.deoptimizeBody);
+	}
+	private set deoptimizeBody(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.deoptimizeBody, value);
+	}
+
+	private get directlyIncluded(): boolean {
+		return isFlagSet(this.flags, Flag.directlyIncluded);
+	}
+	private set directlyIncluded(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.directlyIncluded, value);
+	}
 
 	addImplicitReturnExpressionToScope(): void {
 		const lastStatement = this.body[this.body.length - 1];
@@ -23,7 +41,7 @@ export default class BlockStatement extends StatementBase {
 		}
 	}
 
-	createScope(parentScope: Scope): void {
+	createScope(parentScope: ChildScope): void {
 		this.scope = (this.parent as Node).preventChildBlockScope
 			? (parentScope as ChildScope)
 			: new BlockScope(parentScope);
@@ -51,6 +69,8 @@ export default class BlockStatement extends StatementBase {
 	}
 
 	initialise(): void {
+		super.initialise();
+		this.scope.context.magicString.addSourcemapLocation(this.end - 1);
 		const firstBodyStatement = this.body[0];
 		this.deoptimizeBody =
 			firstBodyStatement instanceof ExpressionStatement &&
@@ -58,10 +78,13 @@ export default class BlockStatement extends StatementBase {
 	}
 
 	render(code: MagicString, options: RenderOptions): void {
-		if (this.body.length) {
+		if (this.body.length > 0) {
 			renderStatementList(this.body, code, this.start + 1, this.end - 1, options);
 		} else {
 			super.render(code, options);
 		}
 	}
 }
+
+BlockStatement.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
+BlockStatement.prototype.applyDeoptimizations = doNotDeoptimize;

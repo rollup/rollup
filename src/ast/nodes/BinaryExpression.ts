@@ -1,23 +1,64 @@
-import MagicString from 'magic-string';
+import type MagicString from 'magic-string';
 import { BLANK } from '../../utils/blank';
-import { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
-import { DeoptimizableEntity } from '../DeoptimizableEntity';
-import { HasEffectsContext } from '../ExecutionContext';
+import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type { NodeInteraction } from '../NodeInteractions';
+import { INTERACTION_ACCESSED } from '../NodeInteractions';
 import {
 	EMPTY_PATH,
-	ObjectPath,
-	PathTracker,
-	SHARED_RECURSION_TRACKER
+	type EntityPathTracker,
+	INSTANCEOF_PATH,
+	type ObjectPath,
+	SHARED_RECURSION_TRACKER,
+	UNKNOWN_PATH
 } from '../utils/PathTracker';
+import { getRenderedLiteralValue } from '../utils/renderLiteralValue';
+import ExternalVariable from '../variables/ExternalVariable';
+import NamespaceVariable from '../variables/NamespaceVariable';
+import SyntheticNamedExportVariable from '../variables/SyntheticNamedExportVariable';
 import ExpressionStatement from './ExpressionStatement';
-import { LiteralValue } from './Literal';
-import * as NodeType from './NodeType';
-import { LiteralValueOrUnknown, UnknownValue } from './shared/Expression';
-import { ExpressionNode, NodeBase } from './shared/Node';
+import type { LiteralValue } from './Literal';
+import type * as NodeType from './NodeType';
+import {
+	type InclusionOptions,
+	type LiteralValueOrUnknown,
+	UnknownValue
+} from './shared/Expression';
+import {
+	doNotDeoptimize,
+	type ExpressionNode,
+	type IncludeChildren,
+	NodeBase
+} from './shared/Node';
 
-const binaryOperators: {
-	[operator: string]: (left: LiteralValue, right: LiteralValue) => LiteralValueOrUnknown;
-} = {
+type Operator =
+	| '!='
+	| '!=='
+	| '%'
+	| '&'
+	| '*'
+	| '**'
+	| '+'
+	| '-'
+	| '/'
+	| '<'
+	| '<<'
+	| '<='
+	| '=='
+	| '==='
+	| '>'
+	| '>='
+	| '>>'
+	| '>>>'
+	| '^'
+	| '|'
+	| 'in'
+	| 'instanceof';
+
+const binaryOperators: Partial<
+	Record<Operator, (left: LiteralValue, right: LiteralValue) => LiteralValueOrUnknown>
+> = {
 	'!=': (left, right) => left != right,
 	'!==': (left, right) => left !== right,
 	'%': (left: any, right: any) => left % right,
@@ -28,47 +69,71 @@ const binaryOperators: {
 	'+': (left: any, right: any) => left + right,
 	'-': (left: any, right: any) => left - right,
 	'/': (left: any, right: any) => left / right,
-	'<': (left, right) => (left as NonNullable<LiteralValue>) < (right as NonNullable<LiteralValue>),
+	'<': (left, right) => left! < right!,
 	'<<': (left: any, right: any) => left << right,
-	'<=': (left, right) =>
-		(left as NonNullable<LiteralValue>) <= (right as NonNullable<LiteralValue>),
+	'<=': (left, right) => left! <= right!,
 	'==': (left, right) => left == right,
 	'===': (left, right) => left === right,
-	'>': (left, right) => (left as NonNullable<LiteralValue>) > (right as NonNullable<LiteralValue>),
-	'>=': (left, right) =>
-		(left as NonNullable<LiteralValue>) >= (right as NonNullable<LiteralValue>),
+	'>': (left, right) => left! > right!,
+	'>=': (left, right) => left! >= right!,
 	'>>': (left: any, right: any) => left >> right,
 	'>>>': (left: any, right: any) => left >>> right,
 	'^': (left: any, right: any) => left ^ right,
-	in: () => UnknownValue,
-	instanceof: () => UnknownValue,
 	'|': (left: any, right: any) => left | right
+	// We use the fallback for cases where we return something unknown
+	// in: () => UnknownValue,
+	// instanceof: () => UnknownValue,
 };
+
+const UNASSIGNED = Symbol('Unassigned');
 
 export default class BinaryExpression extends NodeBase implements DeoptimizableEntity {
 	declare left: ExpressionNode;
 	declare operator: keyof typeof binaryOperators;
 	declare right: ExpressionNode;
 	declare type: NodeType.tBinaryExpression;
+	renderedLiteralValue: string | typeof UnknownValue | typeof UNASSIGNED = UNASSIGNED;
 
-	deoptimizeCache(): void {}
+	deoptimizeCache(): void {
+		this.renderedLiteralValue = UnknownValue;
+	}
 
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		if (path.length > 0) return UnknownValue;
 		const leftValue = this.left.getLiteralValueAtPath(EMPTY_PATH, recursionTracker, origin);
-		if (leftValue === UnknownValue) return UnknownValue;
+		if (typeof leftValue === 'symbol') return UnknownValue;
+
+		// Optimize `'export' in namespace`
+		if (this.operator === 'in' && this.right.variable instanceof NamespaceVariable) {
+			const [variable] = this.right.variable.context.traceExport(String(leftValue));
+			if (variable instanceof ExternalVariable) return UnknownValue;
+			if (variable instanceof SyntheticNamedExportVariable) return UnknownValue;
+			return !!variable;
+		}
 
 		const rightValue = this.right.getLiteralValueAtPath(EMPTY_PATH, recursionTracker, origin);
-		if (rightValue === UnknownValue) return UnknownValue;
+		if (typeof rightValue === 'symbol') return UnknownValue;
 
-		const operatorFn = binaryOperators[this.operator];
-		if (!operatorFn) return UnknownValue;
+		const operatorFunction = binaryOperators[this.operator];
+		if (!operatorFunction) return UnknownValue;
 
-		return operatorFn(leftValue, rightValue);
+		return operatorFunction(leftValue, rightValue);
+	}
+
+	getRenderedLiteralValue() {
+		// Only optimize `'export' in ns`
+		if (this.operator !== 'in' || !(this.right.variable instanceof NamespaceVariable)) {
+			return UnknownValue;
+		}
+
+		if (this.renderedLiteralValue !== UNASSIGNED) return this.renderedLiteralValue;
+		return (this.renderedLiteralValue = getRenderedLiteralValue(
+			this.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
+		));
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
@@ -77,13 +142,40 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 			this.operator === '+' &&
 			this.parent instanceof ExpressionStatement &&
 			this.left.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this) === ''
-		)
+		) {
 			return true;
+		}
 		return super.hasEffects(context);
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath): boolean {
-		return path.length > 1;
+	hasEffectsOnInteractionAtPath(path: ObjectPath, { type }: NodeInteraction): boolean {
+		return type !== INTERACTION_ACCESSED || path.length > 1;
+	}
+
+	include(
+		context: InclusionContext,
+		includeChildrenRecursively: IncludeChildren,
+		options?: InclusionOptions
+	) {
+		if (!this.included) this.includeNode(context);
+		if (typeof this.getRenderedLiteralValue() === 'symbol') {
+			this.left.include(context, includeChildrenRecursively, options);
+			this.right.include(context, includeChildrenRecursively, options);
+
+			// `instanceof` will attempt to call RHS's `Symbol.hasInstance` if it exists.
+			if (this.operator === 'instanceof') this.right.includePath(INSTANCEOF_PATH, context);
+		}
+	}
+
+	includeNode(context: InclusionContext) {
+		this.included = true;
+		if (this.operator === 'in' && typeof this.getRenderedLiteralValue() === 'symbol') {
+			this.right.includePath(UNKNOWN_PATH, context);
+		}
+	}
+
+	removeAnnotations(code: MagicString) {
+		this.left.removeAnnotations(code);
 	}
 
 	render(
@@ -91,7 +183,14 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 		options: RenderOptions,
 		{ renderedSurroundingElement }: NodeRenderOptions = BLANK
 	): void {
-		this.left.render(code, options, { renderedSurroundingElement });
-		this.right.render(code, options);
+		const renderedLiteralValue = this.getRenderedLiteralValue();
+		if (typeof renderedLiteralValue !== 'symbol') {
+			code.overwrite(this.start, this.end, renderedLiteralValue);
+		} else {
+			this.left.render(code, options, { renderedSurroundingElement });
+			this.right.render(code, options);
+		}
 	}
 }
+
+BinaryExpression.prototype.applyDeoptimizations = doNotDeoptimize;

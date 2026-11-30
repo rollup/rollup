@@ -1,11 +1,37 @@
 /* eslint sort-keys: "off" */
 
-import { ObjectPath } from '../../utils/PathTracker';
+import { doNothing } from '../../../utils/doNothing';
+import type { HasEffectsContext } from '../../ExecutionContext';
+import type { NodeInteractionCalled } from '../../NodeInteractions';
+import {
+	INTERACTION_CALLED,
+	NODE_INTERACTION_UNKNOWN_ACCESS,
+	NODE_INTERACTION_UNKNOWN_ASSIGNMENT
+} from '../../NodeInteractions';
+import { isObjectExpressionNode, isPropertyNode } from '../../utils/identifyNode';
+import type { ObjectPath, WellKnownSymbol } from '../../utils/PathTracker';
+import {
+	EMPTY_PATH,
+	SHARED_RECURSION_TRACKER,
+	SymbolAsyncDispose,
+	SymbolDispose,
+	SymbolHasInstance,
+	SymbolToStringTag,
+	UNKNOWN_NON_ACCESSOR_PATH,
+	UNKNOWN_PATH,
+	UnknownKey,
+	UnknownWellKnown
+} from '../../utils/PathTracker';
+import ArrayExpression from '../ArrayExpression';
+import type { LiteralValueOrUnknown } from './Expression';
+import { ExpressionEntity, UnknownValue } from './Expression';
 
 const ValueProperties = Symbol('Value Properties');
 
 interface ValueDescription {
-	pure: boolean;
+	deoptimizeArgumentsOnCall(interaction: NodeInteractionCalled): void;
+	getLiteralValue(): LiteralValueOrUnknown;
+	hasEffectsWhenCalled(interaction: NodeInteractionCalled, context: HasEffectsContext): boolean;
 }
 
 interface GlobalDescription {
@@ -14,8 +40,97 @@ interface GlobalDescription {
 	__proto__: null;
 }
 
-const PURE: ValueDescription = { pure: true };
-const IMPURE: ValueDescription = { pure: false };
+const getUnknownValue = (): LiteralValueOrUnknown => UnknownValue;
+const returnFalse = () => false;
+const returnTrue = () => true;
+
+const getWellKnownSymbol = (symbol: WellKnownSymbol) => ({
+	__proto__: null,
+	[ValueProperties]: {
+		deoptimizeArgumentsOnCall: doNothing,
+		getLiteralValue: () => symbol,
+		hasEffectsWhenCalled: returnTrue
+	}
+});
+
+const PURE: ValueDescription = {
+	deoptimizeArgumentsOnCall: doNothing,
+	getLiteralValue: getUnknownValue,
+	hasEffectsWhenCalled: returnFalse
+};
+
+const IMPURE: ValueDescription = {
+	deoptimizeArgumentsOnCall: doNothing,
+	getLiteralValue: getUnknownValue,
+	hasEffectsWhenCalled: returnTrue
+};
+
+// For functions that return their arguments, the arguments can be mutated via
+// the return value
+const deoptimizeArguments = ({ args }: NodeInteractionCalled) => {
+	for (let index = 1; index < args.length; index++) {
+		args[index]?.deoptimizePath(UNKNOWN_PATH);
+	}
+};
+
+// For functions that return values stored in their arguments (but not the
+// arguments themselves), those values can be mutated via the return value
+const UNKNOWN_VALUES_PATH: ObjectPath = [UnknownKey, UnknownKey];
+const deoptimizeArgumentValues = ({ args }: NodeInteractionCalled) => {
+	for (let index = 1; index < args.length; index++) {
+		args[index]?.deoptimizePath(UNKNOWN_VALUES_PATH);
+	}
+};
+
+const returningArguments = (description: ValueDescription): ValueDescription => ({
+	...description,
+	deoptimizeArgumentsOnCall: deoptimizeArguments
+});
+
+const returningArgumentValues = (description: ValueDescription): ValueDescription => ({
+	...description,
+	deoptimizeArgumentsOnCall: deoptimizeArgumentValues
+});
+
+const PURE_WITH_ARRAY: ValueDescription = {
+	deoptimizeArgumentsOnCall: doNothing,
+	getLiteralValue: getUnknownValue,
+	hasEffectsWhenCalled({ args }) {
+		return args.length > 1 && !(args[1] instanceof ArrayExpression);
+	}
+};
+
+const PURE_WITH_ARRAY_OR_LENGTH: ValueDescription = {
+	deoptimizeArgumentsOnCall: doNothing,
+	getLiteralValue: getUnknownValue,
+	hasEffectsWhenCalled({ args }) {
+		const [_thisArgument, firstArgument] = args;
+		return (
+			firstArgument !== undefined &&
+			!(firstArgument instanceof ArrayExpression) &&
+			typeof firstArgument.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, {
+				deoptimizeCache: doNothing
+			}) !== 'number'
+		);
+	}
+};
+
+// Used for Object.entries and Object.values, which return the property values
+const GETTER_ACCESS: ValueDescription = {
+	deoptimizeArgumentsOnCall: deoptimizeArgumentValues,
+	getLiteralValue: getUnknownValue,
+	hasEffectsWhenCalled({ args }, context) {
+		const [_thisArgument, firstArgument] = args;
+		return (
+			!(firstArgument instanceof ExpressionEntity) ||
+			firstArgument.hasEffectsOnInteractionAtPath(
+				UNKNOWN_PATH,
+				NODE_INTERACTION_UNKNOWN_ACCESS,
+				context
+			)
+		);
+	}
+};
 
 // We use shortened variables to reduce file size here
 /* OBJECT */
@@ -28,6 +143,83 @@ const O: GlobalDescription = {
 const PF: GlobalDescription = {
 	__proto__: null,
 	[ValueProperties]: PURE
+};
+
+/* OBJECT THAT RETURNS ITS ARGUMENTS WHEN CALLED */
+const O_RETURNING_ARGS: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: returningArguments(IMPURE)
+};
+
+/* OBJECT THAT RETURNS VALUES STORED IN ITS ARGUMENTS WHEN CALLED */
+const O_RETURNING_ARG_VALUES: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: returningArgumentValues(IMPURE)
+};
+
+/* Array.from RETURNS THE VALUES OF THE ITERABLE OR WHATEVER THE MAPPER RETURNS */
+const ARRAY_FROM: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: {
+		...IMPURE,
+		deoptimizeArgumentsOnCall({ args: [, iterable, ...otherArguments] }: NodeInteractionCalled) {
+			iterable?.deoptimizePath(UNKNOWN_VALUES_PATH);
+			// The mapper is called by the global, so its return value and its
+			// parameters, as well as the this argument, are no longer tracked.
+			// As spread arguments mean that the mapper and this argument do not
+			// necessarily have a fixed position, we deoptimize all remaining
+			// arguments.
+			for (const argument of otherArguments) {
+				argument.deoptimizePath(UNKNOWN_PATH);
+			}
+		}
+	}
+};
+
+/* PURE FUNCTION THAT RETURNS ITS ARGUMENTS */
+const PF_RETURNING_ARGS: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: returningArguments(PURE)
+};
+
+/* PURE FUNCTION THAT RETURNS VALUES STORED IN ITS ARGUMENTS */
+const PF_RETURNING_ARG_VALUES: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: returningArgumentValues(PURE)
+};
+
+/* PURE FUNCTION IF FIRST ARG DOES NOT CONTAIN A GETTER */
+const PF_NO_GETTER: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: GETTER_ACCESS
+};
+
+/* FUNCTION THAT MUTATES FIRST ARG WITHOUT TRIGGERING ACCESSORS */
+// For defineProperty and defineProperties, the values of the property
+// descriptors also become reachable via the first argument
+const MUTATES_ARG_WITHOUT_ACCESSOR: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: {
+		deoptimizeArgumentsOnCall({
+			args: [, firstArgument, ...otherArguments]
+		}: NodeInteractionCalled) {
+			firstArgument?.deoptimizePath(UNKNOWN_PATH);
+			for (const argument of otherArguments) {
+				argument.deoptimizePath(UNKNOWN_VALUES_PATH);
+			}
+		},
+		getLiteralValue: getUnknownValue,
+		hasEffectsWhenCalled({ args }, context) {
+			return (
+				args.length <= 1 ||
+				args[1].hasEffectsOnInteractionAtPath(
+					UNKNOWN_NON_ACCESSOR_PATH,
+					NODE_INTERACTION_UNKNOWN_ASSIGNMENT,
+					context
+				)
+			);
+		}
+	}
 };
 
 /* CONSTRUCTOR */
@@ -44,10 +236,30 @@ const PC: GlobalDescription = {
 	prototype: O
 };
 
+const PC_WITH_ARRAY = {
+	__proto__: null,
+	[ValueProperties]: PURE_WITH_ARRAY,
+	prototype: O
+};
+
+/* PURE CONSTRUCTOR WITH ARRAY WHOSE INSTANCES EXPOSE THE VALUES OF THE ARRAY */
+const PC_WITH_ARRAY_RETURNING_ARG_VALUES = {
+	__proto__: null,
+	[ValueProperties]: returningArgumentValues(PURE_WITH_ARRAY),
+	prototype: O
+};
+
+/* PURE CONSTRUCTOR WHOSE INSTANCES EXPOSE VALUES STORED IN ITS ARGUMENTS */
+const PC_RETURNING_ARG_VALUES: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: returningArgumentValues(PURE),
+	prototype: O
+};
+
 const ARRAY_TYPE: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: PURE,
-	from: PF,
+	[ValueProperties]: PURE_WITH_ARRAY_OR_LENGTH,
+	from: O,
 	of: PF,
 	prototype: O
 };
@@ -56,6 +268,12 @@ const INTL_MEMBER: GlobalDescription = {
 	__proto__: null,
 	[ValueProperties]: PURE,
 	supportedLocalesOf: PC
+};
+
+const UNKNOWN_WELL_KNOWN: ValueDescription = {
+	deoptimizeArgumentsOnCall: doNothing,
+	getLiteralValue: () => UnknownWellKnown,
+	hasEffectsWhenCalled: returnTrue
 };
 
 const knownGlobals: GlobalDescription = {
@@ -70,10 +288,10 @@ const knownGlobals: GlobalDescription = {
 	[ValueProperties]: IMPURE,
 	Array: {
 		__proto__: null,
-		[ValueProperties]: IMPURE,
-		from: O,
+		[ValueProperties]: returningArguments(IMPURE),
+		from: ARRAY_FROM,
 		isArray: PF,
-		of: PF,
+		of: PF_RETURNING_ARGS,
 		prototype: O
 	},
 	ArrayBuffer: {
@@ -82,6 +300,7 @@ const knownGlobals: GlobalDescription = {
 		isView: PF,
 		prototype: O
 	},
+	AggregateError: PC_WITH_ARRAY_RETURNING_ARG_VALUES,
 	Atomics: O,
 	BigInt: C,
 	BigInt64Array: C,
@@ -101,10 +320,11 @@ const knownGlobals: GlobalDescription = {
 	decodeURIComponent: PF,
 	encodeURI: PF,
 	encodeURIComponent: PF,
-	Error: PC,
+	Error: PC_RETURNING_ARG_VALUES,
 	escape: PF,
 	eval: O,
-	EvalError: PC,
+	EvalError: PC_RETURNING_ARG_VALUES,
+	FinalizationRegistry: C,
 	Float32Array: ARRAY_TYPE,
 	Float64Array: ARRAY_TYPE,
 	Function: C,
@@ -117,7 +337,7 @@ const knownGlobals: GlobalDescription = {
 	isNaN: PF,
 	isPrototypeOf: O,
 	JSON: O,
-	Map: PC,
+	Map: PC_WITH_ARRAY_RETURNING_ARG_VALUES,
 	Math: {
 		__proto__: null,
 		[ValueProperties]: IMPURE,
@@ -171,17 +391,28 @@ const knownGlobals: GlobalDescription = {
 	},
 	Object: {
 		__proto__: null,
-		[ValueProperties]: PURE,
-		create: PF,
-		getOwnPropertyDescriptor: PF,
+		[ValueProperties]: returningArguments(PURE),
+		create: PF_RETURNING_ARG_VALUES,
+		// Technically those can throw in certain situations, but we ignore this as
+		// code that relies on this will hopefully wrap this in a try-catch, which
+		// deoptimizes everything anyway
+		defineProperty: MUTATES_ARG_WITHOUT_ACCESSOR,
+		defineProperties: MUTATES_ARG_WITHOUT_ACCESSOR,
+		freeze: MUTATES_ARG_WITHOUT_ACCESSOR,
+		getOwnPropertyDescriptor: PF_RETURNING_ARG_VALUES,
+		getOwnPropertyDescriptors: PF_RETURNING_ARG_VALUES,
 		getOwnPropertyNames: PF,
 		getOwnPropertySymbols: PF,
 		getPrototypeOf: PF,
+		hasOwn: PF,
 		is: PF,
 		isExtensible: PF,
 		isFrozen: PF,
 		isSealed: PF,
 		keys: PF,
+		fromEntries: O_RETURNING_ARG_VALUES,
+		entries: PF_NO_GETTER,
+		values: PF_NO_GETTER,
 		prototype: O
 	},
 	parseFloat: PF,
@@ -189,19 +420,47 @@ const knownGlobals: GlobalDescription = {
 	Promise: {
 		__proto__: null,
 		[ValueProperties]: IMPURE,
-		all: O,
+		all: O_RETURNING_ARG_VALUES,
+		allSettled: O_RETURNING_ARG_VALUES,
+		any: O_RETURNING_ARG_VALUES,
 		prototype: O,
-		race: O,
-		reject: O,
-		resolve: O
+		race: O_RETURNING_ARG_VALUES,
+		reject: O_RETURNING_ARGS,
+		resolve: O_RETURNING_ARGS
 	},
 	propertyIsEnumerable: O,
-	Proxy: O,
-	RangeError: PC,
-	ReferenceError: PC,
+	Proxy: {
+		__proto__: null,
+		[ValueProperties]: {
+			deoptimizeArgumentsOnCall: ({ args: [, target, parameter] }) => {
+				if (isObjectExpressionNode(parameter)) {
+					const hasSpreadElement = parameter.properties.some(property => !isPropertyNode(property));
+					if (!hasSpreadElement) {
+						for (const property of parameter.properties) {
+							property.deoptimizeArgumentsOnInteractionAtPath(
+								{
+									args: [null, target],
+									type: INTERACTION_CALLED,
+									withNew: false
+								},
+								EMPTY_PATH,
+								SHARED_RECURSION_TRACKER
+							);
+						}
+						return;
+					}
+				}
+				target.deoptimizePath(UNKNOWN_PATH);
+			},
+			getLiteralValue: getUnknownValue,
+			hasEffectsWhenCalled: returnTrue
+		}
+	},
+	RangeError: PC_RETURNING_ARG_VALUES,
+	ReferenceError: PC_RETURNING_ARG_VALUES,
 	Reflect: O,
 	RegExp: PC,
-	Set: PC,
+	Set: PC_WITH_ARRAY_RETURNING_ARG_VALUES,
 	SharedArrayBuffer: C,
 	String: {
 		__proto__: null,
@@ -216,12 +475,16 @@ const knownGlobals: GlobalDescription = {
 		[ValueProperties]: PURE,
 		for: PF,
 		keyFor: PF,
-		prototype: O
+		prototype: O,
+		asyncDispose: getWellKnownSymbol(SymbolAsyncDispose),
+		dispose: getWellKnownSymbol(SymbolDispose),
+		hasInstance: getWellKnownSymbol(SymbolHasInstance),
+		toStringTag: getWellKnownSymbol(SymbolToStringTag)
 	},
-	SyntaxError: PC,
+	SyntaxError: PC_RETURNING_ARG_VALUES,
 	toLocaleString: O,
 	toString: O,
-	TypeError: PC,
+	TypeError: PC_RETURNING_ARG_VALUES,
 	Uint16Array: ARRAY_TYPE,
 	Uint32Array: ARRAY_TYPE,
 	Uint8Array: ARRAY_TYPE,
@@ -229,30 +492,66 @@ const knownGlobals: GlobalDescription = {
 	// Technically, this is a global, but it needs special handling
 	// undefined: ?,
 	unescape: PF,
-	URIError: PC,
+	URIError: PC_RETURNING_ARG_VALUES,
 	valueOf: O,
-	WeakMap: PC,
-	WeakSet: PC,
+	WeakMap: PC_WITH_ARRAY_RETURNING_ARG_VALUES,
+	WeakRef: {
+		__proto__: null,
+		[ValueProperties]: returningArguments(IMPURE),
+		prototype: O
+	},
+	WeakSet: PC_WITH_ARRAY,
 
 	// Additional globals shared by Node and Browser that are not strictly part of the language
 	clearInterval: C,
 	clearTimeout: C,
-	console: O,
+	console: {
+		__proto__: null,
+		[ValueProperties]: IMPURE,
+		assert: C,
+		clear: C,
+		count: C,
+		countReset: C,
+		debug: C,
+		dir: C,
+		dirxml: C,
+		error: C,
+		exception: C,
+		group: C,
+		groupCollapsed: C,
+		groupEnd: C,
+		info: C,
+		log: C,
+		table: C,
+		time: C,
+		timeEnd: C,
+		timeLog: C,
+		trace: C,
+		warn: C
+	},
 	Intl: {
 		__proto__: null,
 		[ValueProperties]: IMPURE,
 		Collator: INTL_MEMBER,
 		DateTimeFormat: INTL_MEMBER,
+		DisplayNames: INTL_MEMBER,
 		ListFormat: INTL_MEMBER,
+		Locale: INTL_MEMBER,
 		NumberFormat: INTL_MEMBER,
 		PluralRules: INTL_MEMBER,
-		RelativeTimeFormat: INTL_MEMBER
+		RelativeTimeFormat: INTL_MEMBER,
+		Segmenter: INTL_MEMBER
 	},
 	setInterval: C,
 	setTimeout: C,
 	TextDecoder: C,
 	TextEncoder: C,
-	URL: C,
+	URL: {
+		__proto__: null,
+		[ValueProperties]: IMPURE,
+		prototype: O,
+		canParse: PF
+	},
 	URLSearchParams: C,
 
 	// Browser specific globals
@@ -337,7 +636,17 @@ const knownGlobals: GlobalDescription = {
 	CSSSupportsRule: C,
 	CustomElementRegistry: C,
 	customElements: O,
-	CustomEvent: C,
+	CustomEvent: {
+		__proto__: null,
+		[ValueProperties]: {
+			deoptimizeArgumentsOnCall({ args }: NodeInteractionCalled) {
+				args[2]?.deoptimizePath(['detail']);
+			},
+			getLiteralValue: getUnknownValue,
+			hasEffectsWhenCalled: returnFalse
+		},
+		prototype: O
+	},
 	DataTransfer: C,
 	DataTransferItem: C,
 	DataTransferItemList: C,
@@ -844,7 +1153,7 @@ for (const global of ['window', 'global', 'self', 'globalThis']) {
 	knownGlobals[global] = knownGlobals;
 }
 
-function getGlobalAtPath(path: ObjectPath): ValueDescription | null {
+export function getGlobalAtPath(path: ObjectPath): ValueDescription | null {
 	let currentGlobal: GlobalDescription | null = knownGlobals;
 	for (const pathSegment of path) {
 		if (typeof pathSegment !== 'string') {
@@ -852,20 +1161,10 @@ function getGlobalAtPath(path: ObjectPath): ValueDescription | null {
 		}
 		currentGlobal = currentGlobal[pathSegment];
 		if (!currentGlobal) {
-			return null;
+			// Well-known symbols very often have a complex meaning and are invoked implicitly by the language.
+			// Resolve them to a special value so they can be distinguished and excluded from treeshaking.
+			return path[0] === 'Symbol' && path.length === 2 ? UNKNOWN_WELL_KNOWN : null;
 		}
 	}
 	return currentGlobal[ValueProperties];
-}
-
-export function isPureGlobal(path: ObjectPath): boolean {
-	const globalAtPath = getGlobalAtPath(path);
-	return globalAtPath !== null && globalAtPath.pure;
-}
-
-export function isGlobalMember(path: ObjectPath): boolean {
-	if (path.length === 1) {
-		return path[0] === 'undefined' || getGlobalAtPath(path) !== null;
-	}
-	return getGlobalAtPath(path.slice(0, -1)) !== null;
 }

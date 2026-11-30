@@ -1,4 +1,10 @@
-import type { InputOptions, Plugin, SerializedTimings } from '../rollup/types';
+import type {
+	NormalizedInputOptions,
+	Plugin,
+	PluginHooks,
+	SerializedTimings
+} from '../rollup/types';
+import { doNothing } from './doNothing';
 import performance from './performance';
 import process from './process';
 
@@ -10,24 +16,28 @@ interface Timer {
 	totalMemory: number;
 }
 
-const NOOP = (): void => {};
-
 let timers = new Map<string, Timer>();
 
-function getPersistedLabel(label: string, level: number): string {
+type LabelLevel = 1 | 2 | 3 | 4;
+
+function getPersistedLabel(label: string, level: LabelLevel): string {
 	switch (level) {
-		case 1:
+		case 1: {
 			return `# ${label}`;
-		case 2:
+		}
+		case 2: {
 			return `## ${label}`;
-		case 3:
+		}
+		case 3: {
 			return label;
-		default:
-			return `${'  '.repeat(level - 4)}- ${label}`;
+		}
+		default: {
+			return `- ${label}`;
+		}
 	}
 }
 
-function timeStartImpl(label: string, level = 3): void {
+function timeStartImpl(label: string, level: LabelLevel = 3): void {
 	label = getPersistedLabel(label, level);
 
 	const startMemory = process.memoryUsage().heapUsed;
@@ -49,7 +59,7 @@ function timeStartImpl(label: string, level = 3): void {
 	}
 }
 
-function timeEndImpl(label: string, level = 3): void {
+function timeEndImpl(label: string, level: LabelLevel = 3): void {
 	label = getPersistedLabel(label, level);
 
 	const timer = timers.get(label);
@@ -71,12 +81,33 @@ export function getTimings(): SerializedTimings {
 	return newTimings;
 }
 
-export let timeStart: (label: string, level?: number) => void = NOOP;
-export let timeEnd: (label: string, level?: number) => void = NOOP;
+export let timeStart: (label: string, level?: LabelLevel) => void = doNothing;
+export let timeEnd: (label: string, level?: LabelLevel) => void = doNothing;
 
-const TIMED_PLUGIN_HOOKS = ['load', 'resolveDynamicImport', 'resolveId', 'transform'] as const;
+const TIMED_PLUGIN_HOOKS: readonly (keyof PluginHooks)[] = [
+	'augmentChunkHash',
+	'buildEnd',
+	'buildStart',
+	'generateBundle',
+	'load',
+	'moduleParsed',
+	'options',
+	'outputOptions',
+	'renderChunk',
+	'renderDynamicImport',
+	'renderStart',
+	'resolveDynamicImport',
+	'resolveFileUrl',
+	'resolveId',
+	'resolveImportMeta',
+	'shouldTransformCachedModule',
+	'transform',
+	'writeBundle'
+];
 
 function getPluginWithTimers(plugin: any, index: number): Plugin {
+	if (plugin._hasTimer) return plugin;
+	plugin._hasTimer = true;
 	for (const hook of TIMED_PLUGIN_HOOKS) {
 		if (hook in plugin) {
 			let timerLabel = `plugin ${index}`;
@@ -85,34 +116,34 @@ function getPluginWithTimers(plugin: any, index: number): Plugin {
 			}
 			timerLabel += ` - ${hook}`;
 
-			const func = plugin[hook];
-
-			plugin[hook] = function (...args: readonly unknown[]) {
+			const handler = function (this: any, ...parameters: readonly unknown[]) {
 				timeStart(timerLabel, 4);
-				const result = func.apply(this, args);
+				const result = hookFunction.apply(this, parameters);
 				timeEnd(timerLabel, 4);
-				if (result && typeof result.then === 'function') {
-					timeStart(`${timerLabel} (async)`, 4);
-					return result.then((hookResult: unknown) => {
-						timeEnd(`${timerLabel} (async)`, 4);
-						return hookResult;
-					});
-				}
 				return result;
 			};
+
+			let hookFunction: any;
+			if (typeof plugin[hook].handler === 'function') {
+				hookFunction = plugin[hook].handler;
+				plugin[hook].handler = handler;
+			} else {
+				hookFunction = plugin[hook];
+				plugin[hook] = handler;
+			}
 		}
 	}
 	return plugin;
 }
 
-export function initialiseTimers(inputOptions: InputOptions): void {
+export function initialiseTimers(inputOptions: NormalizedInputOptions): void {
 	if (inputOptions.perf) {
 		timers = new Map();
 		timeStart = timeStartImpl;
 		timeEnd = timeEndImpl;
 		inputOptions.plugins = inputOptions.plugins!.map(getPluginWithTimers);
 	} else {
-		timeStart = NOOP;
-		timeEnd = NOOP;
+		timeStart = doNothing;
+		timeEnd = doNothing;
 	}
 }

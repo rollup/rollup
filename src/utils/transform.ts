@@ -3,29 +3,38 @@ import type Module from '../Module';
 import type {
 	DecodedSourceMapOrMissing,
 	EmittedFile,
-	ExistingRawSourceMap,
+	LoggingFunctionWithPosition,
+	NormalizedInputOptions,
 	Plugin,
 	PluginContext,
 	RollupError,
-	RollupWarning,
 	SourceDescription,
+	SourceMapInput,
 	TransformModuleJSON,
 	TransformPluginContext,
-	TransformResult,
-	WarningHandler
+	TransformResult
 } from '../rollup/types';
-import { getTrackedPluginCache } from './PluginCache';
-import type { PluginDriver } from './PluginDriver';
 import { collapseSourcemap } from './collapseSourcemaps';
 import { decodedSourcemap } from './decodedSourcemap';
-import { augmentCodeLocation, errNoTransformMapOrAstWithoutCode } from './error';
-import { throwPluginError } from './pluginUtils';
+import { LOGLEVEL_WARN } from './logging';
+import {
+	augmentCodeLocation,
+	error,
+	logInvalidSetAssetSourceCall,
+	logNoTransformMapOrAstWithoutCode,
+	logPluginError,
+	warnDeprecation
+} from './logs';
+import { normalizeLog } from './options/options';
+import { getTrackedPluginCache } from './PluginCache';
+import type { PluginDriver } from './PluginDriver';
+import { URL_TRANSFORM } from './urls';
 
 export default async function transform(
 	source: SourceDescription,
 	module: Module,
 	pluginDriver: PluginDriver,
-	warn: WarningHandler
+	options: NormalizedInputOptions
 ): Promise<TransformModuleJSON> {
 	const id = module.id;
 	const sourcemapChain: DecodedSourceMapOrMissing[] = [];
@@ -38,7 +47,7 @@ export default async function transform(
 	let customTransformCache = false;
 	const useCustomTransformCache = () => (customTransformCache = true);
 	let pluginName = '';
-	const curSource: string = source.code;
+	let currentSource = source.code;
 
 	function transformReducer(
 		this: PluginContext,
@@ -47,16 +56,24 @@ export default async function transform(
 		plugin: Plugin
 	): string {
 		let code: string;
-		let map: string | ExistingRawSourceMap | { mappings: '' } | null | undefined;
+		let map: SourceMapInput | undefined;
 		if (typeof result === 'string') {
 			code = result;
 		} else if (result && typeof result === 'object') {
 			module.updateOptions(result);
 			if (result.code == null) {
 				if (result.map || result.ast) {
-					warn(errNoTransformMapOrAstWithoutCode(plugin.name));
+					options.onLog(LOGLEVEL_WARN, logNoTransformMapOrAstWithoutCode(plugin.name));
 				}
 				return previousCode;
+			}
+			if (result.attributes) {
+				warnDeprecation(
+					'Returning attributes from the "transform" hook is forbidden.',
+					URL_TRANSFORM,
+					false,
+					options
+				);
 			}
 			({ code, map, ast } = result);
 		} else {
@@ -74,15 +91,33 @@ export default async function transform(
 			);
 		}
 
+		currentSource = code;
+
 		return code;
 	}
+
+	const getLogHandler =
+		(handler: LoggingFunctionWithPosition): LoggingFunctionWithPosition =>
+		(log, pos) => {
+			log = normalizeLog(log);
+			if (pos != null) augmentCodeLocation(log, pos, currentSource, id);
+			log.id = id;
+			log.hook = 'transform';
+			handler(log);
+		};
 
 	let code: string;
 
 	try {
 		code = await pluginDriver.hookReduceArg0(
 			'transform',
-			[curSource, id],
+			[
+				currentSource,
+				id,
+				{
+					attributes: module.info.attributes
+				}
+			],
 			transformReducer,
 			(pluginContext, plugin): TransformPluginContext => {
 				pluginName = plugin.name;
@@ -95,24 +130,20 @@ export default async function transform(
 					cache: customTransformCache
 						? pluginContext.cache
 						: getTrackedPluginCache(pluginContext.cache, useCustomTransformCache),
-					emitAsset(name: string, source?: string | Uint8Array) {
-						emittedFiles.push({ name, source, type: 'asset' as const });
-						return pluginContext.emitAsset(name, source);
-					},
-					emitChunk(id, options) {
-						emittedFiles.push({ id, name: options && options.name, type: 'chunk' as const });
-						return pluginContext.emitChunk(id, options);
-					},
+					debug: getLogHandler(pluginContext.debug),
 					emitFile(emittedFile: EmittedFile) {
 						emittedFiles.push(emittedFile);
 						return pluginDriver.emitFile(emittedFile);
 					},
-					error(err: RollupError | string, pos?: number | { column: number; line: number }): never {
-						if (typeof err === 'string') err = { message: err };
-						if (pos) augmentCodeLocation(err, pos, curSource, id);
-						err.id = id;
-						err.hook = 'transform';
-						return pluginContext.error(err);
+					error(
+						error_: RollupError | string,
+						pos?: number | { column: number; line: number }
+					): never {
+						if (typeof error_ === 'string') error_ = { message: error_ };
+						if (pos != null) augmentCodeLocation(error_, pos, currentSource, id);
+						error_.id = id;
+						error_.hook = 'transform';
+						return pluginContext.error(error_);
 					},
 					getCombinedSourcemap() {
 						const combinedMap = collapseSourcemap(
@@ -120,7 +151,7 @@ export default async function transform(
 							originalCode,
 							originalSourcemap,
 							sourcemapChain,
-							warn
+							options.onLog
 						);
 						if (!combinedMap) {
 							const magicString = new MagicString(originalCode);
@@ -132,34 +163,26 @@ export default async function transform(
 						}
 						return new SourceMap({
 							...combinedMap,
-							file: null as never,
 							sourcesContent: combinedMap.sourcesContent!
 						});
 					},
+					info: getLogHandler(pluginContext.info),
 					setAssetSource() {
-						return this.error({
-							code: 'INVALID_SETASSETSOURCE',
-							message: `setAssetSource cannot be called in transform for caching reasons. Use emitFile with a source, or call setAssetSource in another hook.`
-						});
+						return this.error(logInvalidSetAssetSourceCall());
 					},
-					warn(warning: RollupWarning | string, pos?: number | { column: number; line: number }) {
-						if (typeof warning === 'string') warning = { message: warning };
-						if (pos) augmentCodeLocation(warning, pos, curSource, id);
-						warning.id = id;
-						warning.hook = 'transform';
-						pluginContext.warn(warning);
-					}
+					warn: getLogHandler(pluginContext.warn)
 				};
 			}
 		);
-	} catch (err: any) {
-		throwPluginError(err, pluginName, { hook: 'transform', id });
+	} catch (error_: any) {
+		return error(logPluginError(error_, pluginName, { hook: 'transform', id }));
 	}
 
-	if (!customTransformCache) {
-		// files emitted by a transform hook need to be emitted again if the hook is skipped
-		if (emittedFiles.length) module.transformFiles = emittedFiles;
-	}
+	if (
+		!customTransformCache && // files emitted by a transform hook need to be emitted again if the hook is skipped
+		emittedFiles.length > 0
+	)
+		module.transformFiles = emittedFiles;
 
 	return {
 		ast,
@@ -167,6 +190,7 @@ export default async function transform(
 		customTransformCache,
 		originalCode,
 		originalSourcemap,
+		safeVariableNames: null,
 		sourcemapChain,
 		transformDependencies
 	};

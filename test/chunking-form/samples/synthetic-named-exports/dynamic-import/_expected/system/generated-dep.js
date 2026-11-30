@@ -21,12 +21,12 @@ System.register([], (function (exports) {
 			var dep = { foo: 1 };
 			const bar = 2;
 
-			var dep$1 = /*#__PURE__*/Object.freeze(/*#__PURE__*/_mergeNamespaces({
+			var dep$1 = /*#__PURE__*/_mergeNamespaces({
 				__proto__: null,
-				'default': dep,
-				bar: bar
-			}, [dep]));
-			exports('d', dep$1);
+				bar: bar,
+				default: dep
+			}, [dep]);
+			exports("d", dep$1);
 
 		})
 	};

@@ -3,7 +3,7 @@ System.register(['./hsl2hsv.js'], (function (exports) {
 	var hsl2hsv$1;
 	return {
 		setters: [function (module) {
-			hsl2hsv$1 = module["default"];
+			hsl2hsv$1 = module.default;
 		}],
 		execute: (function () {
 
@@ -15,7 +15,7 @@ System.register(['./hsl2hsv.js'], (function (exports) {
 				__proto__: null,
 				hsl2hsv: hsl2hsv$1
 			});
-			exports('l', lib);
+			exports("l", lib);
 
 		})
 	};

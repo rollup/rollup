@@ -1,12 +1,14 @@
-const path = require('path');
-const MagicString = require('magic-string');
+const path = require('node:path');
+const ID_MAIN = path.join(__dirname, 'main.js');
+const ID_EMPTY = path.join(__dirname, 'empty.js');
 
-module.exports = {
+module.exports = defineTest({
 	description: 'error after transform should throw with correct location of file',
 	options: {
 		plugins: [
 			{
-				transform(source) {
+				async transform(source) {
+					const { default: MagicString } = await import('magic-string');
 					const s = new MagicString(source);
 					s.prepend("import _assign from 'object-assign';\n");
 
@@ -19,15 +21,16 @@ module.exports = {
 		]
 	},
 	error: {
+		binding: 'default',
 		code: 'MISSING_EXPORT',
-		message: `'default' is not exported by empty.js, imported by main.js`,
-		id: path.join(__dirname, 'main.js'),
+		exporter: ID_EMPTY,
+		id: ID_MAIN,
+		url: 'https://rollupjs.org/troubleshooting/#error-name-is-not-exported-by-module',
 		pos: 44,
-		watchFiles: [path.join(__dirname, 'main.js'), path.join(__dirname, 'empty.js')],
 		loc: {
-			file: path.join(__dirname, 'main.js'),
-			line: 1,
-			column: 7
+			column: 7,
+			file: ID_MAIN,
+			line: 1
 		},
 		frame: `
 			1: import a from './empty.js';
@@ -35,6 +38,7 @@ module.exports = {
 			2:
 			3: Object.assign({}, a);
 		`,
-		url: `https://rollupjs.org/guide/en/#error-name-is-not-exported-by-module`
+		watchFiles: [ID_EMPTY, ID_MAIN],
+		message: 'main.js (1:7): "default" is not exported by "empty.js", imported by "main.js".'
 	}
-};
+});

@@ -1,53 +1,57 @@
-import MagicString from 'magic-string';
-import { RenderOptions, renderStatementList } from '../../utils/renderHelpers';
+import type MagicString from 'magic-string';
+import { type RenderOptions, renderStatementList } from '../../utils/renderHelpers';
 import {
-	BROKEN_FLOW_BREAK_CONTINUE,
 	createHasEffectsContext,
-	HasEffectsContext,
-	InclusionContext
+	type HasEffectsContext,
+	type InclusionContext
 } from '../ExecutionContext';
 import BlockScope from '../scopes/BlockScope';
-import Scope from '../scopes/Scope';
-import * as NodeType from './NodeType';
-import SwitchCase from './SwitchCase';
-import { ExpressionNode, IncludeChildren, StatementBase } from './shared/Node';
+import type ChildScope from '../scopes/ChildScope';
+import type * as NodeType from './NodeType';
+import type { ExpressionNode, GenericEsTreeNode, IncludeChildren } from './shared/Node';
+import { doNotDeoptimize, onlyIncludeSelfNoDeoptimize, StatementBase } from './shared/Node';
+import type SwitchCase from './SwitchCase';
 
 export default class SwitchStatement extends StatementBase {
-	declare cases: SwitchCase[];
+	declare cases: readonly SwitchCase[];
 	declare discriminant: ExpressionNode;
 	declare type: NodeType.tSwitchStatement;
 
-	private declare defaultCase: number | null;
+	declare parentScope: ChildScope;
+	declare private defaultCase: number | null;
 
-	createScope(parentScope: Scope): void {
+	createScope(parentScope: ChildScope): void {
+		this.parentScope = parentScope;
 		this.scope = new BlockScope(parentScope);
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (this.discriminant.hasEffects(context)) return true;
-		const {
-			brokenFlow,
-			ignore: { breaks }
-		} = context;
-		let minBrokenFlow = Infinity;
-		context.ignore.breaks = true;
+		const { brokenFlow, hasBreak, ignore } = context;
+		const { breaks } = ignore;
+		ignore.breaks = true;
+		context.hasBreak = false;
+		let onlyHasBrokenFlow = true;
 		for (const switchCase of this.cases) {
 			if (switchCase.hasEffects(context)) return true;
-			minBrokenFlow = context.brokenFlow < minBrokenFlow ? context.brokenFlow : minBrokenFlow;
+			onlyHasBrokenFlow &&= context.brokenFlow && !context.hasBreak;
+			context.hasBreak = false;
 			context.brokenFlow = brokenFlow;
 		}
-		if (this.defaultCase !== null && !(minBrokenFlow === BROKEN_FLOW_BREAK_CONTINUE)) {
-			context.brokenFlow = minBrokenFlow;
+		if (this.defaultCase !== null) {
+			context.brokenFlow = onlyHasBrokenFlow;
 		}
-		context.ignore.breaks = breaks;
+		ignore.breaks = breaks;
+		context.hasBreak = hasBreak;
 		return false;
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
 		this.included = true;
 		this.discriminant.include(context, includeChildrenRecursively);
-		const { brokenFlow } = context;
-		let minBrokenFlow = Infinity;
+		const { brokenFlow, hasBreak } = context;
+		context.hasBreak = false;
+		let onlyHasBrokenFlow = true;
 		let isCaseIncluded =
 			includeChildrenRecursively ||
 			(this.defaultCase !== null && this.defaultCase < this.cases.length - 1);
@@ -63,22 +67,21 @@ export default class SwitchStatement extends StatementBase {
 			}
 			if (isCaseIncluded) {
 				switchCase.include(context, includeChildrenRecursively);
-				minBrokenFlow = minBrokenFlow < context.brokenFlow ? minBrokenFlow : context.brokenFlow;
+				onlyHasBrokenFlow &&= context.brokenFlow && !context.hasBreak;
+				context.hasBreak = false;
 				context.brokenFlow = brokenFlow;
 			} else {
-				minBrokenFlow = brokenFlow;
+				onlyHasBrokenFlow = brokenFlow;
 			}
 		}
-		if (
-			isCaseIncluded &&
-			this.defaultCase !== null &&
-			!(minBrokenFlow === BROKEN_FLOW_BREAK_CONTINUE)
-		) {
-			context.brokenFlow = minBrokenFlow;
+		if (isCaseIncluded && this.defaultCase !== null) {
+			context.brokenFlow = onlyHasBrokenFlow;
 		}
+		context.hasBreak = hasBreak;
 	}
 
 	initialise(): void {
+		super.initialise();
 		for (let caseIndex = 0; caseIndex < this.cases.length; caseIndex++) {
 			if (this.cases[caseIndex].test === null) {
 				this.defaultCase = caseIndex;
@@ -88,6 +91,14 @@ export default class SwitchStatement extends StatementBase {
 		this.defaultCase = null;
 	}
 
+	parseNode(esTreeNode: GenericEsTreeNode): this {
+		this.discriminant = new (this.scope.context.getNodeConstructor(esTreeNode.discriminant.type))(
+			this,
+			this.parentScope
+		).parseNode(esTreeNode.discriminant);
+		return super.parseNode(esTreeNode);
+	}
+
 	render(code: MagicString, options: RenderOptions): void {
 		this.discriminant.render(code, options);
 		if (this.cases.length > 0) {
@@ -95,3 +106,6 @@ export default class SwitchStatement extends StatementBase {
 		}
 	}
 }
+
+SwitchStatement.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
+SwitchStatement.prototype.applyDeoptimizations = doNotDeoptimize;

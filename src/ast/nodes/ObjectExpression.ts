@@ -1,31 +1,49 @@
-import MagicString from 'magic-string';
+import type MagicString from 'magic-string';
 import { BLANK } from '../../utils/blank';
-import { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
-import { CallOptions } from '../CallOptions';
-import { DeoptimizableEntity } from '../DeoptimizableEntity';
-import { HasEffectsContext } from '../ExecutionContext';
-import { NodeEvent } from '../NodeEvents';
+import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
+import { getCommaSeparatedNodesWithBoundaries } from '../../utils/renderHelpers';
+import { treeshakeNode } from '../../utils/treeshakeNode';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
 import {
 	EMPTY_PATH,
-	ObjectPath,
-	PathTracker,
+	type EntityPathTracker,
+	isAnyWellKnown,
+	type ObjectPath,
 	SHARED_RECURSION_TRACKER,
+	UNKNOWN_PATH,
 	UnknownKey
 } from '../utils/PathTracker';
 import Identifier from './Identifier';
 import Literal from './Literal';
 import * as NodeType from './NodeType';
-import Property from './Property';
-import SpreadElement from './SpreadElement';
-import { ExpressionEntity, LiteralValueOrUnknown, UnknownValue } from './shared/Expression';
-import { NodeBase } from './shared/Node';
-import { ObjectEntity, ObjectProperty } from './shared/ObjectEntity';
+import type Property from './Property';
+import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
+import type FunctionBase from './shared/FunctionBase';
+import type { IncludeChildren } from './shared/Node';
+import { doNotDeoptimize, NodeBase } from './shared/Node';
+import { ObjectEntity, type ObjectProperty } from './shared/ObjectEntity';
 import { OBJECT_PROTOTYPE } from './shared/ObjectPrototype';
+import SpreadElement from './SpreadElement';
 
 export default class ObjectExpression extends NodeBase implements DeoptimizableEntity {
-	declare properties: (Property | SpreadElement)[];
+	declare properties: readonly (Property | SpreadElement)[];
 	declare type: NodeType.tObjectExpression;
 	private objectEntity: ObjectEntity | null = null;
+	private protoProp: Property | null = null;
+
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker
+	): void {
+		this.getObjectEntity().deoptimizeArgumentsOnInteractionAtPath(
+			interaction,
+			path,
+			recursionTracker
+		);
+	}
 
 	deoptimizeCache(): void {
 		this.getObjectEntity().deoptimizeAllProperties();
@@ -35,23 +53,17 @@ export default class ObjectExpression extends NodeBase implements DeoptimizableE
 		this.getObjectEntity().deoptimizePath(path);
 	}
 
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
+	getKnownFunctionAtPath(
 		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
-	): void {
-		this.getObjectEntity().deoptimizeThisOnEventAtPath(
-			event,
-			path,
-			thisParameter,
-			recursionTracker
-		);
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): FunctionBase | null {
+		return this.getObjectEntity().getKnownFunctionAtPath(path, recursionTracker, origin);
 	}
 
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
@@ -59,32 +71,48 @@ export default class ObjectExpression extends NodeBase implements DeoptimizableE
 
 	getReturnExpressionWhenCalledAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
-		recursionTracker: PathTracker,
+		interaction: NodeInteractionCalled,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
-	): ExpressionEntity {
+	): [expression: ExpressionEntity, isPure: boolean] {
 		return this.getObjectEntity().getReturnExpressionWhenCalledAtPath(
 			path,
-			callOptions,
+			interaction,
 			recursionTracker,
 			origin
 		);
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return this.getObjectEntity().hasEffectsWhenAccessedAtPath(path, context);
-	}
-
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
-		return this.getObjectEntity().hasEffectsWhenAssignedAtPath(path, context);
-	}
-
-	hasEffectsWhenCalledAtPath(
+	hasEffectsOnInteractionAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
+		interaction: NodeInteraction,
 		context: HasEffectsContext
 	): boolean {
-		return this.getObjectEntity().hasEffectsWhenCalledAtPath(path, callOptions, context);
+		return this.getObjectEntity().hasEffectsOnInteractionAtPath(path, interaction, context);
+	}
+
+	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren) {
+		if (!this.included) this.includeNode(context);
+		this.getObjectEntity().include(context, includeChildrenRecursively);
+		this.protoProp?.include(context, includeChildrenRecursively);
+	}
+
+	includeNode(context: InclusionContext) {
+		this.included = true;
+		this.protoProp?.includePath(UNKNOWN_PATH, context);
+	}
+
+	includePath(path: ObjectPath, context: InclusionContext) {
+		if (!this.included) this.includeNode(context);
+		this.getObjectEntity().includePath(path, context);
+	}
+
+	includeCallArgumentsWhenCalledAtPath(
+		path: ObjectPath,
+		interaction: NodeInteractionCalled,
+		context: InclusionContext
+	): void {
+		this.getObjectEntity().includeCallArgumentsWhenCalledAtPath(path, interaction, context);
 	}
 
 	render(
@@ -92,13 +120,32 @@ export default class ObjectExpression extends NodeBase implements DeoptimizableE
 		options: RenderOptions,
 		{ renderedSurroundingElement }: NodeRenderOptions = BLANK
 	): void {
-		super.render(code, options);
 		if (
 			renderedSurroundingElement === NodeType.ExpressionStatement ||
 			renderedSurroundingElement === NodeType.ArrowFunctionExpression
 		) {
 			code.appendRight(this.start, '(');
 			code.prependLeft(this.end, ')');
+		}
+		if (this.properties.length > 0) {
+			const separatedNodes = getCommaSeparatedNodesWithBoundaries(
+				this.properties,
+				code,
+				this.start + 1,
+				this.end - 1
+			);
+			let lastSeparatorPos: number | null = null;
+			for (const { node, separator, start, end } of separatedNodes) {
+				if (!node.included) {
+					treeshakeNode(node, code, start, end);
+					continue;
+				}
+				lastSeparatorPos = separator;
+				node.render(code, options);
+			}
+			if (lastSeparatorPos) {
+				code.remove(lastSeparatorPos, this.end - 1);
+			}
 		}
 	}
 
@@ -120,8 +167,12 @@ export default class ObjectExpression extends NodeBase implements DeoptimizableE
 					SHARED_RECURSION_TRACKER,
 					this
 				);
-				if (keyValue === UnknownValue) {
-					properties.push({ key: UnknownKey, kind: property.kind, property });
+				if (typeof keyValue === 'symbol') {
+					properties.push({
+						key: isAnyWellKnown(keyValue) ? keyValue : UnknownKey,
+						kind: property.kind,
+						property
+					});
 					continue;
 				} else {
 					key = String(keyValue);
@@ -132,6 +183,7 @@ export default class ObjectExpression extends NodeBase implements DeoptimizableE
 						? property.key.name
 						: String((property.key as Literal).value);
 				if (key === '__proto__' && property.kind === 'init') {
+					this.protoProp = property;
 					prototype =
 						property.value instanceof Literal && property.value.value === null
 							? null
@@ -144,3 +196,5 @@ export default class ObjectExpression extends NodeBase implements DeoptimizableE
 		return (this.objectEntity = new ObjectEntity(properties, prototype));
 	}
 }
+
+ObjectExpression.prototype.applyDeoptimizations = doNotDeoptimize;

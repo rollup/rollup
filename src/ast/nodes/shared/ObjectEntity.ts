@@ -1,22 +1,36 @@
-import { CallOptions } from '../../CallOptions';
-import { DeoptimizableEntity } from '../../DeoptimizableEntity';
-import { HasEffectsContext } from '../../ExecutionContext';
-import { EVENT_ACCESSED, EVENT_CALLED, NodeEvent } from '../../NodeEvents';
-import {
+import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
+import type { HasEffectsContext, InclusionContext } from '../../ExecutionContext';
+import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
+import { INTERACTION_ACCESSED, INTERACTION_CALLED } from '../../NodeInteractions';
+import type {
+	ConcreteKey,
+	EntityPathTracker,
 	ObjectPath,
-	ObjectPathKey,
-	PathTracker,
+	ObjectPathKey
+} from '../../utils/PathTracker';
+import {
+	isAnyWellKnown,
+	isConcreteKey,
+	TREE_SHAKEABLE_SYMBOLS,
 	UNKNOWN_INTEGER_PATH,
 	UNKNOWN_PATH,
 	UnknownInteger,
-	UnknownKey
+	UnknownKey,
+	UnknownNonAccessorKey,
+	UnknownWellKnown
 } from '../../utils/PathTracker';
+import { Flag, isFlagSet, setFlag } from './BitFlags';
+import type { LiteralValueOrUnknown } from './Expression';
 import {
+	deoptimizeInteraction,
 	ExpressionEntity,
-	LiteralValueOrUnknown,
+	includeInteraction,
 	UNKNOWN_EXPRESSION,
+	UNKNOWN_RETURN_EXPRESSION,
 	UnknownValue
 } from './Expression';
+import type FunctionBase from './FunctionBase';
+import type { IncludeChildren } from './Node';
 
 export interface ObjectProperty {
 	key: ObjectPathKey;
@@ -24,26 +38,45 @@ export interface ObjectProperty {
 	property: ExpressionEntity;
 }
 
-export interface PropertyMap {
-	[key: string]: ExpressionEntity[];
-}
+export type PropertyMap = Map<ConcreteKey, ExpressionEntity[]>;
 const INTEGER_REG_EXP = /^\d+$/;
 
 export class ObjectEntity extends ExpressionEntity {
+	private get hasLostTrack(): boolean {
+		return isFlagSet(this.flags, Flag.hasLostTrack);
+	}
+	private set hasLostTrack(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.hasLostTrack, value);
+	}
+
+	private get hasUnknownDeoptimizedInteger(): boolean {
+		return isFlagSet(this.flags, Flag.hasUnknownDeoptimizedInteger);
+	}
+	private set hasUnknownDeoptimizedInteger(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.hasUnknownDeoptimizedInteger, value);
+	}
+
+	private get hasUnknownDeoptimizedProperty(): boolean {
+		return isFlagSet(this.flags, Flag.hasUnknownDeoptimizedProperty);
+	}
+	private set hasUnknownDeoptimizedProperty(value: boolean) {
+		this.flags = setFlag(this.flags, Flag.hasUnknownDeoptimizedProperty, value);
+	}
+
+	private readonly additionalExpressionsToBeDeoptimized = new Set<ExpressionEntity>();
 	private readonly allProperties: ExpressionEntity[] = [];
-	private readonly deoptimizedPaths: Record<string, boolean> = Object.create(null);
-	private readonly expressionsToBeDeoptimizedByKey: Record<string, DeoptimizableEntity[]> =
-		Object.create(null);
-	private readonly gettersByKey: PropertyMap = Object.create(null);
-	private hasUnknownDeoptimizedInteger = false;
-	private hasUnknownDeoptimizedProperty = false;
-	private readonly propertiesAndGettersByKey: PropertyMap = Object.create(null);
-	private readonly propertiesAndSettersByKey: PropertyMap = Object.create(null);
-	private readonly settersByKey: PropertyMap = Object.create(null);
-	private readonly thisParametersToBeDeoptimized = new Set<ExpressionEntity>();
+	private readonly alwaysIncludedProperties = new Set<ExpressionEntity>();
+	private readonly deoptimizedPaths = new Map<ConcreteKey, boolean>();
+	private readonly expressionsToBeDeoptimizedByKey = new Map<ConcreteKey, DeoptimizableEntity[]>();
+	private readonly gettersByKey: PropertyMap = new Map();
+
+	private readonly propertiesAndGettersByKey: PropertyMap = new Map();
+	private readonly propertiesAndSettersByKey: PropertyMap = new Map();
+	private readonly settersByKey: PropertyMap = new Map();
 	private readonly unknownIntegerProps: ExpressionEntity[] = [];
 	private readonly unmatchableGetters: ExpressionEntity[] = [];
 	private readonly unmatchablePropertiesAndGetters: ExpressionEntity[] = [];
+	private readonly unmatchablePropertiesAndSetters: ExpressionEntity[] = [];
 	private readonly unmatchableSetters: ExpressionEntity[] = [];
 
 	// If a PropertyMap is used, this will be taken as propertiesAndGettersByKey
@@ -58,20 +91,26 @@ export class ObjectEntity extends ExpressionEntity {
 			this.buildPropertyMaps(properties);
 		} else {
 			this.propertiesAndGettersByKey = this.propertiesAndSettersByKey = properties;
-			for (const propertiesForKey of Object.values(properties)) {
+			for (const propertiesForKey of properties.values()) {
 				this.allProperties.push(...propertiesForKey);
 			}
 		}
 	}
 
-	deoptimizeAllProperties(): void {
-		if (this.hasUnknownDeoptimizedProperty) {
+	deoptimizeAllProperties(noAccessors?: boolean): void {
+		const isDeoptimized = this.hasLostTrack || this.hasUnknownDeoptimizedProperty;
+		if (noAccessors) {
+			this.hasUnknownDeoptimizedProperty = true;
+		} else {
+			this.hasLostTrack = true;
+		}
+		if (isDeoptimized) {
 			return;
 		}
-		this.hasUnknownDeoptimizedProperty = true;
-		for (const properties of Object.values(this.propertiesAndGettersByKey).concat(
-			Object.values(this.settersByKey)
-		)) {
+		for (const properties of [
+			...this.propertiesAndGettersByKey.values(),
+			...this.settersByKey.values()
+		]) {
 			for (const property of properties) {
 				property.deoptimizePath(UNKNOWN_PATH);
 			}
@@ -81,13 +120,100 @@ export class ObjectEntity extends ExpressionEntity {
 		this.deoptimizeCachedEntities();
 	}
 
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker
+	): void {
+		const [key, ...subPath] = path;
+		const { args, type } = interaction;
+
+		if (
+			this.hasLostTrack ||
+			// single paths that are deoptimized will not become getters or setters
+			((type === INTERACTION_CALLED || path.length > 1) &&
+				(this.hasUnknownDeoptimizedProperty ||
+					(isConcreteKey(key) && this.deoptimizedPaths.get(key))))
+		) {
+			deoptimizeInteraction(interaction);
+			return;
+		}
+
+		const [propertiesForExactMatchByKey, relevantPropertiesByKey, relevantUnmatchableProperties] =
+			type === INTERACTION_CALLED || path.length > 1
+				? [
+						this.propertiesAndGettersByKey,
+						this.propertiesAndGettersByKey,
+						this.unmatchablePropertiesAndGetters
+					]
+				: type === INTERACTION_ACCESSED
+					? [this.propertiesAndGettersByKey, this.gettersByKey, this.unmatchableGetters]
+					: [this.propertiesAndSettersByKey, this.settersByKey, this.unmatchableSetters];
+
+		if (isConcreteKey(key)) {
+			if (propertiesForExactMatchByKey.get(key)) {
+				const properties = relevantPropertiesByKey.get(key);
+				if (properties) {
+					for (const property of properties) {
+						property.deoptimizeArgumentsOnInteractionAtPath(interaction, subPath, recursionTracker);
+					}
+				}
+				if (!this.immutable) {
+					for (const argument of args) {
+						if (argument) {
+							this.additionalExpressionsToBeDeoptimized.add(argument);
+						}
+					}
+				}
+				return;
+			}
+			for (const property of relevantUnmatchableProperties) {
+				property.deoptimizeArgumentsOnInteractionAtPath(interaction, subPath, recursionTracker);
+			}
+			if (typeof key === 'string' && INTEGER_REG_EXP.test(key)) {
+				for (const property of this.unknownIntegerProps) {
+					property.deoptimizeArgumentsOnInteractionAtPath(interaction, subPath, recursionTracker);
+				}
+			}
+		} else {
+			for (const properties of [
+				...relevantPropertiesByKey.values(),
+				relevantUnmatchableProperties
+			]) {
+				for (const property of properties) {
+					property.deoptimizeArgumentsOnInteractionAtPath(interaction, subPath, recursionTracker);
+				}
+			}
+			for (const property of this.unknownIntegerProps) {
+				property.deoptimizeArgumentsOnInteractionAtPath(interaction, subPath, recursionTracker);
+			}
+		}
+		if (!this.immutable) {
+			for (const argument of args) {
+				if (argument) {
+					this.additionalExpressionsToBeDeoptimized.add(argument);
+				}
+			}
+		}
+		this.prototypeExpression?.deoptimizeArgumentsOnInteractionAtPath(
+			interaction,
+			path,
+			recursionTracker
+		);
+	}
+
 	deoptimizeIntegerProperties(): void {
-		if (this.hasUnknownDeoptimizedProperty || this.hasUnknownDeoptimizedInteger) {
+		if (
+			this.hasLostTrack ||
+			this.hasUnknownDeoptimizedProperty ||
+			this.hasUnknownDeoptimizedInteger
+		) {
 			return;
 		}
 		this.hasUnknownDeoptimizedInteger = true;
-		for (const [key, propertiesAndGetters] of Object.entries(this.propertiesAndGettersByKey)) {
-			if (INTEGER_REG_EXP.test(key)) {
+		// Omits symbol keys but that's unimportant here
+		for (const [key, propertiesAndGetters] of this.propertiesAndGettersByKey.entries()) {
+			if (typeof key === 'string' && INTEGER_REG_EXP.test(key)) {
 				for (const property of propertiesAndGetters) {
 					property.deoptimizePath(UNKNOWN_PATH);
 				}
@@ -96,22 +222,24 @@ export class ObjectEntity extends ExpressionEntity {
 		this.deoptimizeCachedIntegerEntities();
 	}
 
+	// Assumption: If only a specific path is deoptimized, no accessors are created
 	deoptimizePath(path: ObjectPath): void {
-		if (this.hasUnknownDeoptimizedProperty || this.immutable) return;
+		if (this.hasLostTrack || this.immutable) {
+			return;
+		}
 		const key = path[0];
 		if (path.length === 1) {
-			if (typeof key !== 'string') {
-				if (key === UnknownInteger) {
-					return this.deoptimizeIntegerProperties();
-				}
-				return this.deoptimizeAllProperties();
+			if (key === UnknownInteger) {
+				return this.deoptimizeIntegerProperties();
+			} else if (!isConcreteKey(key)) {
+				return this.deoptimizeAllProperties(key === UnknownNonAccessorKey);
 			}
-			if (!this.deoptimizedPaths[key]) {
-				this.deoptimizedPaths[key] = true;
+			if (!this.deoptimizedPaths.get(key)) {
+				this.deoptimizedPaths.set(key, true);
 
 				// we only deoptimizeCache exact matches as in all other cases,
 				// we do not return a literal value or return expression
-				const expressionsToBeDeoptimized = this.expressionsToBeDeoptimizedByKey[key];
+				const expressionsToBeDeoptimized = this.expressionsToBeDeoptimizedByKey.get(key);
 				if (expressionsToBeDeoptimized) {
 					for (const expression of expressionsToBeDeoptimized) {
 						expression.deoptimizeCache();
@@ -121,96 +249,44 @@ export class ObjectEntity extends ExpressionEntity {
 		}
 
 		const subPath = path.length === 1 ? UNKNOWN_PATH : path.slice(1);
-		for (const property of typeof key === 'string'
-			? (this.propertiesAndGettersByKey[key] || this.unmatchablePropertiesAndGetters).concat(
-					this.settersByKey[key] || this.unmatchableSetters
-			  )
+		for (const property of isConcreteKey(key)
+			? [
+					...(this.propertiesAndGettersByKey.get(key) || this.unmatchablePropertiesAndGetters),
+					...(this.settersByKey.get(key) || this.unmatchableSetters)
+				]
 			: this.allProperties) {
 			property.deoptimizePath(subPath);
 		}
-		this.prototypeExpression?.deoptimizePath(path.length === 1 ? [UnknownKey, UnknownKey] : path);
+		this.prototypeExpression?.deoptimizePath(path.length === 1 ? [path[0], UnknownKey] : path);
 	}
 
-	deoptimizeThisOnEventAtPath(
-		event: NodeEvent,
+	getKnownFunctionAtPath(
 		path: ObjectPath,
-		thisParameter: ExpressionEntity,
-		recursionTracker: PathTracker
-	): void {
-		const [key, ...subPath] = path;
-
-		if (
-			this.hasUnknownDeoptimizedProperty ||
-			// single paths that are deoptimized will not become getters or setters
-			((event === EVENT_CALLED || path.length > 1) &&
-				typeof key === 'string' &&
-				this.deoptimizedPaths[key])
-		) {
-			thisParameter.deoptimizePath(UNKNOWN_PATH);
-			return;
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): FunctionBase | null {
+		const key = path[0];
+		// Setters can shadow data properties or inherited methods without appearing in the getter map.
+		if (!isConcreteKey(key) || this.settersByKey.has(key) || this.unmatchableSetters.length > 0) {
+			return null;
 		}
-
-		const [propertiesForExactMatchByKey, relevantPropertiesByKey, relevantUnmatchableProperties] =
-			event === EVENT_CALLED || path.length > 1
-				? [
-						this.propertiesAndGettersByKey,
-						this.propertiesAndGettersByKey,
-						this.unmatchablePropertiesAndGetters
-				  ]
-				: event === EVENT_ACCESSED
-				? [this.propertiesAndGettersByKey, this.gettersByKey, this.unmatchableGetters]
-				: [this.propertiesAndSettersByKey, this.settersByKey, this.unmatchableSetters];
-
-		if (typeof key === 'string') {
-			if (propertiesForExactMatchByKey[key]) {
-				const properties = relevantPropertiesByKey[key];
-				if (properties) {
-					for (const property of properties) {
-						property.deoptimizeThisOnEventAtPath(event, subPath, thisParameter, recursionTracker);
-					}
-				}
-				if (!this.immutable) {
-					this.thisParametersToBeDeoptimized.add(thisParameter);
-				}
-				return;
-			}
-			for (const property of relevantUnmatchableProperties) {
-				property.deoptimizeThisOnEventAtPath(event, subPath, thisParameter, recursionTracker);
-			}
-			if (INTEGER_REG_EXP.test(key)) {
-				for (const property of this.unknownIntegerProps) {
-					property.deoptimizeThisOnEventAtPath(event, subPath, thisParameter, recursionTracker);
-				}
-			}
-		} else {
-			for (const properties of Object.values(relevantPropertiesByKey).concat([
-				relevantUnmatchableProperties
-			])) {
-				for (const property of properties) {
-					property.deoptimizeThisOnEventAtPath(event, subPath, thisParameter, recursionTracker);
-				}
-			}
-			for (const property of this.unknownIntegerProps) {
-				property.deoptimizeThisOnEventAtPath(event, subPath, thisParameter, recursionTracker);
-			}
-		}
-		if (!this.immutable) {
-			this.thisParametersToBeDeoptimized.add(thisParameter);
-		}
-		this.prototypeExpression?.deoptimizeThisOnEventAtPath(
-			event,
-			path,
-			thisParameter,
-			recursionTracker
-		);
+		const expressionAtPath = this.getMemberExpressionAndTrackDeopt(key, origin);
+		return expressionAtPath
+			? expressionAtPath.getKnownFunctionAtPath(path.slice(1), recursionTracker, origin)
+			: this.prototypeExpression?.getKnownFunctionAtPath(path, recursionTracker, origin) || null;
 	}
 
 	getLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: PathTracker,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		if (path.length === 0) {
+			// This should actually be "UnknownTruthyValue". However, this currently
+			// causes an issue with TypeScript enums in files with moduleSideEffects:
+			// false because we cannot properly track whether a "var" has been
+			// initialized. This should be reverted once we can properly track this.
+			// return UnknownTruthyValue;
 			return UnknownValue;
 		}
 		const key = path[0];
@@ -229,19 +305,19 @@ export class ObjectEntity extends ExpressionEntity {
 
 	getReturnExpressionWhenCalledAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
-		recursionTracker: PathTracker,
+		interaction: NodeInteractionCalled,
+		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
-	): ExpressionEntity {
+	): [expression: ExpressionEntity, isPure: boolean] {
 		if (path.length === 0) {
-			return UNKNOWN_EXPRESSION;
+			return UNKNOWN_RETURN_EXPRESSION;
 		}
-		const key = path[0];
+		const [key, ...subPath] = path;
 		const expressionAtPath = this.getMemberExpressionAndTrackDeopt(key, origin);
 		if (expressionAtPath) {
 			return expressionAtPath.getReturnExpressionWhenCalledAtPath(
-				path.slice(1),
-				callOptions,
+				subPath,
+				interaction,
 				recursionTracker,
 				origin
 			);
@@ -249,132 +325,185 @@ export class ObjectEntity extends ExpressionEntity {
 		if (this.prototypeExpression) {
 			return this.prototypeExpression.getReturnExpressionWhenCalledAtPath(
 				path,
-				callOptions,
+				interaction,
 				recursionTracker,
 				origin
 			);
 		}
-		return UNKNOWN_EXPRESSION;
+		return UNKNOWN_RETURN_EXPRESSION;
 	}
 
-	hasEffectsWhenAccessedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
+	hasEffectsOnInteractionAtPath(
+		path: ObjectPath,
+		interaction: NodeInteraction,
+		context: HasEffectsContext
+	): boolean {
 		const [key, ...subPath] = path;
-		if (path.length > 1) {
-			if (typeof key !== 'string') {
-				return true;
-			}
+		if (subPath.length > 0 || interaction.type === INTERACTION_CALLED) {
 			const expressionAtPath = this.getMemberExpression(key);
 			if (expressionAtPath) {
-				return expressionAtPath.hasEffectsWhenAccessedAtPath(subPath, context);
+				return expressionAtPath.hasEffectsOnInteractionAtPath(subPath, interaction, context);
 			}
 			if (this.prototypeExpression) {
-				return this.prototypeExpression.hasEffectsWhenAccessedAtPath(path, context);
+				return this.prototypeExpression.hasEffectsOnInteractionAtPath(path, interaction, context);
 			}
 			return true;
 		}
-
-		if (this.hasUnknownDeoptimizedProperty) return true;
-		if (typeof key === 'string') {
-			if (this.propertiesAndGettersByKey[key]) {
-				const getters = this.gettersByKey[key];
-				if (getters) {
-					for (const getter of getters) {
-						if (getter.hasEffectsWhenAccessedAtPath(subPath, context)) return true;
+		if (key === UnknownNonAccessorKey) return false;
+		if (this.hasLostTrack) return true;
+		const [propertiesAndAccessorsByKey, accessorsByKey, unmatchableAccessors] =
+			interaction.type === INTERACTION_ACCESSED
+				? [this.propertiesAndGettersByKey, this.gettersByKey, this.unmatchableGetters]
+				: [this.propertiesAndSettersByKey, this.settersByKey, this.unmatchableSetters];
+		if (isConcreteKey(key)) {
+			if (propertiesAndAccessorsByKey.get(key)) {
+				const accessors = accessorsByKey.get(key);
+				if (accessors) {
+					for (const accessor of accessors) {
+						if (accessor.hasEffectsOnInteractionAtPath(subPath, interaction, context)) return true;
 					}
 				}
 				return false;
 			}
-			for (const getter of this.unmatchableGetters) {
-				if (getter.hasEffectsWhenAccessedAtPath(subPath, context)) {
+			for (const accessor of unmatchableAccessors) {
+				if (accessor.hasEffectsOnInteractionAtPath(subPath, interaction, context)) {
 					return true;
 				}
 			}
 		} else {
-			for (const getters of Object.values(this.gettersByKey).concat([this.unmatchableGetters])) {
-				for (const getter of getters) {
-					if (getter.hasEffectsWhenAccessedAtPath(subPath, context)) return true;
+			for (const accessors of [...accessorsByKey.values(), unmatchableAccessors]) {
+				for (const accessor of accessors) {
+					if (accessor.hasEffectsOnInteractionAtPath(subPath, interaction, context)) return true;
 				}
 			}
 		}
 		if (this.prototypeExpression) {
-			return this.prototypeExpression.hasEffectsWhenAccessedAtPath(path, context);
+			return this.prototypeExpression.hasEffectsOnInteractionAtPath(path, interaction, context);
 		}
 		return false;
 	}
 
-	hasEffectsWhenAssignedAtPath(path: ObjectPath, context: HasEffectsContext): boolean {
+	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren) {
+		this.included = true;
+		for (const property of this.allProperties) {
+			if (
+				includeChildrenRecursively ||
+				property.shouldBeIncluded(context) ||
+				this.alwaysIncludedProperties.has(property)
+			) {
+				property.include(context, includeChildrenRecursively);
+			}
+		}
+		this.prototypeExpression?.include(context, includeChildrenRecursively);
+	}
+
+	includePath(path: ObjectPath, context: InclusionContext) {
+		this.included = true;
+		for (const property of this.alwaysIncludedProperties) {
+			property.includePath(UNKNOWN_PATH, context);
+		}
+
+		if (path.length === 0) return;
 		const [key, ...subPath] = path;
-		if (path.length > 1) {
-			if (typeof key !== 'string') {
-				return true;
-			}
-			const expressionAtPath = this.getMemberExpression(key);
-			if (expressionAtPath) {
-				return expressionAtPath.hasEffectsWhenAssignedAtPath(subPath, context);
-			}
-			if (this.prototypeExpression) {
-				return this.prototypeExpression.hasEffectsWhenAssignedAtPath(path, context);
-			}
-			return true;
+		const [includedMembers, includedPath] = isConcreteKey(key)
+			? [
+					new Set([
+						...(this.propertiesAndGettersByKey.get(key) || this.unmatchablePropertiesAndGetters),
+						...(this.propertiesAndSettersByKey.get(key) || this.unmatchablePropertiesAndSetters)
+					]),
+					subPath
+				]
+			: [this.allProperties, UNKNOWN_PATH];
+		for (const property of includedMembers) {
+			property.includePath(includedPath, context);
 		}
-
-		if (this.hasUnknownDeoptimizedProperty) return true;
-		// We do not need to test for unknown properties as in that case, hasUnknownDeoptimizedProperty is true
-		if (typeof key === 'string') {
-			if (this.propertiesAndSettersByKey[key]) {
-				const setters = this.settersByKey[key];
-				if (setters) {
-					for (const setter of setters) {
-						if (setter.hasEffectsWhenAssignedAtPath(subPath, context)) return true;
-					}
-				}
-				return false;
-			}
-			for (const property of this.unmatchableSetters) {
-				if (property.hasEffectsWhenAssignedAtPath(subPath, context)) {
-					return true;
-				}
-			}
-		}
-		if (this.prototypeExpression) {
-			return this.prototypeExpression.hasEffectsWhenAssignedAtPath(path, context);
-		}
-		return false;
+		this.prototypeExpression?.includePath(path, context);
 	}
 
-	hasEffectsWhenCalledAtPath(
+	includeCallArgumentsWhenCalledAtPath(
 		path: ObjectPath,
-		callOptions: CallOptions,
-		context: HasEffectsContext
-	): boolean {
-		const key = path[0];
-		const expressionAtPath = this.getMemberExpression(key);
-		if (expressionAtPath) {
-			return expressionAtPath.hasEffectsWhenCalledAtPath(path.slice(1), callOptions, context);
+		interaction: NodeInteractionCalled,
+		context: InclusionContext
+	): void {
+		// Mirrors deoptimizeArgumentsOnInteractionAtPath, falling back to
+		// including all arguments when the exact property cannot be tracked
+		const [key, ...subPath] = path;
+		if (
+			this.hasLostTrack ||
+			this.hasUnknownDeoptimizedProperty ||
+			!isConcreteKey(key) ||
+			this.deoptimizedPaths.get(key) ||
+			(typeof key === 'string' && INTEGER_REG_EXP.test(key) && this.hasUnknownDeoptimizedInteger)
+		) {
+			includeInteraction(interaction, context);
+			return;
 		}
-		if (this.prototypeExpression) {
-			return this.prototypeExpression.hasEffectsWhenCalledAtPath(path, callOptions, context);
+		const properties = this.propertiesAndGettersByKey.get(key);
+		if (properties !== undefined) {
+			// This mirrors the "this" argument inclusion of includeInteraction
+			interaction.args[0]?.includePath(UNKNOWN_PATH, context);
+			for (const property of properties) {
+				property.includeCallArgumentsWhenCalledAtPath(subPath, interaction, context);
+			}
+			return;
 		}
-		return true;
+		if (
+			this.unmatchablePropertiesAndGetters.length > 0 ||
+			(typeof key === 'string' &&
+				INTEGER_REG_EXP.test(key) &&
+				this.unknownIntegerProps.length > 0) ||
+			!this.prototypeExpression
+		) {
+			includeInteraction(interaction, context);
+			return;
+		}
+		this.prototypeExpression.includeCallArgumentsWhenCalledAtPath(path, interaction, context);
 	}
 
-	private buildPropertyMaps(properties: ObjectProperty[]): void {
+	private buildPropertyMaps(properties: readonly ObjectProperty[]): void {
 		const {
 			allProperties,
+			alwaysIncludedProperties,
 			propertiesAndGettersByKey,
 			propertiesAndSettersByKey,
 			settersByKey,
 			gettersByKey,
 			unknownIntegerProps,
 			unmatchablePropertiesAndGetters,
+			unmatchablePropertiesAndSetters,
 			unmatchableGetters,
 			unmatchableSetters
 		} = this;
-		const unmatchablePropertiesAndSetters: ExpressionEntity[] = [];
 		for (let index = properties.length - 1; index >= 0; index--) {
 			const { key, kind, property } = properties[index];
 			allProperties.push(property);
-			if (typeof key !== 'string') {
+			if (isAnyWellKnown(key) && !TREE_SHAKEABLE_SYMBOLS.has(key)) {
+				// Never treeshake well-known symbols (unless Rollup can optimize them)
+				// They are most likely called implicitly by language semantics, don't get rid of them
+				alwaysIncludedProperties.add(property);
+				if (key === UnknownWellKnown) continue;
+			}
+
+			if (isConcreteKey(key)) {
+				if (kind === 'set') {
+					if (!propertiesAndSettersByKey.has(key)) {
+						propertiesAndSettersByKey.set(key, [property, ...unmatchablePropertiesAndSetters]);
+						settersByKey.set(key, [property, ...unmatchableSetters]);
+					}
+				} else if (kind === 'get') {
+					if (!propertiesAndGettersByKey.has(key)) {
+						propertiesAndGettersByKey.set(key, [property, ...unmatchablePropertiesAndGetters]);
+						gettersByKey.set(key, [property, ...unmatchableGetters]);
+					}
+				} else {
+					if (!propertiesAndSettersByKey.has(key)) {
+						propertiesAndSettersByKey.set(key, [property, ...unmatchablePropertiesAndSetters]);
+					}
+					if (!propertiesAndGettersByKey.has(key)) {
+						propertiesAndGettersByKey.set(key, [property, ...unmatchablePropertiesAndGetters]);
+					}
+				}
+			} else {
 				if (key === UnknownInteger) {
 					unknownIntegerProps.push(property);
 					continue;
@@ -383,72 +512,55 @@ export class ObjectEntity extends ExpressionEntity {
 				if (kind === 'get') unmatchableGetters.push(property);
 				if (kind !== 'get') unmatchablePropertiesAndSetters.push(property);
 				if (kind !== 'set') unmatchablePropertiesAndGetters.push(property);
-			} else {
-				if (kind === 'set') {
-					if (!propertiesAndSettersByKey[key]) {
-						propertiesAndSettersByKey[key] = [property, ...unmatchablePropertiesAndSetters];
-						settersByKey[key] = [property, ...unmatchableSetters];
-					}
-				} else if (kind === 'get') {
-					if (!propertiesAndGettersByKey[key]) {
-						propertiesAndGettersByKey[key] = [property, ...unmatchablePropertiesAndGetters];
-						gettersByKey[key] = [property, ...unmatchableGetters];
-					}
-				} else {
-					if (!propertiesAndSettersByKey[key]) {
-						propertiesAndSettersByKey[key] = [property, ...unmatchablePropertiesAndSetters];
-					}
-					if (!propertiesAndGettersByKey[key]) {
-						propertiesAndGettersByKey[key] = [property, ...unmatchablePropertiesAndGetters];
-					}
-				}
 			}
 		}
 	}
 
 	private deoptimizeCachedEntities() {
-		for (const expressionsToBeDeoptimized of Object.values(this.expressionsToBeDeoptimizedByKey)) {
+		for (const expressionsToBeDeoptimized of this.expressionsToBeDeoptimizedByKey.values()) {
 			for (const expression of expressionsToBeDeoptimized) {
 				expression.deoptimizeCache();
 			}
 		}
-		for (const expression of this.thisParametersToBeDeoptimized) {
+		for (const expression of this.additionalExpressionsToBeDeoptimized) {
 			expression.deoptimizePath(UNKNOWN_PATH);
 		}
 	}
 
 	private deoptimizeCachedIntegerEntities() {
-		for (const [key, expressionsToBeDeoptimized] of Object.entries(
-			this.expressionsToBeDeoptimizedByKey
-		)) {
-			if (INTEGER_REG_EXP.test(key)) {
+		for (const [
+			key,
+			expressionsToBeDeoptimized
+		] of this.expressionsToBeDeoptimizedByKey.entries()) {
+			if (typeof key === 'string' && INTEGER_REG_EXP.test(key)) {
 				for (const expression of expressionsToBeDeoptimized) {
 					expression.deoptimizeCache();
 				}
 			}
 		}
-		for (const expression of this.thisParametersToBeDeoptimized) {
+		for (const expression of this.additionalExpressionsToBeDeoptimized) {
 			expression.deoptimizePath(UNKNOWN_INTEGER_PATH);
 		}
 	}
 
 	private getMemberExpression(key: ObjectPathKey): ExpressionEntity | null {
 		if (
+			this.hasLostTrack ||
 			this.hasUnknownDeoptimizedProperty ||
-			typeof key !== 'string' ||
-			(this.hasUnknownDeoptimizedInteger && INTEGER_REG_EXP.test(key)) ||
-			this.deoptimizedPaths[key]
+			!isConcreteKey(key) ||
+			(this.hasUnknownDeoptimizedInteger && typeof key === 'string' && INTEGER_REG_EXP.test(key)) ||
+			this.deoptimizedPaths.get(key)
 		) {
 			return UNKNOWN_EXPRESSION;
 		}
-		const properties = this.propertiesAndGettersByKey[key];
+		const properties = this.propertiesAndGettersByKey.get(key);
 		if (properties?.length === 1) {
 			return properties[0];
 		}
 		if (
 			properties ||
 			this.unmatchablePropertiesAndGetters.length > 0 ||
-			(this.unknownIntegerProps.length && INTEGER_REG_EXP.test(key))
+			(this.unknownIntegerProps.length > 0 && typeof key === 'string' && INTEGER_REG_EXP.test(key))
 		) {
 			return UNKNOWN_EXPRESSION;
 		}
@@ -459,13 +571,15 @@ export class ObjectEntity extends ExpressionEntity {
 		key: ObjectPathKey,
 		origin: DeoptimizableEntity
 	): ExpressionEntity | null {
-		if (typeof key !== 'string') {
+		if (!isConcreteKey(key)) {
 			return UNKNOWN_EXPRESSION;
 		}
 		const expression = this.getMemberExpression(key);
 		if (!(expression === UNKNOWN_EXPRESSION || this.immutable)) {
-			const expressionsToBeDeoptimized = (this.expressionsToBeDeoptimizedByKey[key] =
-				this.expressionsToBeDeoptimizedByKey[key] || []);
+			let expressionsToBeDeoptimized = this.expressionsToBeDeoptimizedByKey.get(key);
+			if (!expressionsToBeDeoptimized) {
+				this.expressionsToBeDeoptimizedByKey.set(key, (expressionsToBeDeoptimized = []));
+			}
 			expressionsToBeDeoptimized.push(origin);
 		}
 		return expression;

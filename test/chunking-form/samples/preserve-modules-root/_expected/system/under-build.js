@@ -1,17 +1,16 @@
-System.register(['./custom_modules/@my-scope/my-base-pkg/index.js', './_virtual/index.js_commonjs-exports.js'], (function (exports) {
+System.register(['./_virtual/_commonjsHelpers.js', './under-build2.js'], (function (exports) {
 	'use strict';
-	var myBasePkg;
+	var getDefaultExportFromCjs, requireUnderBuild;
 	return {
-		setters: [function () {}, function (module) {
-			myBasePkg = module.__exports;
+		setters: [function (module) {
+			getDefaultExportFromCjs = module.getDefaultExportFromCjs;
+		}, function (module) {
+			requireUnderBuild = module.__require;
 		}],
 		execute: (function () {
 
-			const base = myBasePkg;
-
-			var underBuild = exports('default', {
-				base
-			});
+			var underBuildExports = requireUnderBuild();
+			var underBuild = exports("default", /*@__PURE__*/getDefaultExportFromCjs(underBuildExports));
 
 		})
 	};

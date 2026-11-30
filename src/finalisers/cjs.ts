@@ -1,10 +1,11 @@
-import { Bundle, Bundle as MagicStringBundle } from 'magic-string';
-import { ChunkDependencies } from '../Chunk';
-import { NormalizedOutputOptions } from '../rollup/types';
-import { GenerateCodeSnippets } from '../utils/generateCodeSnippets';
+import type { Bundle as MagicStringBundle } from 'magic-string';
+import type { ChunkDependency } from '../Chunk';
+import type { NormalizedOutputOptions } from '../rollup/types';
+import type { GenerateCodeSnippets } from '../utils/generateCodeSnippets';
+import type { FinaliserOptions } from './index';
 import { getExportBlock, getNamespaceMarkers } from './shared/getExportBlock';
 import getInteropBlock from './shared/getInteropBlock';
-import { FinaliserOptions } from './index';
+import throwOnPhase from './shared/throwOnPhase';
 
 export default function cjs(
 	magicString: MagicStringBundle,
@@ -12,7 +13,9 @@ export default function cjs(
 		accessedGlobals,
 		dependencies,
 		exports,
+		hasDefaultExport,
 		hasExports,
+		id,
 		indent: t,
 		intro,
 		isEntryFacade,
@@ -27,19 +30,20 @@ export default function cjs(
 		externalLiveBindings,
 		freeze,
 		interop,
-		namespaceToStringTag,
+		generatedCode: { symbols },
+		reexportProtoFromExternal,
 		strict
 	}: NormalizedOutputOptions
-): Bundle {
+): void {
+	throwOnPhase('cjs', id, dependencies);
 	const { _, n } = snippets;
 
 	const useStrict = strict ? `'use strict';${n}${n}` : '';
 	let namespaceMarkers = getNamespaceMarkers(
 		namedExportsMode && hasExports,
-		isEntryFacade && esModule,
-		isModuleFacade && namespaceToStringTag,
-		_,
-		n
+		isEntryFacade && (esModule === true || (esModule === 'if-default-prop' && hasDefaultExport)),
+		isModuleFacade && symbols,
+		snippets
 	);
 	if (namespaceMarkers) {
 		namespaceMarkers += n + n;
@@ -50,7 +54,7 @@ export default function cjs(
 		interop,
 		externalLiveBindings,
 		freeze,
-		namespaceToStringTag,
+		symbols,
 		accessedGlobals,
 		t,
 		snippets
@@ -66,30 +70,31 @@ export default function cjs(
 		snippets,
 		t,
 		externalLiveBindings,
+		reexportProtoFromExternal,
 		`module.exports${_}=${_}`
 	);
 
-	return magicString.append(`${exportBlock}${outro}`);
+	magicString.append(`${exportBlock}${outro}`);
 }
 
 function getImportBlock(
-	dependencies: ChunkDependencies,
+	dependencies: readonly ChunkDependency[],
 	{ _, cnst, n }: GenerateCodeSnippets,
 	compact: boolean
 ): string {
 	let importBlock = '';
 	let definingVariable = false;
-	for (const { id, name, reexports, imports } of dependencies) {
+	for (const { importPath, name, reexports, imports } of dependencies) {
 		if (!reexports && !imports) {
 			if (importBlock) {
 				importBlock += compact && !definingVariable ? ',' : `;${n}`;
 			}
 			definingVariable = false;
-			importBlock += `require('${id}')`;
+			importBlock += `require('${importPath}')`;
 		} else {
 			importBlock += compact && definingVariable ? ',' : `${importBlock ? `;${n}` : ''}${cnst} `;
 			definingVariable = true;
-			importBlock += `${name}${_}=${_}require('${id}')`;
+			importBlock += `${name}${_}=${_}require('${importPath}')`;
 		}
 	}
 	if (importBlock) {
