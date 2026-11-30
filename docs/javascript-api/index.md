@@ -16,6 +16,29 @@ On a `bundle` object, you can call `bundle.generate` multiple times with differe
 
 Once you're finished with the `bundle` object, you should call `bundle.close()`, which will let plugins clean up their external processes or services via the [`closeBundle`](../plugin-development/index.md#closebundle) hook.
 
+Unlike a configuration file, which can contain both input and output options in a single object, the JavaScript API [separates these options](../command-line-interface/index.md#differences-to-the-javascript-api). `rollup` ignores the configuration file’s `output` option. Pass input options to `rollup`, then pass a separate output options object to each call to `bundle.generate` or `bundle.write`.
+
+For example, to write a regular bundle and a minified bundle from an input that produces a single chunk, install `@rollup/plugin-terser` and use an [output plugin](../configuration-options/index.md#output-plugins) for the minified output only:
+
+```js twoslash
+import { rollup } from 'rollup';
+import terser from '@rollup/plugin-terser';
+
+const bundle = await rollup({ input: 'main.js' });
+try {
+	await bundle.write({ file: 'dist/bundle.js', format: 'es' });
+	await bundle.write({
+		file: 'dist/bundle.min.js',
+		format: 'es',
+		plugins: [terser()]
+	});
+} finally {
+	await bundle.close();
+}
+```
+
+For inputs that produce multiple chunks, use [`output.dir`](../configuration-options/index.md#output-dir) instead of `output.file`, with a different output directory for each version.
+
 If an error occurs at either stage, it will return a Promise rejected with an Error, which you can identify via their `code` property. Besides `code` and `message`, many errors have additional properties you can use for custom reporting, see [`utils/logs.ts`](https://github.com/rollup/rollup/blob/master/src/utils/logs.ts) for a complete list of errors and logs together with their codes and properties.
 
 <!-- prettier-ignore-start -->
