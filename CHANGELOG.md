@@ -1,5 +1,18 @@
 # rollup changelog
 
+## 4.69.1
+
+_2026-11-30_
+
+### Bug Fixes
+
+- Avoid cycles involving awaited top-level imports when using `experimentalMinChunkSize` (#6656)
+
+### Pull Requests
+
+- [#6656](https://github.com/rollup/rollup/pull/6656): Avoid awaited import cycles when merging small chunks (@manav4u, @lukastaegert)
+- [#6708](https://github.com/rollup/rollup/pull/6708): docs: clarify how to check internal documentation links (@jepharaujo)
+
 ## 4.69.0
 
 _2026-11-29_
