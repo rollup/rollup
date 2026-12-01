@@ -35,21 +35,6 @@
       "madeAt": 1793458705088,
       "expiresAt": 1798000000000
     },
-    "1244013|mocha>diff>glob": {
-      "decision": "ignore",
-      "madeAt": 1793942991011,
-      "expiresAt": 1798000000000
-    },
-    "1244013|nyc>glob": {
-      "decision": "ignore",
-      "madeAt": 1793942991011,
-      "expiresAt": 1798000000000
-    },
-    "1244013|test-exclude>glob": {
-      "decision": "ignore",
-      "madeAt": 1793942991011,
-      "expiresAt": 1798000000000
-    },
     "1244623|mocha>diff>glob>minimatch": {
       "decision": "ignore",
       "madeAt": 1795094687863,
@@ -74,6 +59,36 @@
       "decision": "ignore",
       "madeAt": 1795094687863,
       "expiresAt": 1797686673943
+    },
+    "1250742|mocha>diff>glob": {
+      "decision": "ignore",
+      "madeAt": 1796101574799,
+      "expiresAt": 1798693558336
+    },
+    "1250742|nyc>glob": {
+      "decision": "ignore",
+      "madeAt": 1796101574799,
+      "expiresAt": 1798693558336
+    },
+    "1250742|test-exclude>glob": {
+      "decision": "ignore",
+      "madeAt": 1796101574799,
+      "expiresAt": 1798693558336
+    },
+    "1250818|mocha>diff>glob": {
+      "decision": "ignore",
+      "madeAt": 1796101576845,
+      "expiresAt": 1798693558336
+    },
+    "1250818|nyc>glob": {
+      "decision": "ignore",
+      "madeAt": 1796101576845,
+      "expiresAt": 1798693558336
+    },
+    "1250818|test-exclude>glob": {
+      "decision": "ignore",
+      "madeAt": 1796101576845,
+      "expiresAt": 1798693558336
     }
   },
   "rules": {},
