@@ -1,5 +1,19 @@
 # rollup changelog
 
+## 4.69.2
+
+_2026-12-01_
+
+### Bug Fixes
+
+- Improve startup performance for non-MinGW Windows builds (#6709)
+
+### Pull Requests
+
+- [#6709](https://github.com/rollup/rollup/pull/6709): Only probe for MinGW when loading the Windows x64 binding (@marcpems, @lukastaegert)
+- [#6710](https://github.com/rollup/rollup/pull/6710): Add a Security page documenting the limits of our guarantees (@lukastaegert)
+- [#6711](https://github.com/rollup/rollup/pull/6711): docs: illustrate multiple outputs with the JavaScript API (@lxj808624, @lukastaegert)
+
 ## 4.69.1
 
 _2026-11-30_
