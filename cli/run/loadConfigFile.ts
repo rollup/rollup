@@ -11,6 +11,7 @@ import type {
 	MergedRollupOptions
 } from '../../src/rollup/types';
 import { bold } from '../../src/utils/colors';
+import { escapeId } from '../../src/utils/escapeId';
 import {
 	error,
 	logCannotBundleConfigAsEsm,
@@ -144,16 +145,19 @@ async function loadTranspiledConfigFile(
 				name: 'transpile-import-meta',
 				resolveImportMeta(property, { moduleId }) {
 					if (property === 'url') {
-						return `'${pathToFileURL(moduleId).href}'`;
+						return `'${escapeId(pathToFileURL(moduleId).href)}'`;
 					}
 					if (property == 'filename') {
-						return `'${moduleId}'`;
+						return `'${escapeId(moduleId)}'`;
 					}
 					if (property == 'dirname') {
-						return `'${path.dirname(moduleId)}'`;
+						return `'${escapeId(path.dirname(moduleId))}'`;
 					}
 					if (property == null) {
-						return `{url:'${pathToFileURL(moduleId).href}', filename: '${moduleId}', dirname: '${path.dirname(moduleId)}'}`;
+						const filename = escapeId(moduleId);
+						const dirname = escapeId(path.dirname(moduleId));
+						const url = escapeId(pathToFileURL(moduleId).href);
+						return `{url:'${url}', filename: '${filename}', dirname: '${dirname}'}`;
 					}
 				}
 			}
