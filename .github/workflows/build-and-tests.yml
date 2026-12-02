@@ -113,8 +113,11 @@ jobs:
             target: x86_64-unknown-linux-gnu
             cross: napi
             env:
-              # As host and target match, cc ignores the napi cross compiler and uses the runner's
-              # gcc, which defaults to x86-64-v3 on Ubuntu 26.04
+              # --use-napi-cross exports CC_<target> pointing at the manylinux toolchain's GCC 4.8.5,
+              # which lacks the C11 atomics mimalloc needs. Use the runner gcc (x86-64-v3 by default
+              # on Ubuntu 26.04) for C code and take only the linker from the toolchain.
+              CC_x86_64_unknown_linux_gnu: /usr/bin/gcc
+              CXX_x86_64_unknown_linux_gnu: /usr/bin/g++
               CFLAGS_x86_64_unknown_linux_gnu: -march=x86-64
           - host: ubuntu-latest
             target: x86_64-unknown-linux-musl
