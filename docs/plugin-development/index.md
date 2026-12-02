@@ -145,7 +145,7 @@ Instead of a function, hooks can also be objects. In that case, the actual hook 
   }
   ```
 
-- `filter`<br> Run this plugin hook only when the specified filter returns true. This property is only available for `resolveId`, `load`, `transform`. The `code` filter is only available for `transform` hook. The `id` filter supports [picomatch patterns](https://github.com/micromatch/picomatch#globbing-features) except for `resolveId` hook. Relative `id` patterns for `load` and `transform` are resolved against the current working directory (`/` in the browser build), unless they start with `**`.
+- `filter`<br> Run this plugin hook only when the specified filter returns true. This property is only available for `resolveId`, `load`, `transform`. The `code` filter is only available for `transform` hook. The `id` filter supports [picomatch patterns](https://github.com/micromatch/picomatch#globbing-features) except for `resolveId` hook. For `load` and `transform`, the `id` filter is matched against the [`rawId`](#module-identity), i.e. the module id without encoded import attributes, while `resolveId` filters are matched against the import specifier. Use `options.attributes` in the handler to distinguish imports with different attributes. Relative `id` patterns for `load` and `transform` are resolved against the current working directory (`/` in the browser build), unless they start with `**`.
 
   ```ts
   type StringOrRegExp = string | RegExp;
@@ -2489,8 +2489,8 @@ function transformCodePlugin(options = {}) {
 
 	return {
 		name: 'transform-code',
-		transform(code, id) {
-			if (!filter(id)) return;
+		transform(code, id, { rawId }) {
+			if (!filter(rawId)) return;
 
 			// proceed with the transformation...
 			return {
