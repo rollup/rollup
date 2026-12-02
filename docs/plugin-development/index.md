@@ -2645,8 +2645,6 @@ Internally, Rollup tracks three different identifiers for each module:
 
 Because the `importer` parameter may contain the `?attributes=` suffix, plugins that compare, parse, or pattern-match the importer should prefer the `importerRawId` option (which is always the id without attributes) when they need the underlying file or virtual id. Use `importerAttributes` to get the importing module's own import attributes.
 
-The `id` filter of object-form [`load`](#load) and [`transform`](#transform) hooks is matched against the `rawId` as well, so patterns like `**/*.json` also match modules that are imported with attributes.
-
 ::: warning Do not use `?attributes=` in your own module ids
 
 Module ids that your plugin creates itself, e.g. for virtual modules returned from [`resolveId`](#resolveid), must not contain an `attributes` search parameter (use a different name such as `?my-plugin=...` for plugin-specific metadata), as Rollup would mistake them for composite ids. This does not apply to ids that Rollup produced, such as `moduleInfo.id`, which can be passed as they are to e.g. [`this.load`](#this-load) or [`this.emitFile`](#this-emitfile). :::
