@@ -75,13 +75,16 @@ exports.createDeferred = function createDeferred() {
 	return { promise, resolve };
 };
 
-function normaliseError(error) {
+function normaliseError(error, expected) {
 	if (!error) {
 		throw new Error(`Expected an error but got ${JSON.stringify(error)}`);
 	}
 	const clone = { ...error, message: error.message };
 	delete clone.stack;
 	delete clone.toString;
+	if (!Object.hasOwn(expected, 'originalMessage')) {
+		delete clone.originalMessage;
+	}
 	if (clone.watchFiles) {
 		clone.watchFiles.sort();
 	}
@@ -89,7 +92,7 @@ function normaliseError(error) {
 		clone.frame = clone.frame.replace(/\s+$/gm, '');
 	}
 	if (clone.cause) {
-		clone.cause = normaliseError(clone.cause);
+		clone.cause = normaliseError(clone.cause, expected.cause || {});
 	}
 	return clone;
 }
@@ -99,7 +102,7 @@ function normaliseError(error) {
  * @param {RollupError} expected
  */
 exports.compareError = function compareError(actual, expected) {
-	actual = normaliseError(actual);
+	actual = normaliseError(actual, expected);
 	if (expected.frame) {
 		expected.frame = deindent(expected.frame);
 	}
@@ -114,19 +117,19 @@ exports.compareError = function compareError(actual, expected) {
  * @param {(RollupLog & {level: LogLevel})[]} expected
  */
 exports.compareLogs = function compareLogs(actual, expected) {
-	const normalizedActual = actual.map(normaliseError);
-	const sortedActual = normalizedActual.sort(sortLogs);
+	const sortedExpected = [...expected].sort(sortLogs);
+	const normalizedActual = [...actual]
+		.sort(sortLogs)
+		.map((log, index) => normaliseError(log, sortedExpected[index] || {}));
 	try {
 		assert.deepEqual(
-			sortedActual,
-			expected
-				.map(warning => {
-					if (warning.frame) {
-						warning.frame = deindent(warning.frame);
-					}
-					return warning;
-				})
-				.sort(sortLogs)
+			normalizedActual,
+			sortedExpected.map(warning => {
+				if (warning.frame) {
+					warning.frame = deindent(warning.frame);
+				}
+				return warning;
+			})
 		);
 	} catch (error) {
 		console.log('Actual logs:', JSON.stringify(normalizedActual));

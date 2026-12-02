@@ -19,15 +19,29 @@ module.exports = defineTest({
 		assert.deepEqual(logs, [
 			['warn', { message: 'onLog-warn' }],
 			['console-warn', 'onLogOption-warn'],
-			['warn', { message: '[plugin test] options-warn', code: 'PLUGIN_WARNING', plugin: 'test' }],
 			[
 				'warn',
-				{ message: '[plugin test] buildStart-warn', code: 'PLUGIN_WARNING', plugin: 'test' }
+				{
+					originalMessage: 'options-warn',
+					message: '[plugin test] options-warn',
+					code: 'PLUGIN_WARNING',
+					plugin: 'test'
+				}
+			],
+			[
+				'warn',
+				{
+					originalMessage: 'buildStart-warn',
+					message: '[plugin test] buildStart-warn',
+					code: 'PLUGIN_WARNING',
+					plugin: 'test'
+				}
 			],
 			['warn', { message: 'buildStart-options-warn' }],
 			[
 				'warn',
 				{
+					originalMessage: 'transform-warn',
 					message: '[plugin test] main.js: transform-warn',
 					id: ID_MAIN,
 					hook: 'transform',
@@ -40,6 +54,8 @@ module.exports = defineTest({
 				{
 					code: 'EVAL',
 					id: ID_MAIN,
+					originalMessage:
+						'Use of eval in "main.js" is strongly discouraged as it poses security risks and may cause issues with minification.',
 					message:
 						'main.js (1:0): Use of eval in "main.js" is strongly discouraged as it poses security risks and may cause issues with minification.',
 					url: 'https://rollupjs.org/troubleshooting/#avoiding-eval',

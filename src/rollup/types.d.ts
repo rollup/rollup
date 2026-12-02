@@ -50,6 +50,7 @@ export interface RollupLog {
 	message: string;
 	meta?: any | undefined;
 	names?: string[] | undefined;
+	originalMessage?: string | undefined;
 	plugin?: string | undefined;
 	pluginCode?: unknown | undefined;
 	pos?: number | undefined;

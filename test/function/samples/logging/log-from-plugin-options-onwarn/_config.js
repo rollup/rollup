@@ -17,6 +17,7 @@ module.exports = defineTest({
 			[
 				'onwarn',
 				{
+					originalMessage: 'warnLog',
 					message: '[plugin fooPlugin] fooFile (1:2): warnLog',
 					plugin: 'fooPlugin',
 					loc: { file: 'fooFile', line: 1, column: 2 }
