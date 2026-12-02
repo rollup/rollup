@@ -1,5 +1,17 @@
 # rollup changelog
 
+## 4.69.3
+
+_2026-12-02_
+
+### Bug Fixes
+
+- Support config file paths with quotes and special characters in transpiled config files (#6712)
+
+### Pull Requests
+
+- [#6712](https://github.com/rollup/rollup/pull/6712): Escape config file paths in transpiled import.meta (@lukastaegert)
+
 ## 4.69.2
 
 _2026-12-01_
