@@ -57,7 +57,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 
 ##### Module Identity
 
-- The `id` of a module with import attributes now encodes the attributes as a URL search parameter, e.g. `/src/data.json?attributes=%7B%22type%22%3A%22json%22%7D`; the id without the encoded attributes is available as the new `rawId` property of `ModuleInfo`; plugins that match on the id of a module need to account for the encoded attributes, e.g. by matching on `rawId` in the handler or by allowing a query suffix in the `id` filter of `load`/`transform` hooks, e.g. `/\.json($|\?)/` (#6266)
+- The `id` of a module with import attributes now encodes the attributes as a URL search parameter, e.g. `/src/data.json?attributes=%7B%22type%22%3A%22json%22%7D`; the id without the encoded attributes is available as the new `rawId` property of `ModuleInfo`; the `id` filter of `load`/`transform` hooks matches against `rawId`, but plugins that match on the id of a module in their handlers need to account for the encoded attributes, e.g. by using `rawId` instead (#6266, #6713)
 - The `attributes` property has been moved from `ModuleOptions` to `ModuleInfo` (#6266)
 
 ##### Hook Options
