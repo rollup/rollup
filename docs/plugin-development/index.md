@@ -145,7 +145,7 @@ Instead of a function, hooks can also be objects. In that case, the actual hook 
   }
   ```
 
-- `filter`<br> Run this plugin hook only when the specified filter returns true. This property is only available for `resolveId`, `load`, `transform`. The `code` filter is only available for `transform` hook. The `id` filter supports [picomatch patterns](https://github.com/micromatch/picomatch#globbing-features) except for `resolveId` hook.
+- `filter`<br> Run this plugin hook only when the specified filter returns true. This property is only available for `resolveId`, `load`, `transform`. The `code` filter is only available for `transform` hook. The `id` filter supports [picomatch patterns](https://github.com/micromatch/picomatch#globbing-features) except for `resolveId` hook. For `load` and `transform`, the `id` filter is matched against the [`rawId`](#module-identity), i.e. the module id without encoded import attributes, while `resolveId` filters are matched against the import specifier. Use `options.attributes` in the handler to distinguish imports with different attributes.
 
   ```ts
   type StringOrRegExp = string | RegExp;
@@ -2489,8 +2489,8 @@ function transformCodePlugin(options = {}) {
 
 	return {
 		name: 'transform-code',
-		transform(code, id) {
-			if (!filter(id)) return;
+		transform(code, id, { rawId }) {
+			if (!filter(rawId)) return;
 
 			// proceed with the transformation...
 			return {
@@ -2644,6 +2644,8 @@ Internally, Rollup tracks three different identifiers for each module:
 - **`id`**: the composite module identifier (also called composite id) Rollup uses internally, derived from `rawId` and `attributes` as described above, so importing the same `rawId` with different `attributes` yields different `id` values and thus different modules. It appears in [`moduleInfo.id`](#this-getmoduleinfo), `moduleInfo.importers` and `moduleInfo.dynamicImporters`, `importedIds` / `dynamicallyImportedIds` as well as the `id` of the entries of `importedIdResolutions` / `dynamicallyImportedIdResolutions`, `moduleIds` on the output chunk (see [`generateBundle`](#generatebundle)), and in error and warning messages. It is also what the `importer` parameter of the [`resolveId`](#resolveid) and [`resolveDynamicImport`](#resolvedynamicimport) hooks receives for modules that were themselves imported with attributes.
 
 Because the `importer` parameter may contain the `?attributes=` suffix, plugins that compare, parse, or pattern-match the importer should prefer the `importerRawId` option (which is always the id without attributes) when they need the underlying file or virtual id. Use `importerAttributes` to get the importing module's own import attributes.
+
+The `id` filter of object-form [`load`](#load) and [`transform`](#transform) hooks is matched against the `rawId` as well, so patterns like `**/*.json` also match modules that are imported with attributes.
 
 ::: warning Do not use `?attributes=` in your own module ids
 

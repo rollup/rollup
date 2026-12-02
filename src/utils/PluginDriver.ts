@@ -337,16 +337,25 @@ export class PluginDriver {
 				const compiledFilter = getOrCreate(this.compiledPluginFilters.transformFilter, filter, () =>
 					createFilterForTransform(filter.id, filter.code)
 				);
-				if (compiledFilter && !compiledFilter(hookParameters[1], hookParameters[0])) {
+				if (compiledFilter && !compiledFilter(hookParameters[2].rawId, hookParameters[0])) {
 					return Promise.resolve();
 				}
-			} else if (hookName === 'resolveId' || hookName === 'load') {
+			} else if (hookName === 'resolveId') {
 				const filter = hook.filter;
-				const hookParameters = parameters as Parameters<FunctionPluginHooks['load' | 'resolveId']>;
+				const hookParameters = parameters as Parameters<FunctionPluginHooks['resolveId']>;
 				const compiledFilter = getOrCreate(this.compiledPluginFilters.idOnlyFilter, filter, () =>
 					createFilterForId(filter.id)
 				);
 				if (compiledFilter && !compiledFilter(hookParameters[0])) {
+					return Promise.resolve();
+				}
+			} else if (hookName === 'load') {
+				const filter = hook.filter;
+				const hookParameters = parameters as Parameters<FunctionPluginHooks['load']>;
+				const compiledFilter = getOrCreate(this.compiledPluginFilters.idOnlyFilter, filter, () =>
+					createFilterForId(filter.id)
+				);
+				if (compiledFilter && !compiledFilter(hookParameters[1].rawId)) {
 					return Promise.resolve();
 				}
 			}
