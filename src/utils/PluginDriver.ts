@@ -340,22 +340,16 @@ export class PluginDriver {
 				if (compiledFilter && !compiledFilter(hookParameters[2].rawId, hookParameters[0])) {
 					return Promise.resolve();
 				}
-			} else if (hookName === 'resolveId') {
+			} else if (hookName === 'resolveId' || hookName === 'load') {
 				const filter = hook.filter;
-				const hookParameters = parameters as Parameters<FunctionPluginHooks['resolveId']>;
 				const compiledFilter = getOrCreate(this.compiledPluginFilters.idOnlyFilter, filter, () =>
 					createFilterForId(filter.id)
 				);
-				if (compiledFilter && !compiledFilter(hookParameters[0])) {
-					return Promise.resolve();
-				}
-			} else if (hookName === 'load') {
-				const filter = hook.filter;
-				const hookParameters = parameters as Parameters<FunctionPluginHooks['load']>;
-				const compiledFilter = getOrCreate(this.compiledPluginFilters.idOnlyFilter, filter, () =>
-					createFilterForId(filter.id)
-				);
-				if (compiledFilter && !compiledFilter(hookParameters[1].rawId)) {
+				const idToMatch =
+					hookName === 'resolveId'
+						? (parameters as Parameters<FunctionPluginHooks['resolveId']>)[0]
+						: (parameters as Parameters<FunctionPluginHooks['load']>)[1].rawId;
+				if (compiledFilter && !compiledFilter(idToMatch)) {
 					return Promise.resolve();
 				}
 			}
