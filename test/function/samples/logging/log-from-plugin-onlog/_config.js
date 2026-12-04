@@ -16,6 +16,7 @@ module.exports = defineTest({
 				'onLog',
 				'warn',
 				{
+					originalMessage: 'warnLog',
 					message: '[plugin test] warnLog',
 					pluginCode: 'PLUGIN_CODE',
 					binding: 'foo',
@@ -26,12 +27,18 @@ module.exports = defineTest({
 			[
 				'onLog',
 				'warn',
-				{ message: '[plugin test] warnString', code: 'PLUGIN_WARNING', plugin: 'test' }
+				{
+					originalMessage: 'warnString',
+					message: '[plugin test] warnString',
+					code: 'PLUGIN_WARNING',
+					plugin: 'test'
+				}
 			],
 			[
 				'onLog',
 				'info',
 				{
+					originalMessage: 'infoLog',
 					message: '[plugin test] infoLog',
 					pluginCode: 'PLUGIN_CODE',
 					binding: 'foo',
@@ -42,12 +49,18 @@ module.exports = defineTest({
 			[
 				'onLog',
 				'info',
-				{ message: '[plugin test] infoString', code: 'PLUGIN_LOG', plugin: 'test' }
+				{
+					originalMessage: 'infoString',
+					message: '[plugin test] infoString',
+					code: 'PLUGIN_LOG',
+					plugin: 'test'
+				}
 			],
 			[
 				'onLog',
 				'debug',
 				{
+					originalMessage: 'debugLog',
 					message: '[plugin test] debugLog',
 					pluginCode: 'PLUGIN_CODE',
 					binding: 'foo',
@@ -58,7 +71,12 @@ module.exports = defineTest({
 			[
 				'onLog',
 				'debug',
-				{ message: '[plugin test] debugString', code: 'PLUGIN_LOG', plugin: 'test' }
+				{
+					originalMessage: 'debugString',
+					message: '[plugin test] debugString',
+					code: 'PLUGIN_LOG',
+					plugin: 'test'
+				}
 			]
 		]);
 	},

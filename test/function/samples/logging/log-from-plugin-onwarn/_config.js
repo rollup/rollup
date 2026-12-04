@@ -15,6 +15,7 @@ module.exports = defineTest({
 			[
 				'onwarn',
 				{
+					originalMessage: 'warnLog',
 					message: '[plugin test] warnLog',
 					pluginCode: 'PLUGIN_CODE',
 					binding: 'foo',
@@ -22,7 +23,15 @@ module.exports = defineTest({
 					plugin: 'test'
 				}
 			],
-			['onwarn', { message: '[plugin test] warnString', code: 'PLUGIN_WARNING', plugin: 'test' }],
+			[
+				'onwarn',
+				{
+					originalMessage: 'warnString',
+					message: '[plugin test] warnString',
+					code: 'PLUGIN_WARNING',
+					plugin: 'test'
+				}
+			],
 			['info', '[plugin test] infoLog'],
 			['info', '[plugin test] infoString'],
 			['debug', '[plugin test] debugLog'],
