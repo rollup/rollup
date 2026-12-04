@@ -260,7 +260,9 @@ describe('code editor', () => {
 
 	it('drops the ranges of a removed statement with its block', () => {
 		const { ast, codeEditor } = parseAst(code, { codeEditor: true });
-		const ifStatement = ast.body[1].body.body[0];
+		const ifStatement =
+			/** @type {{ body: { body: readonly { end: number, start: number }[] } }} */ (ast.body[1])
+				.body.body[0];
 		codeEditor.remove(ifStatement.start, ifStatement.end);
 		const map = codeEditor.generateMap({ scopes: true });
 		const { generatedRanges, names, originalScopes } = decodeScopes(map);
