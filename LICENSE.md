@@ -377,7 +377,7 @@ By: Marshall Pierce
 Repository: https://github.com/marshallpierce/rust-base64
 License text: see Apache-2.0 below, see MIT (1) below
 
-> Copyright (c) 2015 Alice Maz
+> Copyright (c) 2025 Alice Maz, Marshall Pierce
 
 ---------------------------------------
 
@@ -433,16 +433,6 @@ License text: see Apache-2.0 below, see MIT (1) below
 > https://opensource.org/licenses/MIT)
 > 
 > at your option.
-
----------------------------------------
-
-## bumpalo
-License: MIT OR Apache-2.0
-By: Nick Fitzgerald
-Repository: https://github.com/fitzgen/bumpalo
-License text: see Apache-2.0 below, see MIT (1) below
-
-> Copyright (c) 2019 Nick Fitzgerald
 
 ---------------------------------------
 
@@ -1243,14 +1233,6 @@ License text: see Apache-2.0 below, see MIT (1) below
 
 ---------------------------------------
 
-## ryu
-License: Apache-2.0 OR BSL-1.0
-By: David Tolnay
-Repository: https://github.com/dtolnay/ryu
-License text: see Apache-2.0 below, see BSL-1.0 below
-
----------------------------------------
-
 ## ryu-js
 License: Apache-2.0 OR BSL-1.0
 By: David Tolnay, boa-dev
@@ -1365,14 +1347,6 @@ Repository: https://github.com/nvzqz/static-assertions-rs
 License text: see Apache-2.0 below, see MIT (1) below
 
 > Copyright (c) 2017 Nikolai Vazquez
-
----------------------------------------
-
-## swc_allocator
-License: Apache-2.0
-By: 강동윤
-Repository: https://github.com/swc-project/swc.git
-License text: see Apache-2.0 below
 
 ---------------------------------------
 
