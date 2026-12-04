@@ -1,5 +1,24 @@
 # rollup changelog
 
+## 4.70.0
+
+_2026-12-04_
+
+### Features
+
+- Add a new `originalMessage` parameter to augmented rollup logs (#6714)
+
+### Bug Fixes
+
+- Allow specifying "-" for stdin as parameter of the `input` CLI option (#6688)
+
+### Pull Requests
+
+- [#6688](https://github.com/rollup/rollup/pull/6688): Fix bare dash values for CLI input and file (@azizu06, @lukastaegert)
+- [#6714](https://github.com/rollup/rollup/pull/6714): Preserve original messages in augmented logs (@clean99)
+- [#6715](https://github.com/rollup/rollup/pull/6715): Update minor/patch updates (@renovate[bot])
+- [#6716](https://github.com/rollup/rollup/pull/6716): Lock file maintenance (@renovate[bot], @lukastaegert)
+
 ## 4.69.3
 
 _2026-12-02_
