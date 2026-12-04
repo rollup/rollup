@@ -53,7 +53,7 @@ export async function normalizeInputOptions(
 		experimentalCacheExpiry: config.experimentalCacheExpiry ?? 10,
 		experimentalLogSideEffects: config.experimentalLogSideEffects || false,
 		external: getIdMatcher(config.external),
-		fs: createLimitedFs(config.fs ?? (fs as RollupFsModule), maxParallelFileOps),
+		fs: createLimitedFs(config.fs ?? (fs satisfies RollupFsModule), maxParallelFileOps),
 		input: getInput(config),
 		jsx: getJsx(config),
 		logLevel,
