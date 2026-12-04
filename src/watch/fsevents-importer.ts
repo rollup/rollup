@@ -5,6 +5,9 @@ let fsEvents: typeof FsEvents;
 let fsEventsImportError: Error | undefined;
 
 export async function loadFsEvents(): Promise<void> {
+	// fsevents only exists on macOS. A failed import is retried on every watch()
+	// call, and under async ESM loader hooks each failure leaks a MessagePort.
+	if (process.platform !== 'darwin' || fsEvents || fsEventsImportError) return;
 	try {
 		({ default: fsEvents } = await import('fsevents'));
 	} catch (error: any) {

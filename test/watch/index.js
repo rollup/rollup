@@ -403,6 +403,35 @@ describe('rollup.watch', function () {
 		]);
 	});
 
+	it('does not try to import fsevents outside macOS', async function () {
+		const { registerHooks } = require('node:module');
+		if (process.platform === 'darwin' || !registerHooks) this.skip();
+		const requested = [];
+		const hooks = registerHooks({
+			resolve(specifier, context, nextResolve) {
+				if (specifier === 'fsevents') requested.push(specifier);
+				return nextResolve(specifier, context);
+			}
+		});
+		try {
+			await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);
+			watcher = rollup.watch({
+				input: ENTRY_FILE,
+				output: {
+					file: BUNDLE_FILE,
+					format: 'cjs',
+					exports: 'auto'
+				}
+			});
+			await withTimeout(waitForWatcherEvent(watcher, 'END'), 10_000, () => {
+				throw new Error('The initial build did not finish.');
+			});
+			assert.deepStrictEqual(requested, []);
+		} finally {
+			hooks.deregister();
+		}
+	});
+
 	it('passes file events to the watchChange plugin hook once for each change', async () => {
 		let watchChangeCnt = 0;
 		await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);
