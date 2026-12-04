@@ -593,6 +593,8 @@ import foo from '-';
 
 in any file will prompt Rollup to try to read the imported file from `stdin` and assign the default export to `foo`. You can pass the [`--no-stdin`](#no-stdin) CLI flag to Rollup to treat `-` as a regular file name instead.
 
+To pass stdin as the entry point explicitly, use `-` as the input, e.g. `echo "export const foo = 42;" | rollup --input - --format es`. A `-` passed to `--file` is a regular file name, so `rollup main.js --file -` writes the bundle to a file called `-`.
+
 As some plugins rely on file extensions to process files, you can specify a file extension for stdin via `--stdin=ext` where `ext` is the desired extension. In that case, the virtual file name will be `-.ext`:
 
 ```shell
