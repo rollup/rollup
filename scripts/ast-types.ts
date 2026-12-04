@@ -139,18 +139,27 @@ const SCOPE_CREATING_NODES = new Set<AstNodeName>([
 ]);
 
 // Layout of a scope node as written by Rust's `pop_scope` and read by the
-// JS `contains()` walker.
+// JS scope walkers.
 export const SCOPE_NODE_FIELDS = [
 	{ name: 'parent' },
+	{ name: 'kind' },
+	{ name: 'start' },
+	{ name: 'end' },
+	{ name: 'namePosition' },
 	{ name: 'declarationCount' },
 	{ name: 'declarations' }
 ] as const;
+
+// The scope kinds, in the order of the numeric `kind` field of a scope node.
+// Rust's `ScopeType` enum derives its discriminants from the generated
+// constants, so this order defines the wire format.
+export const SCOPE_TYPES = ['Module', 'Function', 'Block', 'Catch', 'Class'] as const;
 
 // Increase this whenever anything about the buffer layout changes, at most
 // once per pull request. Buffers written by other Rollup versions are rejected,
 // and scripts/buffer-format.json records the layout fingerprint that CI uses to
 // verify that a layout change came with an increase.
-export const BUFFER_FORMAT_VERSION = 1000;
+export const BUFFER_FORMAT_VERSION = 1001;
 
 // Layout of the buffer inventory that starts every AST buffer. It holds the
 // format version, references the AST root and the buffered sections. A section
@@ -161,7 +170,8 @@ export const BUFFER_INVENTORY_FIELDS = [
 	{ name: 'formatVersion', type: 'FormatVersion' },
 	{ name: 'ast', type: 'Node' },
 	{ allowNull: true, name: 'sourcemapLocations', type: 'Section' },
-	{ allowNull: true, name: 'walkingInfo', type: 'Section' }
+	{ allowNull: true, name: 'walkingInfo', type: 'Section' },
+	{ allowNull: true, name: 'scopePositions', type: 'Section' }
 ] as const;
 
 export type AstUnionName =

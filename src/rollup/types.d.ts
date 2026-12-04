@@ -1,4 +1,4 @@
-import type * as ast from './ast-types';
+import type * as ast from './ast-types.js';
 
 export type { ast };
 export const VERSION: string;
@@ -54,6 +54,8 @@ export interface ExistingDecodedSourceMap {
 	file?: string | undefined;
 	readonly mappings: SourceMapSegment[][];
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -65,6 +67,8 @@ export interface ExistingRawSourceMap {
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -83,6 +87,8 @@ export interface SourceMap {
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sources: string[];
 	sourcesContent?: (string | null)[] | undefined;
 	version: number;
@@ -285,6 +291,13 @@ export interface CodeEditorMapOptions {
 	 */
 	hires?: never;
 	includeContent?: boolean;
+	/**
+	 * Additionally include the scopes of the original code in the map, so that
+	 * debuggers can show scope information for the edited code. The variables of
+	 * each scope are listed without bindings, so debuggers cannot show their
+	 * values. Defaults to false.
+	 */
+	scopes?: boolean;
 	source?: string;
 }
 
@@ -401,6 +414,31 @@ export interface ParseAndWalkScope {
 	 * Returns true if the name is declared in this scope or any parent scope.
 	 */
 	contains: (name: string) => boolean;
+	/**
+	 * The zero-based end position of the scope in the parsed code.
+	 */
+	end: { column: number; line: number };
+	/**
+	 * The kind of scope.
+	 */
+	kind: 'block' | 'catch' | 'class' | 'function' | 'module';
+	/**
+	 * The name of the function or class that creates the scope, `null` for
+	 * other scopes and for anonymous functions.
+	 */
+	name: string | null;
+	/**
+	 * The surrounding scope, `null` for the module scope.
+	 */
+	parent: ParseAndWalkScope | null;
+	/**
+	 * The zero-based start position of the scope in the parsed code.
+	 */
+	start: { column: number; line: number };
+	/**
+	 * The names declared directly in this scope, in declaration order.
+	 */
+	variables: string[];
 }
 
 export interface ParseAndWalkOptions extends ParseOptions {
@@ -1091,6 +1129,7 @@ export interface OutputOptions {
 	sourcemapIgnoreList?: boolean | SourcemapIgnoreListOption | undefined;
 	sourcemapPathTransform?: SourcemapPathTransformOption | undefined;
 	sourcemapDebugIds?: boolean | undefined;
+	sourcemapScopes?: boolean | undefined;
 	strict?: boolean | undefined;
 	systemNullSetters?: boolean | undefined;
 	validate?: boolean | undefined;
@@ -1146,6 +1185,7 @@ export interface NormalizedOutputOptions {
 	sourcemapIgnoreList: SourcemapIgnoreListOption;
 	sourcemapPathTransform: SourcemapPathTransformOption | undefined;
 	sourcemapDebugIds: boolean;
+	sourcemapScopes: boolean;
 	strict: boolean;
 	systemNullSetters: boolean;
 	validate: boolean;

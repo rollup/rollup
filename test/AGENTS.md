@@ -12,6 +12,7 @@
 - `test/smoke` is a standalone suite invoked via `npm run test:smoke` in the cross-arch CI smoke job; it is NOT part of `test:only` as it rebuilds `dist/` via the config test and, when `dist-wasm/` exists, also runs `test:ast` against the WASM dist
 - `test/watch` tests are code in `watch/index.js`; its `samples/` only holds input files — no `_config.js` per watch test
 - All runners test the built `dist/` artifact, never `src/`
+- Exception: `test/sourcemap-scopes/` is a mocha suite required from `test/test.js` that imports `src/` TypeScript directly — use it only for pinning a self-contained `src/` module against fixed external vectors that cannot be reached through `dist/`
 
 ## Running Tests
 

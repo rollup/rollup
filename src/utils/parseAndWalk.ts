@@ -13,11 +13,14 @@ import { convertNode, deserializeLazyAstBuffer, IDENTIFIER_NAME_OFFSET } from '.
 import { createCodeEditor } from './codeEditor';
 import type { AstBuffer } from './getAstBuffer';
 import { getAstBuffer } from './getAstBuffer';
+import { type ParsedScope, readScope } from './parseScopes';
 import {
 	SCOPE_DECLARATION_COUNT_OFFSET,
 	SCOPE_DECLARATIONS_OFFSET,
 	SCOPE_PARENT_OFFSET
 } from './scopeConstants';
+import { getLineStarts, type ScopeKind } from './scopeDescriptions';
+import type { Position } from './sourcemapScopes';
 
 export const parseAndWalk = (async (
 	input: string,
@@ -38,7 +41,9 @@ export const parseAndWalk = (async (
 			allowReturnOutsideFunction,
 			jsx,
 			selectedNodesBuffer,
-			collectScopes,
+			// A code editor needs the scope tree, but `api.scope` is only exposed
+			// when scopes are also requested via `collectScopes`.
+			collectScopes || codeEditor,
 			codeEditor
 		)
 	);
@@ -48,7 +53,7 @@ export const parseAndWalk = (async (
 		return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer)) as never;
 	}
 	const codeEditorInstance = codeEditor ? createCodeEditor(input, astBuffer) : undefined;
-	walkAstBuffer(astBuffer, walkingInfo, visitors, collectScopes, codeEditorInstance);
+	walkAstBuffer(astBuffer, input, walkingInfo, visitors, collectScopes, codeEditorInstance);
 	return codeEditorInstance ? { codeEditor: codeEditorInstance } : undefined;
 }) as ParseAndWalk;
 
@@ -77,6 +82,7 @@ function getSelectedNodesBitsetBuffer(visitors: Record<string, unknown>): BigUin
 //  sure to include its tests in the smoke tests to test on a big endian system?
 function walkAstBuffer(
 	astBuffer: AstBuffer,
+	code: string,
 	walkingInfo: Uint32Array,
 	visitors: ParseAndWalkVisitors,
 	collectScopes: boolean,
@@ -86,6 +92,8 @@ function walkAstBuffer(
 
 	let walkingPosition = 0;
 	const scopeCache = new Map<number, NonNullable<ParseAndWalkApi['scope']>>();
+	let lineStarts: number[] | undefined;
+	const getLineStartsOnce = (): number[] => (lineStarts ??= getLineStarts(code));
 	const nodeVisitors: ParseAndWalkHandler[] = [];
 	for (const [nodeType, visitor] of Object.entries(visitors)) {
 		for (const id of nodeIds[nodeType]) {
@@ -119,13 +127,16 @@ function walkAstBuffer(
 		}
 	}
 
-	function getScope(scopePosition: number) {
+	function getScope(scopePosition: number): NonNullable<ParseAndWalkApi['scope']> {
 		/* istanbul ignore next */
 		if (scopePosition === 0) {
 			throw new Error('Internal Error: Missing scope information in parseAndWalk.');
 		}
 		let scope = scopeCache.get(scopePosition);
 		if (!scope) {
+			let parsedScope: ParsedScope | undefined;
+			const getParsedScope = () =>
+				(parsedScope ??= readScope(astBuffer, scopePosition, getLineStartsOnce()));
 			scope = {
 				contains(name: string): boolean {
 					for (let currentScopePosition = scopePosition; currentScopePosition;) {
@@ -144,6 +155,25 @@ function walkAstBuffer(
 						currentScopePosition = astBuffer[currentScopePosition + SCOPE_PARENT_OFFSET];
 					}
 					return false;
+				},
+				get end(): Position {
+					return getParsedScope().end;
+				},
+				get kind(): ScopeKind {
+					return getParsedScope().kind;
+				},
+				get name(): string | null {
+					return getParsedScope().name;
+				},
+				get parent(): NonNullable<ParseAndWalkApi['scope']> | null {
+					const { parentPosition } = getParsedScope();
+					return parentPosition === 0 ? null : getScope(parentPosition);
+				},
+				get start(): Position {
+					return getParsedScope().start;
+				},
+				get variables(): string[] {
+					return getParsedScope().variables;
 				}
 			};
 			scopeCache.set(scopePosition, scope);

@@ -1,9 +1,9 @@
 use swc_ecma_ast::SwitchStmt;
 
 use crate::convert_ast::converter::ast_constants::{
-  NODE_TYPE_ID_SWITCH_STATEMENT, SWITCH_STATEMENT_CASES_OFFSET,
+  NODE_END_OFFSET, NODE_TYPE_ID_SWITCH_STATEMENT, SWITCH_STATEMENT_CASES_OFFSET,
   SWITCH_STATEMENT_DISCRIMINANT_OFFSET, SWITCH_STATEMENT_RESERVED_BYTES,
-  SWITCH_STATEMENT_SCOPE_OFFSET_OFFSET, TYPE_SWITCH_STATEMENT,
+  SWITCH_STATEMENT_SCOPE_OFFSET_OFFSET, TYPE_SWITCH_STATEMENT, WORD_SIZE,
 };
 use crate::convert_ast::converter::{AstConverter, ScopeType};
 
@@ -17,10 +17,17 @@ impl AstConverter<'_> {
       false,
     );
     self.update_reference_position(end_position + SWITCH_STATEMENT_DISCRIMINANT_OFFSET);
+    // The discriminant is evaluated in the surrounding scope, so the switch
+    // scope starts after it even though it lies inside the switch span.
+    let discriminant_end_position =
+      (self.next_node_position() as usize + NODE_END_OFFSET) * WORD_SIZE;
     self.convert_expression(&switch_statement.discriminant);
     self.push_scope(
       ScopeType::Block,
       end_position + SWITCH_STATEMENT_SCOPE_OFFSET_OFFSET,
+      discriminant_end_position,
+      end_position,
+      0,
     );
     self.convert_item_list(
       &switch_statement.cases,

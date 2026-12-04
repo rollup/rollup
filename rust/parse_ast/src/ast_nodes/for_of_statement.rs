@@ -20,6 +20,9 @@ impl AstConverter<'_> {
     self.push_scope(
       ScopeType::Block,
       end_position + FOR_OF_STATEMENT_SCOPE_OFFSET_OFFSET,
+      self.node_start_position(end_position),
+      end_position,
+      0,
     );
     store_for_of_statement_flags!(self, end_position, await => for_of_statement.is_await);
     self.update_reference_position(end_position + FOR_OF_STATEMENT_LEFT_OFFSET);

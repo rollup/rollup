@@ -31,6 +31,9 @@ impl AstConverter<'_> {
       false,
     );
     let mut body_start_search = class.span.lo.0 - 1;
+    // Decorators are evaluated in the surrounding scope, so the class scope
+    // starts after them when they lie inside the class span.
+    let mut scope_start_position = self.node_start_position(end_position);
     // decorators
     if let Some(outside_class_span_decorators_insert_position) =
       outside_class_span_decorators_insert_position
@@ -48,6 +51,11 @@ impl AstConverter<'_> {
           true
         },
       );
+      if let Some(last_decorator_end_position) =
+        self.get_last_item_end_position(end_position + CLASS_DECLARATION_DECORATORS_OFFSET)
+      {
+        scope_start_position = last_decorator_end_position;
+      }
     }
 
     if !class.decorators.is_empty() {
@@ -57,10 +65,15 @@ impl AstConverter<'_> {
     // A ClassDeclaration name binds in the parent/current lexical scope, so the
     // ClassScope is pushed only after the id is recorded. A ClassExpression name
     // binds in the class's own ClassScope, so the scope is pushed first.
+    // The id node is converted next, in either branch.
+    let name_position = identifier.map_or(0, |_| self.next_node_position());
     if !is_declaration {
       self.push_scope(
         ScopeType::Class,
         end_position + CLASS_DECLARATION_SCOPE_OFFSET_OFFSET,
+        scope_start_position,
+        end_position,
+        name_position,
       );
     }
     if let Some(class_name) = identifier {
@@ -74,6 +87,9 @@ impl AstConverter<'_> {
       self.push_scope(
         ScopeType::Class,
         end_position + CLASS_DECLARATION_SCOPE_OFFSET_OFFSET,
+        scope_start_position,
+        end_position,
+        name_position,
       );
     }
     // super_class

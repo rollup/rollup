@@ -2061,6 +2061,22 @@ export default {
 };
 ```
 
+### output.sourcemapScopes
+
+|          |                                            |
+| -------: | :----------------------------------------- |
+|    Type: | `boolean`                                  |
+|     CLI: | `--sourcemapScopes`/`--no-sourcemapScopes` |
+| Default: | `false`                                    |
+
+If `true`, the sourcemaps will contain the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://github.com/tc39/ecma426/blob/main/proposals/scopes.md), which debuggers use to show the original scope tree, variable bindings and stack frame names of bundled code. The fields are only added when `output.sourcemap` is enabled.
+
+Scopes are derived from the code Rollup parsed, which is the code after all `transform` hooks. If a module has a source map from its `load` or `transform` hooks, the scopes are instead taken from the `scopes` field of the bottom-most source map of that module, which describes the original source it maps to; the scopes of index source maps are not read for this. Source maps further up the chain describe intermediate code, so their scopes are ignored, and `ranges` provided by plugins are never used as they refer to the generated code of the plugin rather than to the bundle. Modules whose bottom-most source map is missing or does not provide decodable scopes are emitted without scope information and without `ranges`. The variables of plugin-provided scopes keep their names but are not bound to expressions, so a debugger can list them without their values. Declarations that were removed by tree-shaking keep their name in the original scope tree but are marked as unavailable in the generated ranges.
+
+If a plugin returns a new sourcemap from [`renderChunk`](../plugin-development/index.md#renderchunk), it may rename or move code, so the expressions Rollup resolved for the module variables may no longer refer to them. In that case the scopes are still emitted, but no variable is bound to an expression.
+
+Generated code that has no original position is only covered by a range when the mapped code around it belongs to the same scopes, which is how lines that a plugin inserted inside a function stay covered by the surrounding range. The code of virtual modules is not covered, as the ranges of the surrounding modules end before it.
+
 ### output.validate
 
 |          |                              |

@@ -18,6 +18,9 @@ impl AstConverter<'_> {
     self.push_scope(
       ScopeType::Catch,
       end_position + CATCH_CLAUSE_SCOPE_OFFSET_OFFSET,
+      self.node_start_position(end_position),
+      end_position,
+      0,
     );
     // param
     if let Some(pattern) = catch_clause.param.as_ref() {

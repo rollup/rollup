@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { SCOPE_NODE_FIELDS } from './ast-types.ts';
+import { SCOPE_NODE_FIELDS, SCOPE_TYPES } from './ast-types.ts';
 import { WORD_SIZE } from './buffer-layout.ts';
 import {
 	generateNotEditFilesComment,
@@ -23,12 +23,23 @@ const fields = SCOPE_NODE_FIELDS.map((field, index) => ({
 	index
 }));
 
+// The scope kinds are the wire values of the `kind` field, which Rust's
+// `ScopeType` enum derives from these constants.
+const rustScopeTypes = SCOPE_TYPES.map((scopeType, index) => ({
+	constantName: `SCOPE_TYPE_${toScreamingSnakeCase(scopeType)}`,
+	index
+}));
+
+const tsScopeKinds = SCOPE_TYPES.map(scopeType => `'${scopeType.toLowerCase()}'`).join(', ');
+
 const rustConstants = `${notEditFilesComment}
 ${fields.map(f => `pub const ${f.constantName}: usize = ${f.index * WORD_SIZE};`).join('\n')}
+${rustScopeTypes.map(t => `pub const ${t.constantName}: u32 = ${t.index};`).join('\n')}
 `;
 
 const tsConstants = `${notEditFilesComment}
 ${fields.map(f => `export const ${f.constantName} = ${f.index};`).join('\n')}
+export const SCOPE_KINDS = [${tsScopeKinds}] as const;
 `;
 
 await Promise.all([
