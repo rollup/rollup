@@ -92,6 +92,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 ##### File System Access
 
 - The `fs` option is no longer experimental, and `this.fs` and `options.fs` now expose exactly the methods of the `RollupFsModule` interface; custom file system implementations must not call the file system exposed by Rollup as nested calls can stall the build (#6586)
+- `RollupFsModule` now requires `chmod` and `rm` instead of `rmdir`, and `readFile` must accept an encoding string or `null` as options; custom file system implementations need to implement the new methods and update their `readFile` signature (#6719)
 
 ### Deprecations
 
@@ -126,6 +127,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - The new `ParseOptions`, `ParseOptionsWithCodeEditor`, `ParseAndWalkOptions` and `ParseAndWalkOptionsWithCodeEditor` types describe the parse options, and the new `CodeEditor` type describes the supported subset of magic-string's API (#6696)
 - The Rust parser now collects the position of every AST node while converting it to the binary buffer, and modules use these positions directly instead of registering them node by node in JavaScript, which speeds up module initialization (#6696)
 - AST buffers with an incompatible format, e.g. from a cache or from `serializeAst` output created by a different Rollup version, are no longer misread: `deserializeAst` and `deserializeLazyAst` throw an `INVALID_AST_BUFFER_VERSION` error, and incompatible buffers in a cache are ignored with a single warning, so the affected modules are re-parsed (#6696)
+- `this.fs` and the `fs` option now provide the `chmod` and `rm` methods, so plugins can change permissions and remove files and directories without accessing `node:fs` directly (#6719)
 
 ### Bug Fixes
 

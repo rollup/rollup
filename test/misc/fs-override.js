@@ -76,6 +76,7 @@ describe('fs-override', () => {
 		});
 		assert.deepStrictEqual(exposedMethodNames, [
 			'appendFile',
+			'chmod',
 			'copyFile',
 			'lstat',
 			'mkdir',
@@ -84,11 +85,85 @@ describe('fs-override', () => {
 			'readdir',
 			'realpath',
 			'rename',
-			'rmdir',
+			'rm',
 			'stat',
 			'unlink',
 			'writeFile'
 		]);
+	});
+
+	it('provides chmod via this.fs', async () => {
+		const vol = Volume.fromJSON(
+			{
+				'/input.js': "console.log('Hello, Rollup!');"
+			},
+			__dirname
+		);
+		await rollup.rollup({
+			input: '/input.js',
+			fs: vol.promises,
+			plugins: [
+				{
+					name: 'test-plugin',
+					async buildStart() {
+						await this.fs.chmod('/input.js', 0o600);
+					}
+				}
+			]
+		});
+		assert.strictEqual(vol.statSync('/input.js').mode & 0o777, 0o600);
+	});
+
+	it('removes files and directories with rm via this.fs', async () => {
+		const vol = Volume.fromJSON(
+			{
+				'/file.js': '',
+				'/input.js': "console.log('Hello, Rollup!');"
+			},
+			__dirname
+		);
+		await rollup.rollup({
+			input: '/input.js',
+			fs: vol.promises,
+			plugins: [
+				{
+					name: 'test-plugin',
+					async buildStart() {
+						await this.fs.rm('/file.js');
+						await this.fs.mkdir('/dir', { recursive: true });
+						await this.fs.writeFile('/dir/file.js', '');
+						await this.fs.rm('/dir', { recursive: true });
+						await this.fs.rm('/missing', { force: true });
+					}
+				}
+			]
+		});
+		assert.strictEqual(vol.existsSync('/file.js'), false);
+		assert.strictEqual(vol.existsSync('/dir'), false);
+	});
+
+	it('rejects rm for directories without recursive and for missing paths without force', async () => {
+		const vol = Volume.fromJSON(
+			{
+				'/dir/file.js': '',
+				'/input.js': "console.log('Hello, Rollup!');"
+			},
+			__dirname
+		);
+		await rollup.rollup({
+			input: '/input.js',
+			fs: vol.promises,
+			plugins: [
+				{
+					name: 'test-plugin',
+					async buildStart() {
+						await assert.rejects(this.fs.rm('/dir'), { code: 'ERR_FS_EISDIR' });
+						await assert.rejects(this.fs.rm('/missing'), { code: 'ENOENT' });
+					}
+				}
+			]
+		});
+		assert.strictEqual(vol.existsSync('/dir/file.js'), true);
 	});
 
 	it('limits parallel write operations to maxParallelFileOps', async () => {
@@ -134,6 +209,10 @@ class CountingFs {
 		return this.realFs.appendFile(path, data, options);
 	}
 
+	chmod(path, mode) {
+		return this.realFs.chmod(path, mode);
+	}
+
 	copyFile(source, destination, mode) {
 		return this.realFs.copyFile(source, destination, mode);
 	}
@@ -166,8 +245,8 @@ class CountingFs {
 		return this.realFs.rename(oldPath, newPath);
 	}
 
-	rmdir(path, options) {
-		return this.realFs.rmdir(path, options);
+	rm(path, options) {
+		return this.realFs.rm(path, options);
 	}
 
 	stat(path) {

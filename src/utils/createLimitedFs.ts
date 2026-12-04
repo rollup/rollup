@@ -48,6 +48,7 @@ export function createLimitedFs(fs: RollupFsModule, maxParallelFileOps: number):
 
 	return {
 		appendFile: limit('appendFile'),
+		chmod: limit('chmod'),
 		copyFile: limit('copyFile'),
 		lstat: limit('lstat'),
 		mkdir: limit('mkdir'),
@@ -56,7 +57,7 @@ export function createLimitedFs(fs: RollupFsModule, maxParallelFileOps: number):
 		readFile: limit('readFile'),
 		realpath: limit('realpath'),
 		rename: limit('rename'),
-		rmdir: limit('rmdir'),
+		rm: limit('rm'),
 		stat: limit('stat'),
 		unlink: limit('unlink'),
 		writeFile: limit('writeFile')

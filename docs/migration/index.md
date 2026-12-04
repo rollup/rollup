@@ -154,6 +154,15 @@ Because `maxParallelFileOps` now only counts operations that go through the [`fs
 
 `this.fs` and `options.fs` now expose exactly the methods of the `RollupFsModule` interface; extra methods of the underlying implementation no longer leak through. Custom file system implementations must not call back into the `fs` exposed by Rollup, as nested calls can stall the build. The `fs` option is no longer experimental.
 
+`RollupFsModule` now includes `chmod` and `rm`, so plugins no longer need `node:fs` to change permissions or remove files and directories. Note that `rm` has no equivalent to `rmdir` refusing to remove a non-empty directory: removing any directory requires `{ recursive: true }`, which also deletes its contents, while `{ force: true }` ignores missing paths.
+
+The remaining changes bring the interface closer to `node:fs.promises`:
+
+- `readFile` accepts a plain encoding string or `null` as options, while `appendFile` and `writeFile` still only accept an options object as their third argument.
+- `mkdir` may return the created path and `copyFile` takes a numeric mode.
+
+Custom file system implementations must add `chmod` and `rm` and accept an encoding string or `null` in `readFile`; keeping `rmdir` is harmless at runtime. The documentation now shows the published signatures: `writeFile` takes only `string` or `Uint8Array` data, so convert other views with `new Uint8Array(view.buffer, view.byteOffset, view.byteLength)`, and `readdir` returns entry names unless `withFileTypes: true` is set.
+
 ## Migrating to Rollup 4
 
 This is a list of the most important topics you may encounter when migrating from Rollup 3 to Rollup 4. For a full list of breaking changes, we advise you to consult the
