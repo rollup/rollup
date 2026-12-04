@@ -128,6 +128,9 @@ const decodeGeneratedRanges = rangesStrings => {
 	return rootRanges;
 };
 
+/**
+ * @param {{ names: string[], ranges?: string[], scopes?: (string | null)[] }} sourcemap
+ */
 const decodeScopes = ({ names, ranges, scopes }) => {
 	if (!scopes && !ranges) {
 		return null;

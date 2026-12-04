@@ -1,4 +1,4 @@
-import type * as ast from './ast-types';
+import type * as ast from './ast-types.js';
 
 export type { ast };
 export const VERSION: string;
