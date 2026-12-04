@@ -50,6 +50,27 @@ const _pluginHooks: rollup.Plugin = {
 	}
 };
 
+const _pluginFileSystemMethods: rollup.Plugin = {
+	async buildStart() {
+		const _bytes: Uint8Array = await this.fs.readFile('main.js');
+		const _text: string = await this.fs.readFile('main.js', 'utf8');
+		await this.fs.chmod('main.js', 0o644);
+		await this.fs.copyFile('main.js', 'copy.js', 1);
+		await this.fs.writeFile('copy.js', _bytes, { encoding: null });
+		await this.fs.appendFile('copy.js', 'code', { encoding: 'utf8' });
+		await this.fs.rm('dir', { force: true, recursive: true });
+		// @ts-expect-error rmdir has been replaced by rm
+		await this.fs.rmdir('dir');
+		// @ts-expect-error copyFile takes a numeric mode
+		await this.fs.copyFile('main.js', 'copy.js', '644');
+		// @ts-expect-error writeFile only accepts string or Uint8Array data
+		await this.fs.writeFile('copy.js', new ArrayBuffer(1));
+		// @ts-expect-error writeFile does not accept a plain encoding string
+		await this.fs.writeFile('copy.js', 'code', 'utf8');
+	},
+	name: 'file-system-methods'
+};
+
 const _pluginHookFilters: rollup.Plugin = {
 	load: {
 		filter: {
