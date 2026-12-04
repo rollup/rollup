@@ -617,7 +617,7 @@ The cache is not JSON serializable as it stores ASTs as binary buffers and there
 |    Type: | `RollupFsModule`                                     |
 | Default: | `node:fs.promises` in NodeJS, no default in browsers |
 
-If you want to use a custom file system module, you can set this option to an object that implements the same API as the `RollupFsModule` interface. This is useful if you want to use a different file system implementation such as [`memfs`](https://www.npmjs.com/package/memfs), if you want to mock the file system for testing purposes, or if you use the [browser build](../browser/index.md) of Rollup.
+If you want to use a custom file system module, you can set this option to an object that implements the same API as the `RollupFsModule` interface. This is useful if you want to use a different file system implementation such as [`memfs`](https://www.npmjs.com/package/memfs), if you want to mock the file system for testing purposes, or if you use the [browser build](../browser/index.md) of Rollup. Rollup and plugins are only expected to call the methods and parameter shapes declared by `RollupFsModule`, so implementations may offer additional methods or accept wider parameter types.
 
 All file system access during a build goes through this API, and the number of operations running in parallel is limited by the [`maxParallelFileOps`](#maxparallelfileops) option. Plugins are therefore encouraged to use [`this.fs`](../plugin-development/index.md#this-fs) for all their file operations. Custom file system implementations must not call back into `this.fs`, as this can stall builds at low `maxParallelFileOps` values.
 
@@ -633,38 +633,57 @@ interface RollupFsModule {
 		}
 	): Promise<void>;
 
+	chmod(path: string, mode: string | number): Promise<void>;
+
 	copyFile(
 		source: string,
 		destination: string,
-		mode?: string | number
+		mode?: number
 	): Promise<void>;
 
 	mkdir(
 		path: string,
 		options?: { recursive?: boolean; mode?: string | number }
-	): Promise<void>;
+	): Promise<string | void>;
 
 	mkdtemp(prefix: string): Promise<string>;
 
 	readdir(
 		path: string,
-		options?: { withFileTypes?: boolean }
-	): Promise<(string | RollupDirectoryEntry)[]>;
+		options?: { withFileTypes?: false }
+	): Promise<string[]>;
+	readdir(
+		path: string,
+		options?: { withFileTypes: true }
+	): Promise<RollupDirectoryEntry[]>;
 
 	readFile(
 		path: string,
 		options?: {
-			encoding?: BufferEncoding | null;
+			encoding?: null;
 			flag?: string | number;
 			signal?: AbortSignal;
-		}
-	): Promise<string | Uint8Array>;
+		} | null
+	): Promise<Uint8Array>;
+	readFile(
+		path: string,
+		options:
+			| BufferEncoding
+			| {
+					encoding: BufferEncoding;
+					flag?: string | number;
+					signal?: AbortSignal;
+			  }
+	): Promise<string>;
 
 	realpath(path: string): Promise<string>;
 
 	rename(oldPath: string, newPath: string): Promise<void>;
 
-	rmdir(path: string, options?: { recursive?: boolean }): Promise<void>;
+	rm(
+		path: string,
+		options?: { force?: boolean; recursive?: boolean }
+	): Promise<void>;
 
 	stat(path: string): Promise<RollupFileStats>;
 
@@ -674,7 +693,7 @@ interface RollupFsModule {
 
 	writeFile(
 		path: string,
-		data: string | ArrayBuffer | ArrayBufferView,
+		data: string | Uint8Array,
 		options?: {
 			encoding?: BufferEncoding | null;
 			mode?: string | number;
