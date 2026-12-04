@@ -7,7 +7,7 @@ import { commandAliases } from '../src/utils/options/mergeOptions';
 import { flushOutput } from './logging';
 import run from './run/index';
 
-const command = argParser(process.argv.slice(2), {
+const command = argParser(normalizeDashOptionValues(process.argv.slice(2)), {
 	alias: commandAliases,
 	configuration: { 'camel-case-expansion': false }
 });
@@ -24,4 +24,21 @@ if (command.help || (process.argv.length <= 2 && process.stdin.isTTY)) {
 			process.exit();
 		});
 	}
+}
+
+function normalizeDashOptionValues(cliArguments: string[]): string[] {
+	const normalizedArguments: string[] = [];
+	for (let index = 0; index < cliArguments.length; index++) {
+		const argument = cliArguments[index];
+		if (argument === '--') {
+			return normalizedArguments.concat(cliArguments.slice(index));
+		}
+		if ((argument === '--input' || argument === '--file') && cliArguments[index + 1] === '-') {
+			normalizedArguments.push(`${argument}=-`);
+			index++;
+		} else {
+			normalizedArguments.push(argument);
+		}
+	}
+	return normalizedArguments;
 }
