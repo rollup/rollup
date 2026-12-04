@@ -1368,12 +1368,21 @@ export interface RollupFsModule {
 	appendFile(
 		path: string,
 		data: string | Uint8Array,
-		options?: { encoding?: BufferEncoding | null; mode?: string | number; flag?: string | number }
+		options?: {
+			encoding?: BufferEncoding | null;
+			mode?: string | number;
+			flag?: string | number;
+		}
 	): Promise<void>;
 
-	copyFile(source: string, destination: string, mode?: string | number): Promise<void>;
+	chmod(path: string, mode: string | number): Promise<void>;
 
-	mkdir(path: string, options?: { recursive?: boolean; mode?: string | number }): Promise<void>;
+	copyFile(source: string, destination: string, mode?: number): Promise<void>;
+
+	mkdir(
+		path: string,
+		options?: { recursive?: boolean; mode?: string | number }
+	): Promise<string | void>;
 
 	mkdtemp(prefix: string): Promise<string>;
 
@@ -1382,18 +1391,19 @@ export interface RollupFsModule {
 
 	readFile(
 		path: string,
-		options?: { encoding?: null; flag?: string | number; signal?: AbortSignal }
+		options?: { encoding?: null; flag?: string | number; signal?: AbortSignal } | null
 	): Promise<Uint8Array>;
 	readFile(
 		path: string,
-		options?: { encoding: BufferEncoding; flag?: string | number; signal?: AbortSignal }
+		options:
+			BufferEncoding | { encoding: BufferEncoding; flag?: string | number; signal?: AbortSignal }
 	): Promise<string>;
 
 	realpath(path: string): Promise<string>;
 
 	rename(oldPath: string, newPath: string): Promise<void>;
 
-	rmdir(path: string, options?: { recursive?: boolean }): Promise<void>;
+	rm(path: string, options?: { force?: boolean; recursive?: boolean }): Promise<void>;
 
 	stat(path: string): Promise<RollupFileStats>;
 
@@ -1404,7 +1414,11 @@ export interface RollupFsModule {
 	writeFile(
 		path: string,
 		data: string | Uint8Array,
-		options?: { encoding?: BufferEncoding | null; mode?: string | number; flag?: string | number }
+		options?: {
+			encoding?: BufferEncoding | null;
+			mode?: string | number;
+			flag?: string | number;
+		}
 	): Promise<void>;
 }
 
