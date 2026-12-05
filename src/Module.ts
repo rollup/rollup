@@ -142,6 +142,7 @@ export interface AstContext {
 		path: ObjectPath,
 		context: InclusionContext
 	) => void;
+	isExternalNamespaceMember: (name: string) => boolean;
 	log: (level: LogLevel, properties: RollupLog, pos: number) => void;
 	magicString: MagicString;
 	manualPureFunctions: PureFunctions;
@@ -503,6 +504,37 @@ export default class Module {
 			this.relevantDependencies.add(dependency);
 		}
 		return this.relevantDependencies;
+	}
+
+	isExternalNamespaceMember(name: string): boolean {
+		if (!this.hasExternalExportAllModules()) return false;
+		const [explicitVariable, options] = this.getVariableForExportName(escapeExportName(name), {
+			onlyExplicit: true
+		});
+		return !explicitVariable && !options?.missingButExportExists;
+	}
+
+	private hasExternalExportAllModules(seen = new Set<Module>()): boolean {
+		if (seen.has(this)) return false;
+		seen.add(this);
+		return this.exportAllModules.some(
+			module => module instanceof ExternalModule || module.hasExternalExportAllModules(seen)
+		);
+	}
+
+	getExternalNamespaceVariablesInExportOrder(seen = new Set<Module>()): Variable[] {
+		if (seen.has(this)) return [];
+		seen.add(this);
+		const variables: Variable[] = [];
+		for (const module of this.exportAllModules) {
+			if (module instanceof ExternalModule) {
+				const [variable] = module.getVariableForExportName('*', { importChain: [this.id] });
+				if (variable) variables.push(variable);
+			} else {
+				variables.push(...module.getExternalNamespaceVariablesInExportOrder(seen));
+			}
+		}
+		return variables;
 	}
 
 	getExportedVariablesByName(): Map<string, Variable> {
@@ -932,6 +964,7 @@ export default class Module {
 			importDescriptions: this.importDescriptions,
 			includeDynamicImport: this.includeDynamicImport.bind(this),
 			includeVariableInModule: this.includeVariableInModule.bind(this),
+			isExternalNamespaceMember: this.isExternalNamespaceMember.bind(this),
 			log: this.log.bind(this),
 			magicString: this.magicString,
 			manualPureFunctions: this.graph.pureFunctions,
@@ -1419,6 +1452,11 @@ export default class Module {
 	includeAndGetAdditionalMergedNamespaces(): Variable[] {
 		const externalNamespaces = new Set<Variable>();
 		const syntheticNamespaces = new Set<Variable>();
+		for (const variable of this.getExternalNamespaceVariablesInExportOrder()) {
+			variable.includePath(UNKNOWN_PATH, createInclusionContext());
+			this.includedImports.add(variable);
+			externalNamespaces.add(variable);
+		}
 		for (const module of [this, ...this.exportAllModules]) {
 			if (module instanceof ExternalModule) {
 				const [externalVariable] = module.getVariableForExportName('*', {
@@ -1432,14 +1470,6 @@ export default class Module {
 				syntheticNamespace.includePath(UNKNOWN_PATH, createInclusionContext());
 				this.includedImports.add(syntheticNamespace);
 				syntheticNamespaces.add(syntheticNamespace);
-			}
-		}
-		for (const [name, variable] of this.getExportedVariablesByName()) {
-			// External namespaces promoted through internal `export *` chains only appear here.
-			if (isNamespaceExportName(name)) {
-				variable.includePath(UNKNOWN_PATH, createInclusionContext());
-				this.includedImports.add(variable);
-				externalNamespaces.add(variable);
 			}
 		}
 		return [...syntheticNamespaces, ...externalNamespaces];

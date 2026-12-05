@@ -656,13 +656,15 @@ function resolveNamespaceVariables(
 ): Variable | 'undefined' | null {
 	if (path.length === 0) return baseVariable;
 	if (!baseVariable.isNamespace || baseVariable instanceof ExternalVariable) return null;
+	const namespaceVariable = baseVariable as NamespaceVariable;
+	const { context } = namespaceVariable;
 	const exportName = path[0].key;
-	const [variable, options] = (baseVariable as NamespaceVariable).context.traceExport(exportName);
-	if (variable && options?.indirectExternal) {
+	if (exportName !== 'default' && context.isExternalNamespaceMember(exportName)) {
 		// The external export set is unknown, so the member must stay a dynamic access.
-		variable.includePath(EMPTY_PATH, createInclusionContext());
 		return null;
 	}
+	const [variable, options] = context.traceExport(exportName);
+	if (variable && options?.indirectExternal) return null;
 	if (!variable) {
 		if (path.length === 1) {
 			const fileName = (baseVariable as NamespaceVariable).context.fileName;
