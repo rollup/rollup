@@ -244,7 +244,11 @@ export default class VariableDeclaration extends NodeBase {
 			options,
 			aggregatedSystemExports
 		);
-		const { exportNamesByVariable } = options;
+		const {
+			exportNamesByVariable,
+			snippets: { _ }
+		} = options;
+		let exportAfterDeclarator: Variable | null = null;
 		for (const { node, start, separator, contentEnd, end } of separatedNodes) {
 			if (!node.included) {
 				treeshakeNode(node, code, start, end);
@@ -253,6 +257,11 @@ export default class VariableDeclaration extends NodeBase {
 			node.render(code, options);
 			leadingString = '';
 			nextSeparatorString = '';
+			if (exportAfterDeclarator) {
+				separatorString += `;${_}${getSystemExportStatement([exportAfterDeclarator], options)}`;
+				isInDeclaration = false;
+				exportAfterDeclarator = null;
+			}
 			const rendersAsAssignment =
 				!node.id.included ||
 				(node.id instanceof Identifier &&
@@ -267,14 +276,13 @@ export default class VariableDeclaration extends NodeBase {
 				isInDeclaration = false;
 			} else {
 				if (singleSystemExport && singleSystemExport === node.id.variable) {
-					const operatorPos = findFirstOccurrenceOutsideComment(code.original, '=', node.id.end);
-					renderSystemExportExpression(
-						singleSystemExport,
-						findNonWhiteSpace(code.original, operatorPos + 1),
-						separator === null ? contentEnd : separator,
-						code,
-						options
-					);
+					renderDeclaratorSystemExport(node, separator, contentEnd, code, options);
+				} else if (options.format === 'system' && hasNameInferringSingleExport(node, options)) {
+					if (this.kind === 'var') {
+						renderDeclaratorSystemExport(node, separator, contentEnd, code, options);
+					} else {
+						exportAfterDeclarator = node.id.variable!;
+					}
 				}
 				if (isInDeclaration) {
 					separatorString += ',';
@@ -297,6 +305,9 @@ export default class VariableDeclaration extends NodeBase {
 			hasRenderedContent = true;
 			lastSeparatorPos = separator!;
 			separatorString = nextSeparatorString;
+		}
+		if (exportAfterDeclarator) {
+			aggregatedSystemExports.push(exportAfterDeclarator);
 		}
 		this.renderDeclarationEnd(
 			code,
@@ -406,15 +417,8 @@ export default class VariableDeclaration extends NodeBase {
 			const variable = node.id.variable!;
 			const exportNames = exportNamesByVariable.get(variable);
 			if (!node.init || !exportNames) return;
-			if (exportNames.length === 1 && !isAnonymousFunctionDefinition(node.init)) {
-				const operatorPos = findFirstOccurrenceOutsideComment(code.original, '=', node.id.end);
-				renderSystemExportExpression(
-					variable,
-					findNonWhiteSpace(code.original, operatorPos + 1),
-					separator === null ? contentEnd : separator,
-					code,
-					options
-				);
+			if (exportNames.length === 1) {
+				renderDeclaratorSystemExport(node, separator, contentEnd, code, options);
 			} else {
 				trailingSystemExports.push(variable);
 			}
@@ -458,10 +462,10 @@ function gatherSystemExportsAndGetSingleExport(
 	let singleSystemExport: Variable | null = null;
 	if (options.format === 'system') {
 		for (const { node } of separatedNodes) {
+			if (hasNameInferringSingleExport(node, options)) continue;
 			if (
 				node.id instanceof Identifier &&
 				node.init &&
-				!isAnonymousFunctionDefinition(node.init) &&
 				aggregatedSystemExports.length === 0 &&
 				options.exportNamesByVariable.get(node.id.variable!)?.length === 1
 			) {
@@ -480,7 +484,42 @@ function gatherSystemExportsAndGetSingleExport(
 	return singleSystemExport;
 }
 
-// Wrapping these in exports(...) would prevent them from inferring their name
+function hasNameInferringSingleExport(
+	node: VariableDeclarator,
+	{ exportNamesByVariable }: RenderOptions
+): boolean {
+	return (
+		node.id instanceof Identifier &&
+		!!node.init &&
+		isAnonymousFunctionDefinition(node.init) &&
+		exportNamesByVariable.get(node.id.variable!)?.length === 1
+	);
+}
+
+// Anonymous functions only infer their name when directly assigned to a binding
+function renderDeclaratorSystemExport(
+	node: VariableDeclarator,
+	separator: number | null,
+	contentEnd: number,
+	code: MagicString,
+	options: RenderOptions
+): void {
+	const variable = (node.id as IdentifierWithVariable).variable;
+	const operatorPos = findFirstOccurrenceOutsideComment(code.original, '=', node.id.end);
+	const expressionStart = findNonWhiteSpace(code.original, operatorPos + 1);
+	if (isAnonymousFunctionDefinition(node.init!)) {
+		const { _, getPropertyAccess } = options.snippets;
+		code.prependRight(expressionStart, `${variable.getName(getPropertyAccess)}${_}=${_}`);
+	}
+	renderSystemExportExpression(
+		variable,
+		expressionStart,
+		separator === null ? contentEnd : separator,
+		code,
+		options
+	);
+}
+
 function isAnonymousFunctionDefinition(expression: ExpressionNode): boolean {
 	switch (expression.type) {
 		case NodeType.ArrowFunctionExpression: {
