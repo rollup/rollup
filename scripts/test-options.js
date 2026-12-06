@@ -14,7 +14,7 @@ for (const section of optionSections.slice(1)) {
 	}
 }
 
-const findCliOptionRegExp = /CLI: (`(-(\w)[^`]*)`\/)?`(--([\w.]+)[^`]*)`/g;
+const findCliOptionRegExp = /CLI: \|\s*(`(-(\w)[^`]*)`\/)?`(--(?:no-)?([\w.]+)[^`]*)`/g;
 
 const allCliOptions = [];
 let match;
