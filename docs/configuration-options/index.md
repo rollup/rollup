@@ -2067,9 +2067,11 @@ export default {
 | -------: | :----------------------------------------- |
 |    Type: | `boolean`                                  |
 |     CLI: | `--sourcemapScopes`/`--no-sourcemapScopes` |
-| Default: | `false`                                    |
+| Default: | `true`                                     |
 
 If `true`, the sourcemaps will contain the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://github.com/tc39/ecma426/blob/main/proposals/scopes.md), which debuggers use to show the original scope tree, variable bindings and stack frame names of bundled code. The fields are only added when `output.sourcemap` is enabled.
+
+Storing the scope information increases the size of sourcemaps by roughly a tenth, or up to a quarter when [`sourcemapExcludeSources`](#output-sourcemapexcludesources) is enabled, and it adds to the time spent generating the maps. It can be disabled with `sourcemapScopes: false` if either matters more than debugging.
 
 Scopes are derived from the code Rollup parsed, which is the code after all `transform` hooks. If a module has a source map from its `load` or `transform` hooks, the scopes are instead taken from the `scopes` field of the bottom-most source map of that module, which describes the original source it maps to; the scopes of index source maps are not read for this. Source maps further up the chain describe intermediate code, so their scopes are ignored, and `ranges` provided by plugins are never used as they refer to the generated code of the plugin rather than to the bundle. Modules whose bottom-most source map is missing or does not provide decodable scopes are emitted without scope information and without `ranges`. The variables of plugin-provided scopes keep their names but are not bound to expressions, so a debugger can list them without their values. Declarations that were removed by tree-shaking keep their name in the original scope tree but are marked as unavailable in the generated ranges.
 
