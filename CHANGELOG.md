@@ -17,6 +17,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 ##### TypeScript
 
 - The TypeScript types of the Node build now reference Node's `Buffer` type, so TypeScript users need `@types/node` installed; the types of the browser build use `Uint8Array` instead (#6257)
+- The parse result types use `const` type parameters, so Rollup's types now require TypeScript 5.0 or later (#6722)
 
 ##### Manual Chunks
 
@@ -128,6 +129,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - The Rust parser now collects the position of every AST node while converting it to the binary buffer, and modules use these positions directly instead of registering them node by node in JavaScript, which speeds up module initialization (#6696)
 - AST buffers with an incompatible format, e.g. from a cache or from `serializeAst` output created by a different Rollup version, are no longer misread: `deserializeAst` and `deserializeLazyAst` throw an `INVALID_AST_BUFFER_VERSION` error, and incompatible buffers in a cache are ignored with a single warning, so the affected modules are re-parsed (#6696)
 - `this.fs` and the `fs` option now provide the `chmod` and `rm` methods, so plugins can change permissions and remove files and directories without accessing `node:fs` directly (#6719)
+- `this.parse` accepts a new `async` option: with `{ async: true }`, it parses on a different thread in native builds and returns a promise with the same result, so plugins can opt in before a future version makes this the default, while `async: false` keeps returning the result directly (#6722)
 
 ### Bug Fixes
 
