@@ -422,7 +422,7 @@ When Rollup creates a warning or error that originates from a plugin, it adds tw
 
 ## Accessing the parser
 
-In order to parse arbitrary code using Rollup's parser, plugins can use [`this.parse`](../plugin-development/index.md#this-parse). To use this functionality outside the context of a Rollup build, the parser is also exposed as a separate export. It has the same signature as `this.parse`:
+In order to parse arbitrary code using Rollup's parser, plugins can use [`this.parse`](../plugin-development/index.md#this-parse). To use this functionality outside the context of a Rollup build, the parser is also exposed as a separate export. It accepts the same options as `this.parse` except `async`; use `parseAstAsync` below for asynchronous parsing:
 
 ```js twoslash
 import { parseAst } from 'rollup/parseAst';
@@ -486,7 +486,7 @@ assert.deepEqual(
 
 Both `parseAst` and `parseAstAsync` return fully materialized plain JavaScript objects. If you only want to inspect a small part of the syntax tree, use `parseLazyAst` or `parseLazyAstAsync`; they accept the same options but return a lazy AST with `parent` links.
 
-To edit the parsed code and generate a sourcemap that also maps the parts that were not edited, pass `{ codeEditor: true }`. The result then contains the AST together with an editor for the code, which is a [`magic-string`](https://github.com/Rich-Harris/magic-string) instance that Rollup prepared with the positions of all AST nodes. If the option is a runtime `boolean`, type the options as `ParseOptionsWithCodeEditor` and check for the `codeEditor` property of the union result before using it.
+To edit the parsed code and generate a sourcemap that also maps the parts that were not edited, pass `{ codeEditor: true }`. The result then contains the AST together with an editor for the code, which is a [`magic-string`](https://github.com/Rich-Harris/magic-string) instance that Rollup prepared with the positions of all AST nodes. When the option is a runtime `boolean`, the result is a union of both shapes, so check for the `codeEditor` property before using it.
 
 ```js twoslash
 import assert from 'node:assert';

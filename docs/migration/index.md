@@ -18,7 +18,7 @@ For how to migrate from earlier versions, [see below](#migrating-to-rollup-4).
 
 Rollup 5 requires Node 22.22.0 or later. Update all your Rollup plugins to their latest versions before upgrading, as most plugin-related changes are handled there.
 
-If you use TypeScript, install `@types/node`: the types of the Node build now reference Node's `Buffer` type. If you cannot add it, enable `skipLibCheck` in your `tsconfig.json` instead.
+If you use TypeScript, install `@types/node`: the types of the Node build now reference Node's `Buffer` type. If you cannot add it, enable `skipLibCheck` in your `tsconfig.json` instead. The new parse result types use `const` type parameters, so TypeScript 5.0 or later is required.
 
 ## Changes Affecting Your Build Setup
 
@@ -147,6 +147,10 @@ Serialization also discards extra properties of AST nodes and throws a `CANNOT_S
 
 - The `signal` option of `parseAstAsync` has been removed. Parsing cannot be aborted once it has started, so remove the option and handle cancellation outside the call.
 - If you work with binary AST buffers, use the new `parseLazyAst`, `parseLazyAstAsync`, `deserializeAst`, `deserializeLazyAst` and `serializeAst` helpers from `rollup/parseAst`. See [AST serialization](../javascript-api/index.md#ast-serialization).
+
+### Prepare for asynchronous parsing
+
+[`this.parse`](../plugin-development/index.md#this-parse) will parse in a different thread and return a promise by default in a future version. Pass `{ async: true }` to opt in now, and pass `{ async: false }` in hooks that must stay synchronous.
 
 ### Route file operations through `this.fs`
 

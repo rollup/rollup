@@ -7,7 +7,7 @@ import type {
 	ParseAstAsync,
 	ParseLazyAst,
 	ParseLazyAstAsync,
-	ParseOptionsWithCodeEditor
+	ParseOptions
 } from '../rollup/types';
 import { getAstPosition } from './bufferInventory';
 import { deserializeAstBuffer } from './bufferToAst';
@@ -38,7 +38,7 @@ function createParseResult<Ast>(
 	return withCodeEditor ? { ast: node, codeEditor: createCodeEditor(input, astBuffer) } : node;
 }
 
-export const parseAst = ((input: string, options: ParseOptionsWithCodeEditor = {}) => {
+export const parseAst = ((input: string, options: ParseOptions = {}) => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
 	const astBuffer = getAstBuffer(parse(input, allowReturnOutsideFunction, jsx, codeEditor));
 	return createParseResult(
@@ -49,7 +49,7 @@ export const parseAst = ((input: string, options: ParseOptionsWithCodeEditor = {
 	);
 }) as ParseAst;
 
-export const parseAstAsync = (async (input: string, options: ParseOptionsWithCodeEditor = {}) => {
+export const parseAstAsync = (async (input: string, options: ParseOptions = {}) => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
 	const astBuffer = getAstBuffer(
 		await parseAsync(input, allowReturnOutsideFunction, jsx, codeEditor)
@@ -62,7 +62,7 @@ export const parseAstAsync = (async (input: string, options: ParseOptionsWithCod
 	);
 }) as ParseAstAsync;
 
-export const parseLazyAst = ((input: string, options: ParseOptionsWithCodeEditor = {}) => {
+export const parseLazyAst = ((input: string, options: ParseOptions = {}) => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
 	const astBuffer = getAstBuffer(parse(input, allowReturnOutsideFunction, jsx, codeEditor));
 	return createParseResult(
@@ -73,10 +73,7 @@ export const parseLazyAst = ((input: string, options: ParseOptionsWithCodeEditor
 	);
 }) as ParseLazyAst;
 
-export const parseLazyAstAsync = (async (
-	input: string,
-	options: ParseOptionsWithCodeEditor = {}
-) => {
+export const parseLazyAstAsync = (async (input: string, options: ParseOptions = {}) => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
 	const astBuffer = getAstBuffer(
 		await parseAsync(input, allowReturnOutsideFunction, jsx, codeEditor)
