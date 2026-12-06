@@ -16,6 +16,7 @@ import type {
 	ResolveIdResult
 } from './rollup/types';
 import { EMPTY_OBJECT } from './utils/blank';
+import { areSourcemapsEqual, getOriginalLoadSourcemap } from './utils/decodedSourcemap';
 import { LOGLEVEL_WARN } from './utils/logging';
 import {
 	error,
@@ -314,7 +315,11 @@ export class ModuleLoader {
 		if (
 			cachedModule &&
 			!cachedModule.customTransformCache &&
-			cachedModule.originalCode === sourceDescription.code
+			cachedModule.originalCode === sourceDescription.code &&
+			areSourcemapsEqual(
+				getOriginalLoadSourcemap(cachedModule.originalSourcemap),
+				sourceDescription.map
+			)
 		) {
 			const originalModuleOptions = {
 				meta: { ...module.info.meta },

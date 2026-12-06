@@ -1,4 +1,5 @@
 const assert = require('node:assert');
+const { default: MagicString } = require('magic-string');
 /**
  * @type {import('../../src/rollup/types')} Rollup
  */
@@ -102,6 +103,391 @@ describe('incremental', () => {
 			output: [{ map: uncachedMap }]
 		} = await uncachedBundle.generate({ format: 'es', sourcemap: true });
 		assert.strictEqual(map.toString(), uncachedMap.toString());
+	});
+
+	it('updates output sourcemap when load hook returns same code with a different sourcemap', async () => {
+		let source = '// line 1\nexport default 42;\n';
+		let loadMap = {
+			mappings: 'AAAA;AACA',
+			names: [],
+			sources: ['entry.source.js'],
+			sourcesContent: [source],
+			version: 3
+		};
+		let localTransformCalls = 0;
+		const loadSourcemapPlugin = {
+			resolveId: id => id,
+			load: id =>
+				id === 'entry'
+					? {
+							code: 'export default 42;\n',
+							map: {
+								...loadMap,
+								sources: [...loadMap.sources],
+								sourcesContent: [...loadMap.sourcesContent]
+							}
+						}
+					: null,
+			transform: code => {
+				localTransformCalls++;
+				return { code, map: null };
+			}
+		};
+
+		const firstBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [loadSourcemapPlugin]
+		});
+		const {
+			output: [{ map: firstMap }]
+		} = await firstBundle.generate({ format: 'es', sourcemap: true });
+		assert.strictEqual(localTransformCalls, 1);
+
+		// Different mappings and sourcesContent with identical loaded code
+		source = '// line 1\n// line 2\nexport default 42;\n';
+		loadMap = {
+			mappings: 'AAAA;AACA;AACA',
+			names: [],
+			sources: ['entry.source.js'],
+			sourcesContent: [source],
+			version: 3
+		};
+		const secondBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [loadSourcemapPlugin],
+			cache: firstBundle
+		});
+		assert.strictEqual(localTransformCalls, 2);
+		const {
+			output: [{ map: secondMap }]
+		} = await secondBundle.generate({ format: 'es', sourcemap: true });
+		assert.notStrictEqual(secondMap.toString(), firstMap.toString());
+		assert.deepStrictEqual(secondMap.sourcesContent, [source]);
+
+		// Same mappings and same loaded code, only sourcesContent changed
+		source = '// line 1 updated\n// line 2\nexport default 42;\n';
+		loadMap = {
+			mappings: 'AAAA;AACA;AACA',
+			names: [],
+			sources: ['entry.source.js'],
+			sourcesContent: [source],
+			version: 3
+		};
+		const thirdBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [loadSourcemapPlugin],
+			cache: secondBundle
+		});
+		assert.strictEqual(localTransformCalls, 3);
+		const {
+			output: [{ map: thirdMap }]
+		} = await thirdBundle.generate({ format: 'es', sourcemap: true });
+		assert.deepStrictEqual(thirdMap.sourcesContent, [source]);
+
+		const uncachedBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [loadSourcemapPlugin]
+		});
+		const {
+			output: [{ map: uncachedMap }]
+		} = await uncachedBundle.generate({ format: 'es', sourcemap: true });
+		assert.strictEqual(thirdMap.toString(), uncachedMap.toString());
+	});
+
+	it('reuses cached module without decoding load sourcemap when load hook returns same code and equal sourcemap', async () => {
+		const loadSourcemapPlugin = {
+			resolveId: id => id,
+			load: id => ({
+				code: modules[id],
+				map: {
+					mappings: 'AAAA',
+					names: [],
+					sources: [`${id}.src.js`],
+					sourcesContent: [modules[id]],
+					version: 3
+				}
+			}),
+			transform: code => {
+				transformCalls++;
+				return { code, map: null };
+			}
+		};
+		const { cache } = await rollup.rollup({
+			input: 'entry',
+			plugins: [loadSourcemapPlugin]
+		});
+		assert.strictEqual(transformCalls, 2);
+
+		let mappingsReads = 0;
+		for (const { originalSourcemap, sourcemapChain } of cache.modules) {
+			for (const map of [originalSourcemap, ...sourcemapChain]) {
+				if (!map) continue;
+				const { get } = Object.getOwnPropertyDescriptor(map, 'mappings');
+				Object.defineProperty(map, 'mappings', {
+					configurable: true,
+					enumerable: true,
+					get() {
+						mappingsReads++;
+						return get.call(this);
+					}
+				});
+			}
+		}
+
+		const secondBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [loadSourcemapPlugin],
+			cache
+		});
+		assert.strictEqual(transformCalls, 2);
+		assert.strictEqual(mappingsReads, 0);
+
+		const {
+			output: [{ map }]
+		} = await secondBundle.generate({ format: 'es', sourcemap: true });
+		assert.ok(mappingsReads > 0);
+
+		const uncachedBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [loadSourcemapPlugin]
+		});
+		const {
+			output: [{ map: uncachedMap }]
+		} = await uncachedBundle.generate({ format: 'es', sourcemap: true });
+		assert.strictEqual(map.toString(), uncachedMap.toString());
+
+		const serializedCache = JSON.parse(JSON.stringify(cache));
+		const cachedFromJsonCalls = transformCalls;
+		const jsonCachedBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [loadSourcemapPlugin],
+			cache: serializedCache
+		});
+		assert.strictEqual(transformCalls, cachedFromJsonCalls);
+		const {
+			output: [{ map: jsonCachedMap }]
+		} = await jsonCachedBundle.generate({ format: 'es', sourcemap: true });
+		assert.strictEqual(jsonCachedMap.toString(), uncachedMap.toString());
+	});
+
+	it('updates output sourcemap when load hook adds or removes a sourcemap with the same code', async () => {
+		let returnMap = true;
+		let localTransformCalls = 0;
+		const toggleMapPlugin = {
+			resolveId: id => id,
+			load: id => {
+				if (id !== 'entry') return null;
+				const code = 'export default 42;\n';
+				return returnMap
+					? {
+							code,
+							map: {
+								mappings: 'AAAA',
+								names: [],
+								sources: ['virtual-source.js'],
+								sourcesContent: ['// virtual\nexport default 42;\n'],
+								version: 3
+							}
+						}
+					: code;
+			},
+			transform: code => {
+				localTransformCalls++;
+				return { code, map: null };
+			}
+		};
+
+		const firstBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [toggleMapPlugin]
+		});
+		assert.strictEqual(localTransformCalls, 1);
+		const {
+			output: [{ map: firstMap }]
+		} = await firstBundle.generate({ format: 'es', sourcemap: true });
+		assert.deepStrictEqual(firstMap.sources, ['virtual-source.js']);
+
+		// Remove sourcemap while keeping code unchanged
+		returnMap = false;
+		const secondBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [toggleMapPlugin],
+			cache: firstBundle
+		});
+		assert.strictEqual(localTransformCalls, 2);
+		const {
+			output: [{ map: secondMap }]
+		} = await secondBundle.generate({ format: 'es', sourcemap: true });
+		assert.deepStrictEqual(secondMap.sources, ['entry']);
+
+		// Add sourcemap back while keeping code unchanged
+		returnMap = true;
+		const thirdBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [toggleMapPlugin],
+			cache: secondBundle
+		});
+		assert.strictEqual(localTransformCalls, 3);
+		const {
+			output: [{ map: thirdMap }]
+		} = await thirdBundle.generate({ format: 'es', sourcemap: true });
+		assert.deepStrictEqual(thirdMap.sources, ['virtual-source.js']);
+	});
+
+	it('preserves cache hits and invalidates on load sourcemap change when transform calls getCombinedSourcemap', async () => {
+		// Case 1: plain-string load + transform calling getCombinedSourcemap must remain cacheable
+		let plainTransformCalls = 0;
+		const plainCombinedPlugins = [
+			{
+				resolveId: id => id,
+				load: () => 'export default 42;\n',
+				transform(code) {
+					const ms = new MagicString(code);
+					ms.prepend('/* p1 */\n');
+					return {
+						code: ms.toString(),
+						map: ms.generateMap({ hires: true })
+					};
+				}
+			},
+			{
+				name: 'consumer',
+				transform(code) {
+					plainTransformCalls++;
+					this.getCombinedSourcemap();
+					return { code, map: null };
+				}
+			}
+		];
+
+		const plainFirst = await rollup.rollup({ input: 'entry', plugins: plainCombinedPlugins });
+		const plainSecond = await rollup.rollup({
+			input: 'entry',
+			plugins: plainCombinedPlugins,
+			cache: plainFirst
+		});
+		await rollup.rollup({
+			input: 'entry',
+			plugins: plainCombinedPlugins,
+			cache: plainSecond
+		});
+		assert.strictEqual(plainTransformCalls, 1);
+
+		// Case 2: load returning { code, map } + transform calling getCombinedSourcemap
+		let sourceVersion = 'v1';
+		let mapTransformCalls = 0;
+		const seenCombinedContents = [];
+		const mappedCombinedPlugins = [
+			{
+				resolveId: id => id,
+				load: () => ({
+					code: 'export default 42;\n',
+					map: {
+						mappings: 'AAAA',
+						names: [],
+						sources: ['src.js'],
+						sourcesContent: [sourceVersion],
+						version: 3
+					}
+				}),
+				transform(code) {
+					const ms = new MagicString(code);
+					ms.prepend('/* p1 */\n');
+					return {
+						code: ms.toString(),
+						map: ms.generateMap({ hires: true })
+					};
+				}
+			},
+			{
+				name: 'consumer',
+				transform(code) {
+					mapTransformCalls++;
+					const combined = this.getCombinedSourcemap();
+					seenCombinedContents.push(combined.sourcesContent[0]);
+					return { code, map: null };
+				}
+			}
+		];
+
+		const mappedFirst = await rollup.rollup({ input: 'entry', plugins: mappedCombinedPlugins });
+		const mappedSecond = await rollup.rollup({
+			input: 'entry',
+			plugins: mappedCombinedPlugins,
+			cache: mappedFirst
+		});
+		assert.strictEqual(mapTransformCalls, 1);
+
+		sourceVersion = 'v2';
+		const mappedThird = await rollup.rollup({
+			input: 'entry',
+			plugins: mappedCombinedPlugins,
+			cache: mappedSecond
+		});
+		assert.strictEqual(mapTransformCalls, 2);
+		assert.deepStrictEqual(seenCombinedContents, ['v1', 'v2']);
+		const {
+			output: [{ map: mappedOut }]
+		} = await mappedThird.generate({ format: 'es', sourcemap: true });
+		assert.deepStrictEqual(mappedOut.sourcesContent, ['v2']);
+	});
+
+	it('updates shared sourcemap sourcesContent across modules when only one module code changes', async () => {
+		let scriptCode = 'export const a = 1;';
+		const templateCode = 'export const b = 2;';
+		const getVueSource = () => `<script>${scriptCode}</script>\n<template>1</template>\n`;
+		const sharedSourcemapPlugin = {
+			resolveId: id => id,
+			load: id => {
+				if (id === 'entry') {
+					return "export { a } from 'comp?script';\nexport { b } from 'comp?template';\n";
+				}
+				const vueSource = getVueSource();
+				if (id === 'comp?script') {
+					return {
+						code: scriptCode,
+						map: {
+							mappings: 'AAAA',
+							names: [],
+							sources: ['comp.vue'],
+							sourcesContent: [vueSource],
+							version: 3
+						}
+					};
+				}
+				if (id === 'comp?template') {
+					return {
+						code: templateCode,
+						map: {
+							mappings: 'AACA',
+							names: [],
+							sources: ['comp.vue'],
+							sourcesContent: [vueSource],
+							version: 3
+						}
+					};
+				}
+				return null;
+			}
+		};
+
+		const firstBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [sharedSourcemapPlugin]
+		});
+		await firstBundle.generate({ format: 'es', sourcemap: true });
+
+		// Only scriptCode changes; templateCode is unchanged, so comp?template only changes sourcesContent
+		scriptCode = 'export const a = 2;';
+		const secondBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [sharedSourcemapPlugin],
+			cache: firstBundle
+		});
+		const {
+			output: [{ map }]
+		} = await secondBundle.generate({ format: 'es', sourcemap: true });
+		assert.deepStrictEqual(map.sourcesContent, [getVueSource()]);
 	});
 
 	it('does not resolve dynamic ids and transforms in the second time', () => {

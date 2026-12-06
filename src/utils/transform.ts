@@ -15,7 +15,7 @@ import type {
 	TransformResult
 } from '../rollup/types';
 import { collapseSourcemap } from './collapseSourcemaps';
-import { decodedSourcemap } from './decodedSourcemap';
+import { decodedSourcemap, setOriginalLoadSourcemap } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import {
 	augmentCodeLocation,
@@ -40,6 +40,7 @@ export default async function transform(
 	const sourcemapChain: DecodedSourceMapOrMissing[] = [];
 
 	let originalSourcemap = source.map === null ? null : decodedSourcemap(source.map);
+	const loadedSourcemap = originalSourcemap;
 	const originalCode = source.code;
 	let ast = source.ast;
 	const transformDependencies: string[] = [];
@@ -158,6 +159,7 @@ export default async function transform(
 							return magicString.generateMap({ hires: true, includeContent: true, source: id });
 						}
 						if (originalSourcemap !== combinedMap) {
+							setOriginalLoadSourcemap(combinedMap, loadedSourcemap);
 							originalSourcemap = combinedMap;
 							sourcemapChain.length = 0;
 						}

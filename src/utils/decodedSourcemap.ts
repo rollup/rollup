@@ -24,6 +24,10 @@ interface CachedSourcemapData {
 }
 
 const sourceMapCache = new WeakMap<ExistingDecodedSourceMap, CachedSourcemapData>();
+const originalLoadSourcemaps = new WeakMap<
+	ExistingDecodedSourceMap,
+	ExistingDecodedSourceMap | null
+>();
 
 /**
  * This clears the decoded array and falls back to the encoded string form.
@@ -115,6 +119,69 @@ export function decodedSourcemap(map: Input): ExistingDecodedSourceMap | null {
 	sourceMapCache.set(decodedMap, cache);
 
 	return decodedMap;
+}
+
+export function setOriginalLoadSourcemap(
+	combinedMap: ExistingDecodedSourceMap,
+	loadedSourcemap: ExistingDecodedSourceMap | null
+): void {
+	resetSourcemapCache(loadedSourcemap);
+	originalLoadSourcemaps.set(combinedMap, loadedSourcemap);
+}
+
+export function getOriginalLoadSourcemap(
+	map: ExistingDecodedSourceMap | null | undefined
+): ExistingDecodedSourceMap | null {
+	if (!map) return null;
+	return originalLoadSourcemaps.has(map) ? originalLoadSourcemaps.get(map)! : map;
+}
+
+function getEncodedMappings(map: ExistingDecodedSourceMap): string {
+	const cache = sourceMapCache.get(map);
+	if (cache) {
+		if (cache.encodedMappings !== undefined) {
+			return cache.encodedMappings;
+		}
+		if (cache.decodedMappings) {
+			cache.encodedMappings = encode(cache.decodedMappings);
+			return cache.encodedMappings;
+		}
+		return '';
+	}
+	return typeof map.mappings === 'string'
+		? map.mappings
+		: Array.isArray(map.mappings)
+			? encode(map.mappings)
+			: '';
+}
+
+function areArraysEqual<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+	if (a === b) return true;
+	if (!a || !b || a.length !== b.length) return false;
+	for (let index = 0; index < a.length; index++) {
+		if (a[index] !== b[index]) return false;
+	}
+	return true;
+}
+
+export function areSourcemapsEqual(
+	cachedMap: ExistingDecodedSourceMap | null | undefined,
+	newMap: Input
+): boolean {
+	const normalizedCachedMap = cachedMap ?? null;
+	const normalizedNewMap = decodedSourcemap(newMap);
+	if (normalizedCachedMap === normalizedNewMap) return true;
+	if (!normalizedCachedMap || !normalizedNewMap) return false;
+	return (
+		normalizedCachedMap.version === normalizedNewMap.version &&
+		(normalizedCachedMap.file ?? undefined) === (normalizedNewMap.file ?? undefined) &&
+		(normalizedCachedMap.sourceRoot ?? undefined) === (normalizedNewMap.sourceRoot ?? undefined) &&
+		areArraysEqual(normalizedCachedMap.sources, normalizedNewMap.sources) &&
+		areArraysEqual(normalizedCachedMap.names, normalizedNewMap.names) &&
+		areArraysEqual(normalizedCachedMap.x_google_ignoreList, normalizedNewMap.x_google_ignoreList) &&
+		areArraysEqual(normalizedCachedMap.sourcesContent, normalizedNewMap.sourcesContent) &&
+		getEncodedMappings(normalizedCachedMap) === getEncodedMappings(normalizedNewMap)
+	);
 }
 
 function flattenIndexSourceMap({ file, sections }: IndexSourceMap): ExistingDecodedSourceMap {
