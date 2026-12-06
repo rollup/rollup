@@ -295,9 +295,16 @@ export interface CodeEditorMapOptions {
 	 * Additionally include the scopes of the original code in the map, so that
 	 * debuggers can show scope information for the edited code. The variables of
 	 * each scope are listed without bindings, so debuggers cannot show their
-	 * values. Defaults to false.
+	 * values.
+	 *
+	 * `'auto'` includes them when the map can become the bottom-most map of its
+	 * module: in the `load` hook and in the `transform` hook as long as no
+	 * sourcemap exists for the module yet. Everywhere else - later transform maps,
+	 * other hooks and standalone parsers - they are omitted. `true` and `false`
+	 * override this everywhere. Adding scopes roughly doubles the time
+	 * `generateMap` needs.
 	 */
-	scopes?: boolean;
+	scopes?: boolean | 'auto';
 	source?: string;
 }
 

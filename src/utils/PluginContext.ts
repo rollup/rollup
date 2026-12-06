@@ -2,12 +2,9 @@ import pkg from '../../package.json' with { type: 'json' };
 import type Graph from '../Graph';
 import type {
 	NormalizedInputOptions,
-	ParseOptions,
 	Plugin,
 	PluginCache,
 	PluginContext,
-	PluginParse,
-	PluginParseOptions,
 	SerializablePluginCache,
 	UniqueModuleId
 } from '../rollup/types';
@@ -18,18 +15,27 @@ import { getLogHandler } from './logHandler';
 import { error, logPluginError, warnDeprecation } from './logs';
 import { type NormalizedModuleId, normalizeModuleIdToObject } from './moduleId';
 import { normalizeLog } from './options/options';
-import { parseAndWalk } from './parseAndWalk';
-import { parseAst, parseAstAsync } from './parseAst';
+import { createParseAndWalk, parseAndWalk } from './parseAndWalk';
+import { createParse } from './parseAst';
 import { createPluginCache, getCacheForUncacheablePlugin, NO_CACHE } from './PluginCache';
+import type { ReplaceContext } from './PluginDriver';
 import { ANONYMOUS_OUTPUT_PLUGIN_PREFIX, ANONYMOUS_PLUGIN_PREFIX } from './pluginNames';
 import { URL_THIS_RESOLVE } from './urls';
 
 const rollupVersion = pkg.version;
 
-const parse = ((code: string, options?: PluginParseOptions) =>
-	options?.async
-		? parseAstAsync(code, options as ParseOptions)
-		: parseAst(code, options as ParseOptions)) as PluginParse;
+const parse = createParse(() => false);
+
+// A map from a load hook can become the original source of its module, so its
+// scopes reach the bundle.
+const loadHookParse = createParse(() => true);
+const parseAndWalkWithScopesByDefault = createParseAndWalk(() => true);
+
+export const replaceLoadContext: ReplaceContext = context => ({
+	...context,
+	parse: loadHookParse,
+	parseAndWalk: parseAndWalkWithScopesByDefault
+});
 
 export function getNormalizedImporter(
 	importer: UniqueModuleId,

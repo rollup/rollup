@@ -183,6 +183,11 @@ interface CollapsedModuleSource {
 	source: Source | Link;
 }
 
+export const suppliesOriginalScopes = (
+	originalSourcemap: ExistingDecodedSourceMap | null,
+	sourcemapChain: readonly DecodedSourceMapOrMissing[]
+): boolean => originalSourcemap == null && sourcemapChain.length === 0;
+
 function getCollapsedSourcemap(
 	id: string,
 	originalCode: string,

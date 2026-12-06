@@ -506,6 +506,8 @@ assert.deepEqual(map.sources, ['main.js']);
 
 All editing methods such as `overwrite`, `remove`, `appendLeft` or `prependRight` refer to positions in the original code and return the editor for chaining. The generated map contains mappings for the start and end of the nodes in unedited code, so the unedited parts of the code are mapped at the granularity of AST nodes.
 
+Unlike [`this.parse`](../plugin-development/index.md#this-parse), which adds sourcemap scopes whenever its map can become the bottom-most map of a module, editors created by the standalone parsers do not include them by default: a standalone parse cannot know whether its map will be consumed by a bundle. Pass `{ scopes: true }` to `generateMap` to add them.
+
 See [Working with ASTs](../plugin-development/index.md#working-with-asts) in the plugin development documentation for details about lazy ASTs and parent links.
 
 ## Walking the AST efficiently

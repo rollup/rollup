@@ -16,7 +16,7 @@ import type {
 	TransformResult
 } from '../rollup/types';
 import { serializeAst } from './astToBuffer';
-import { collapseSourcemap } from './collapseSourcemaps';
+import { collapseSourcemap, suppliesOriginalScopes } from './collapseSourcemaps';
 import { decodedSourcemap } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import {
@@ -28,6 +28,8 @@ import {
 	warnDeprecation
 } from './logs';
 import { normalizeLog } from './options/options';
+import { createParseAndWalk } from './parseAndWalk';
+import { createParse } from './parseAst';
 import { getTrackedPluginCache } from './PluginCache';
 import type { PluginDriver } from './PluginDriver';
 import { URL_TRANSFORM } from './urls';
@@ -50,6 +52,12 @@ export default async function transform(
 	const useCustomTransformCache = () => (customTransformCache = true);
 	let pluginName = '';
 	let currentSource = source.code;
+
+	// Scopes only reach the bundle for the bottom-most map of a module, so only
+	// maps that can become that map pay for them by default.
+	const getScopesDefault = () => suppliesOriginalScopes(originalSourcemap, sourcemapChain);
+	const parse = createParse(getScopesDefault);
+	const parseAndWalk = createParseAndWalk(getScopesDefault);
 
 	function transformReducer(
 		this: PluginContext,
@@ -178,6 +186,8 @@ export default async function transform(
 						return sourceMap;
 					},
 					info: getLogHandler(pluginContext.info),
+					parse,
+					parseAndWalk,
 					setAssetSource() {
 						return this.error(logInvalidSetAssetSourceCall());
 					},

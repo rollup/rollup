@@ -22,40 +22,45 @@ import {
 import { getLineStarts, type ScopeKind } from './scopeDescriptions';
 import type { Position } from './sourcemapScopes';
 
-export const parseAndWalk = (async (
-	input: string,
-	visitors: ParseAndWalkVisitors,
-	options: ParseAndWalkOptions = {}
-) => {
-	const {
-		allowReturnOutsideFunction = false,
-		codeEditor = false,
-		collectScopes = false,
-		jsx = false
-	} = options;
-	const selectedNodesBuffer = getSelectedNodesBitsetBuffer(visitors);
+export const createParseAndWalk = (getScopesDefault: () => boolean): ParseAndWalk =>
+	(async (
+		input: string,
+		visitors: ParseAndWalkVisitors,
+		options: ParseAndWalkOptions = {}
+	) => {
+		const {
+			allowReturnOutsideFunction = false,
+			codeEditor = false,
+			collectScopes = false,
+			jsx = false
+		} = options;
+		const selectedNodesBuffer = getSelectedNodesBitsetBuffer(visitors);
 
-	const astBuffer = getAstBuffer(
-		await parseAndWalkNative(
-			input,
-			allowReturnOutsideFunction,
-			jsx,
-			selectedNodesBuffer,
-			// A code editor needs the scope tree, but `api.scope` is only exposed
-			// when scopes are also requested via `collectScopes`.
-			collectScopes || codeEditor,
-			codeEditor
-		)
-	);
-	const walkingInfo = getWalkingInfo(astBuffer);
-	if (!walkingInfo) {
-		// Without walking info, the buffer contains a parse error
-		return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer)) as never;
-	}
-	const codeEditorInstance = codeEditor ? createCodeEditor(input, astBuffer) : undefined;
-	walkAstBuffer(astBuffer, input, walkingInfo, visitors, collectScopes, codeEditorInstance);
-	return codeEditorInstance ? { codeEditor: codeEditorInstance } : undefined;
-}) as ParseAndWalk;
+		const astBuffer = getAstBuffer(
+			await parseAndWalkNative(
+				input,
+				allowReturnOutsideFunction,
+				jsx,
+				selectedNodesBuffer,
+				// A code editor needs the scope tree, but `api.scope` is only exposed
+				// when scopes are also requested via `collectScopes`.
+				collectScopes || codeEditor,
+				codeEditor
+			)
+		);
+		const walkingInfo = getWalkingInfo(astBuffer);
+		if (!walkingInfo) {
+			// Without walking info, the buffer contains a parse error
+			return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer)) as never;
+		}
+		const codeEditorInstance = codeEditor
+			? createCodeEditor(input, astBuffer, getScopesDefault())
+			: undefined;
+		walkAstBuffer(astBuffer, input, walkingInfo, visitors, collectScopes, codeEditorInstance);
+		return codeEditorInstance ? { codeEditor: codeEditorInstance } : undefined;
+	}) as ParseAndWalk;
+
+export const parseAndWalk = createParseAndWalk(() => false);
 
 function getSelectedNodesBitsetBuffer(visitors: Record<string, unknown>): BigUint64Array {
 	let selectedNodesBitset = 0n;

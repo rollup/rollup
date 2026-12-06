@@ -237,11 +237,16 @@ describe('code editor', () => {
 		assert.deepStrictEqual(findScopeProblems(map, code), []);
 	});
 
-	it('omits scopes and ranges unless they are requested', () => {
+	it('omits scopes and ranges for a standalone parser unless they are requested', () => {
 		const { codeEditor } = parseAst(code, { codeEditor: true });
-		const map = codeEditor.generateMap();
-		assert.strictEqual('scopes' in map, false);
-		assert.strictEqual('ranges' in map, false);
+		for (const map of [
+			codeEditor.generateMap(),
+			codeEditor.generateMap({ scopes: false }),
+			codeEditor.generateMap({ scopes: 'auto' })
+		]) {
+			assert.strictEqual('scopes' in map, false);
+			assert.strictEqual('ranges' in map, false);
+		}
 	});
 
 	it('derives the ranges from the edited code', () => {
@@ -298,8 +303,9 @@ describe('code editor', () => {
 		assert.deepStrictEqual(findScopeProblems(map, codeEditor.toString()), []);
 	});
 
-	it('adds scopes to maps from editors of parseAndWalk', async () => {
+	it('adds scopes to maps from editors of parseAndWalk when they are requested', async () => {
 		const { codeEditor } = await parseAndWalk(code, { Identifier() {} }, { codeEditor: true });
+		assert.strictEqual('scopes' in codeEditor.generateMap(), false);
 		const map = codeEditor.generateMap({ scopes: true });
 		assert.deepStrictEqual(findScopeProblems(map, code), []);
 		assert.ok(decodeScopes(map).generatedRanges.length > 0);

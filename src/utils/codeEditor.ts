@@ -23,24 +23,33 @@ export function primeSourcemapLocations(
 	(magicString as MagicStringWithSourcemapLocations).sourcemapLocations.bits = sourcemapLocations;
 }
 
-export const createCodeEditor = (code: string, astBuffer: AstBuffer): CodeEditor =>
-	new CodeEditorWithScopes(code, astBuffer);
+export const createCodeEditor = (
+	code: string,
+	astBuffer: AstBuffer,
+	scopesByDefault: boolean
+): CodeEditor => new CodeEditorWithScopes(code, astBuffer, scopesByDefault);
 
 class CodeEditorWithScopes extends MagicString {
 	// Only read to build the scope tree, which happens once a map with scopes is requested.
 	readonly #astBuffer: AstBuffer;
 	readonly #code: string;
 	#rootScopes: readonly ScopeDescription[] | undefined;
+	readonly #scopesByDefault: boolean;
 
-	constructor(code: string, astBuffer: AstBuffer) {
+	constructor(code: string, astBuffer: AstBuffer, scopesByDefault: boolean) {
 		super(code);
 		this.#astBuffer = astBuffer;
 		this.#code = code;
+		this.#scopesByDefault = scopesByDefault;
 		primeSourcemapLocations(this, getSourcemapLocations(astBuffer));
 	}
 
 	override generateMap(options?: CodeEditorMapOptions): SourceMap {
-		if (!options?.scopes) {
+		const includeScopes =
+			options?.scopes === undefined || options.scopes === 'auto'
+				? this.#scopesByDefault
+				: options.scopes;
+		if (!includeScopes) {
 			return super.generateMap(options);
 		}
 		const decoded = this.generateDecodedMap(options);
