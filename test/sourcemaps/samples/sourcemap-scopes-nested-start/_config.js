@@ -5,7 +5,6 @@ module.exports = defineTest({
 	description:
 		'nests a generated range in the enclosing scope range when the first mapped position is in a child scope',
 	formats: ['es'],
-	options: {},
 	test(code, map) {
 		const { generatedRanges, names, originalScopes } = decodeScopes(map);
 		const flattenedScopes = flattenScopes(originalScopes[0]);

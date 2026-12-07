@@ -6,7 +6,6 @@ const getVariableNames = (map, scope) => scope.variables.map(name => map.names[n
 module.exports = defineTest({
 	description: 'describes scopes of named function expressions and statements without blocks',
 	formats: ['es'],
-	options: {},
 	test(code, map) {
 		const { names, originalScopes } = decodeScopes(map);
 		const [moduleScope] = originalScopes[0];

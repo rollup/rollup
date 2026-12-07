@@ -296,6 +296,26 @@ const _walkHandler: rollup.ParseAndWalkHandler<rollup.ast.VariableDeclarator> = 
 		node.id.parent;
 	const _idType: string = node.id.type;
 	api.parseChildren();
+	const scope = api.scope;
+	if (scope) {
+		const _kind: 'block' | 'catch' | 'class' | 'function' | 'module' = scope.kind;
+		const _name: string | null = scope.name;
+		const _parent: rollup.ParseAndWalkScope | null = scope.parent;
+		const _containsValue: boolean = scope.contains('value');
+		const _start: number = scope.start;
+		const _end: number = scope.end;
+		const _variables: readonly string[] = scope.variables;
+		// @ts-expect-error the declared names of a scope are readonly
+		scope.variables.push('value');
+		// @ts-expect-error the scope positions are offsets, not objects
+		const _line = scope.start.line;
+		// @ts-expect-error the scope kinds are a closed union
+		const _unknownKind = scope.kind === 'script';
+		// @ts-expect-error only function and class scopes have a name
+		const _alwaysNamed: string = scope.name;
+		// @ts-expect-error the module scope has no parent
+		const _parentKind: string = scope.parent.kind;
+	}
 };
 
 const _arrayExpression: rollup.ast.LazyNode<rollup.ast.ArrayExpression> =
@@ -419,15 +439,19 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const _outputOptions: rollup.OutputOptions = { sourcemap: true, sourcemapScopes: false };
 		// @ts-expect-error sourcemapScopes is a boolean
 		const _invalidSourcemapScopes: rollup.OutputOptions = { sourcemapScopes: 'auto' };
-		const _readScopeMembers = (scope: rollup.ParseAndWalkScope) => {
-			const _start: number = scope.start;
-			const _end: number = scope.end;
-			const _variables: readonly string[] = scope.variables;
-			// @ts-expect-error the declared names of a scope are readonly
-			scope.variables.push('value');
-			// @ts-expect-error the scope positions are offsets, not objects
-			const _line = scope.start.line;
+		const _mapWithScopes: rollup.ExistingRawSourceMap = {
+			mappings: 'AAAA',
+			names: [],
+			ranges: ['AAA'],
+			scopes: [null, 'BAAA'],
+			sources: ['main.js'],
+			version: 3
 		};
+		const _transformWithScopes: rollup.TransformResult = { code, map: _mapWithScopes };
+		// @ts-expect-error the scopes of a raw map may contain null entries
+		const _allScopeStrings: string[] = [..._mapWithScopes.scopes!];
+		const _hasSourcemapScopes = (options: rollup.NormalizedOutputOptions): boolean =>
+			options.sourcemapScopes;
 		// @ts-expect-error scopes only accepts booleans and "auto"
 		this.parse(code, { codeEditor: { scopes: 'yes' } });
 		// @ts-expect-error the option is called scopes

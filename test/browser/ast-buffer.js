@@ -44,13 +44,17 @@ describe('ast buffer', () => {
 		'export default /* @__PURE__ */ Object.freeze({ value, string, regexp });'
 	].join('\n');
 
-	// Scope records are part of the buffer as well, so the code needs nested scopes of
-	// every kind that the parser records.
+	// Scope records are part of the buffer, so the code covers the constructs that
+	// record or clip a scope.
 	const scopedCode = [
 		'class Example { static { const value = 1; } method(parameter) { return () => parameter; } }',
 		'function outer(first) { { const block = first; } try { throw first; } catch (error) { return error; } }',
 		'for (const item of []) { console.log(item); }',
-		'switch (outer(1)) { case 1: { break; } default: break; }'
+		'switch (outer(1)) { case 1: { break; } default: break; }',
+		'@decorate class Decorated { static field = 1; }',
+		'const expression = function named(parameter) { var hoisted; return () => parameter + hoisted; };',
+		'for (const key in {}) { console.log(key); }',
+		'for (let index = 0; index < 1; index++) { console.log(index); }'
 	].join('\n');
 
 	let wasm;
