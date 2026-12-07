@@ -290,11 +290,16 @@ export interface CodeEditorMapOptions {
 
 export interface ParseOptions {
 	allowReturnOutsideFunction?: boolean;
+	/**
+	 * Not supported here, as asynchronous parsing changes the result: use
+	 * `parseAstAsync`, or `PluginParseOptions` with `this.parse`.
+	 */
+	async?: never;
 	codeEditor?: boolean;
 	jsx?: boolean;
 }
 
-export interface PluginParseOptions extends ParseOptions {
+export interface PluginParseOptions extends Omit<ParseOptions, 'async'> {
 	/**
 	 * Parse in a separate thread and resolve a promise instead. Defaults to
 	 * `false` until a future version makes it the default.
@@ -309,7 +314,7 @@ export interface CodeEditorParseResult<Ast> {
 
 export type ParseResult<Ast> = Ast | CodeEditorParseResult<Ast>;
 
-export interface Parse {
+export interface PluginParse {
 	(
 		input: string,
 		options: PluginParseOptions & { async: true; codeEditor: true }
@@ -327,6 +332,10 @@ export interface Parse {
 		options?: PluginParseOptions & { async?: false; codeEditor?: false }
 	): ast.Program;
 	(input: string, options: PluginParseOptions & { async: true }): Promise<ParseResult<ast.Program>>;
+	(
+		input: string,
+		options: PluginParseOptions & { codeEditor?: false }
+	): ast.Program | Promise<ast.Program>;
 	(input: string, options?: PluginParseOptions & { async?: false }): ParseResult<ast.Program>;
 	(
 		input: string,
@@ -463,7 +472,7 @@ export interface PluginContext extends MinimalPluginContext {
 			resolveDependencies?: boolean;
 		} & Partial<PartialNull<ModuleOptions>>
 	) => Promise<ModuleInfo>;
-	parse: Parse;
+	parse: PluginParse;
 	parseAndWalk: ParseAndWalk;
 	resolve: (
 		source: string,

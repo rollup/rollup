@@ -1997,15 +1997,19 @@ An object containing potentially useful Rollup metadata:
 |  | `(code: string, options: PluginParseOptions & { async: true; codeEditor?: false }) => Promise<ast.Program>` |
 |  | `(code: string, options: PluginParseOptions & { async?: false; codeEditor: true }) => { ast: ast.Program; codeEditor: CodeEditor }` |
 |  | `(code: string, options?: PluginParseOptions & { async?: false; codeEditor?: false }) => ast.Program` |
+|  | `(code: string, options: PluginParseOptions & { async: true }) => Promise<ParseResult<ast.Program>>` |
+|  | `(code: string, options: PluginParseOptions & { codeEditor?: false }) => ast.Program \| Promise<ast.Program>` |
+|  | `(code: string, options?: PluginParseOptions & { async?: false }) => ParseResult<ast.Program>` |
 
 ```typescript
 interface ParseOptions {
 	allowReturnOutsideFunction?: boolean;
+	async?: never;
 	codeEditor?: boolean;
 	jsx?: boolean;
 }
 
-interface PluginParseOptions extends ParseOptions {
+interface PluginParseOptions extends Omit<ParseOptions, 'async'> {
 	async?: boolean;
 }
 
@@ -2016,7 +2020,7 @@ Use Rollup's internal SWC-based parser to parse code to an [ESTree-compatible](h
 
 The result follows the option literals: `this.parse(code)` and `this.parse(code, { async: false })` return the AST, `{ async: true }` returns a promise for it, and `codeEditor: true` replaces the AST with `{ ast, codeEditor }` in both the synchronous and the promised case.
 
-When an option is not a literal, the result falls back to a union whose width depends on the option. Options typed as `ParseOptions` can never be asynchronous, as `async` is not part of that type, so their result is a `ParseResult<ast.Program>` — either the AST or `{ ast, codeEditor }` — and `'codeEditor' in result` tells which. A runtime `boolean` for `codeEditor` widens the result the same way, promised when `async` is literally `true`. A non-literal `async`, including options typed as `PluginParseOptions`, widens the result further to `ParseResult<ast.Program> | Promise<ParseResult<ast.Program>>`, so `await` it before narrowing. To keep the exact result type while sharing options in a variable, declare them with `satisfies ParseOptions` or `satisfies PluginParseOptions` instead of a type annotation.
+When an option is not a literal, the result falls back to a union whose width depends on the option. A runtime `boolean` for `codeEditor` widens the result to `ParseResult<ast.Program>`, which a literal `async: true` turns into `Promise<ParseResult<ast.Program>>`. A runtime `boolean` for `async` without a `codeEditor` that may be `true` gives `ast.Program | Promise<ast.Program>`; with one, it widens to `ParseResult<ast.Program> | Promise<ParseResult<ast.Program>>`, so `await` first and then check for the `codeEditor` property. Options typed as `ParseOptions` are always synchronous, as that type does not allow `async`, and give a `ParseResult<ast.Program>` in which `'codeEditor' in result` tells the shape. Options typed as `PluginParseOptions` widen the result the most. To keep the exact result type while sharing options in a variable, declare them with `satisfies ParseOptions` or `satisfies PluginParseOptions` instead of a type annotation.
 
 - `allowReturnOutsideFunction`: When `true` this allows return statements to be outside functions to e.g. support parsing CommonJS code.
 - `async`: When `true`, parsing happens in a different thread in non-WASM builds and returns a promise. WASM builds also return a promise, but parse on the same thread. When omitted or `false`, the AST is returned directly. This will become the default in a future major version; passing `async: false` will then keep parsing synchronously in hooks that cannot be async.

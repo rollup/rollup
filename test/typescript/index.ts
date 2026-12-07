@@ -364,7 +364,12 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const _editorFromAsyncParse: rollup.CodeEditor = asyncParseWithEditor.codeEditor;
 		// @ts-expect-error an async parse resolves after an await
 		const _pendingProgram: rollup.ast.Program = this.parse(code, { async: true });
+		const _runtimeAsyncOption: boolean = Math.random() > 0.5;
+		const _programOrPromiseFromRuntimeAsync: rollup.ast.Program | Promise<rollup.ast.Program> =
+			this.parse(code, { async: _runtimeAsyncOption });
 		const _pluginOptions: rollup.PluginParseOptions = { async: true };
+		// @ts-expect-error plugin options may parse asynchronously
+		const _syncOptionsFromPluginOptions: rollup.ParseOptions = _pluginOptions;
 		// @ts-expect-error annotated options may return a promise
 		const _programFromPluginOptions: rollup.ast.Program = this.parse(code, _pluginOptions);
 		const parsedFromPluginOptions = await this.parse(code, _pluginOptions);
@@ -412,8 +417,8 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const _typoOption = this.parse(code, { asnyc: true });
 		// @ts-expect-error an unknown option next to a valid one is rejected as well
 		const _typoNextToValidOption = this.parse(code, { asnyc: true, jsx: true });
-		// @ts-expect-error async is not part of the parseAst options, also next to a valid one
-		parseAst(code, { async: true, jsx: true });
+		// @ts-expect-error ParseOptions does not allow async, also next to a valid one
+		parseAst(code, { async: false, jsx: true });
 		// @ts-expect-error the original code cannot be changed
 		codeEditor.original = code;
 		return { code: codeEditor.toString(), map: codeEditor.generateMap() };
