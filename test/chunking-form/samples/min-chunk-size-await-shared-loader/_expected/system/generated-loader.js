@@ -9,7 +9,7 @@ System.register([], (function (exports, module) {
 				return callback();
 			}
 
-			const load = exports("l", () => module.import('./generated-entry.js'));
+			const load = () => module.import('./generated-entry.js'); exports("l", load);
 
 		})
 	};
