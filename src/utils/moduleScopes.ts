@@ -111,18 +111,49 @@ const addVariables = (target: ScopeVariable[], scopes: readonly Scope[]): void =
 	}
 };
 
-// Decorators are evaluated before their node, so their code lies outside the node's own
-// span and describing only the node would cut the scopes of their contents off.
-const getNodeStart = (node: Node): number => {
-	const { decorators } = node as { decorators?: readonly { start: number }[] };
-	return Math.min(decorators?.[0]?.start ?? node.start, node.start);
+// Decorators and the discriminant of a switch statement are evaluated in the
+// enclosing scope, as in the parser's scope boundaries.
+const ENCLOSING_SCOPE_CHILD_KEYS: Partial<Record<string, readonly string[]>> = {
+	[NodeType.ClassDeclaration]: ['decorators'],
+	[NodeType.ClassExpression]: ['decorators'],
+	[NodeType.SwitchStatement]: ['discriminant']
 };
+
+const OWN_SCOPE_CHILD_KEYS: Partial<Record<string, readonly string[]>> = Object.fromEntries(
+	Object.entries(ENCLOSING_SCOPE_CHILD_KEYS).map(([type, enclosingScopeChildKeys]) => [
+		type,
+		childNodeKeys[type].filter(childKey => !enclosingScopeChildKeys?.includes(childKey))
+	])
+);
+
+const NO_CHILDREN: readonly Node[] = [];
+
+const getChildren = (node: Node, childKeys: readonly string[]): Node[] => {
+	const children: Node[] = [];
+	for (const key of childKeys) {
+		const value = (node as unknown as Record<string, Node | (Node | null)[] | null>)[key];
+		if (Array.isArray(value)) {
+			for (const child of value) {
+				if (child) {
+					children.push(child);
+				}
+			}
+		} else if (value) {
+			children.push(value);
+		}
+	}
+	return children;
+};
+
+const getScopeStart = (node: Node, enclosingScopeChildren: readonly Node[]): number =>
+	enclosingScopeChildren.reduce((start, child) => Math.max(start, child.end), node.start);
 
 const describeScope = (
 	node: Node,
 	enclosing: ScopeDescription,
 	descriptionsByScope: Map<Scope, ScopeDescription>,
-	lineStarts: readonly number[]
+	lineStarts: readonly number[],
+	enclosingScopeChildren: readonly Node[]
 ): ScopeDescription => {
 	const kind = getKind(node);
 	const description: ScopeDescription = {
@@ -131,7 +162,7 @@ const describeScope = (
 		isStackFrame: kind === 'function',
 		kind,
 		name: getScopeName(node),
-		start: getPosition(lineStarts, getNodeStart(node)),
+		start: getPosition(lineStarts, getScopeStart(node, enclosingScopeChildren)),
 		variables: []
 	};
 	const ownedScopes = getOwnedScopes(node);
@@ -147,19 +178,11 @@ const describeChildren = (
 	node: Node,
 	description: ScopeDescription,
 	descriptionsByScope: Map<Scope, ScopeDescription>,
-	lineStarts: readonly number[]
+	lineStarts: readonly number[],
+	childKeys: readonly string[]
 ): void => {
-	for (const key of childNodeKeys[node.type]) {
-		const value = (node as unknown as Record<string, Node | (Node | null)[] | null>)[key];
-		if (Array.isArray(value)) {
-			for (const child of value) {
-				if (child) {
-					describeNode(child, description, descriptionsByScope, lineStarts);
-				}
-			}
-		} else if (value) {
-			describeNode(value, description, descriptionsByScope, lineStarts);
-		}
+	for (const child of getChildren(node, childKeys)) {
+		describeNode(child, description, descriptionsByScope, lineStarts);
 	}
 };
 
@@ -169,16 +192,33 @@ const describeNode = (
 	descriptionsByScope: Map<Scope, ScopeDescription>,
 	lineStarts: readonly number[]
 ): void => {
+	const enclosingScopeChildKeys = ENCLOSING_SCOPE_CHILD_KEYS[node.type];
+	const enclosingScopeChildren = enclosingScopeChildKeys
+		? getChildren(node, enclosingScopeChildKeys)
+		: NO_CHILDREN;
+	for (const child of enclosingScopeChildren) {
+		describeNode(child, enclosing, descriptionsByScope, lineStarts);
+	}
 	let description = enclosing;
 	if (SCOPE_CREATING_NODE_TYPES.has(node.type)) {
 		description =
 			descriptionsByScope.get(node.scope as ChildScope) ??
-			describeScope(node, enclosing, descriptionsByScope, lineStarts);
+			describeScope(node, enclosing, descriptionsByScope, lineStarts, enclosingScopeChildren);
 	}
-	describeChildren(node, description, descriptionsByScope, lineStarts);
+	describeChildren(
+		node,
+		description,
+		descriptionsByScope,
+		lineStarts,
+		OWN_SCOPE_CHILD_KEYS[node.type] ?? childNodeKeys[node.type]
+	);
 };
 
-export const getModuleScopes = (program: Program, code: string): ScopeDescription => {
+export const getModuleScopes = (
+	program: Program,
+	code: string,
+	importedVariables: readonly ScopeVariable[]
+): ScopeDescription => {
 	const lineStarts = getLineStarts(code);
 	const descriptionsByScope = new Map<Scope, ScopeDescription>();
 	const moduleScope = program.scope as ChildScope;
@@ -192,8 +232,15 @@ export const getModuleScopes = (program: Program, code: string): ScopeDescriptio
 		variables: []
 	};
 	descriptionsByScope.set(moduleScope, description);
+	description.variables.push(...importedVariables);
 	addVariables(description.variables, [moduleScope]);
-	describeChildren(program, description, descriptionsByScope, lineStarts);
+	describeChildren(
+		program,
+		description,
+		descriptionsByScope,
+		lineStarts,
+		childNodeKeys[program.type]
+	);
 	sortChildrenByStart(description);
 	return description;
 };

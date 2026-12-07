@@ -7,9 +7,6 @@ const getSourceIndex = (map, fileName) =>
 module.exports = defineTest({
 	description: 'emits original scopes and generated ranges that cover the emitted code',
 	formats: ['es'],
-	options: {
-		output: { sourcemapScopes: true }
-	},
 	test(code, map) {
 		const { generatedRanges, names, originalScopes } = decodeScopes(map);
 		const mainScopes = originalScopes[getSourceIndex(map, 'main.js')];
@@ -24,7 +21,7 @@ module.exports = defineTest({
 		assert.equal(moduleScope.isStackFrame, true);
 		assert.deepEqual(
 			moduleScope.variables.map(name => names[name]),
-			['result', 'removed', 'outer']
+			['add', 'result', 'removed', 'outer']
 		);
 
 		const [functionScope] = moduleScope.children;
@@ -64,6 +61,11 @@ module.exports = defineTest({
 		assert.ok(removedIndex >= 0);
 		assert.equal(mainRange.bindings[removedIndex], 0);
 		assert.ok(!code.includes('removed'));
+
+		// An imported name is bound to the variable its export resolved to.
+		const importedIndex = moduleScope.variables.findIndex(name => names[name] === 'add');
+		assert.ok(importedIndex >= 0);
+		assert.equal(names[mainRange.bindings[importedIndex] - 1], 'add');
 
 		// Concatenated modules nest their scopes inside their own module range.
 		const outerRange = mainRange.children.find(

@@ -95,7 +95,7 @@ import {
 import { basename, extname } from './utils/path';
 import type { PureFunctions } from './utils/pureFunctions';
 import type { RenderOptions } from './utils/renderHelpers';
-import type { ScopeDescription } from './utils/scopeDescriptions';
+import type { ScopeDescription, ScopeVariable } from './utils/scopeDescriptions';
 import { timeEnd, timeStart } from './utils/timers';
 import { markModuleAndImpureDependenciesAsExecuted } from './utils/traverseStaticDependencies';
 import { MISSING_EXPORT_SHIM_VARIABLE } from './utils/variableNames';
@@ -876,10 +876,17 @@ export default class Module {
 	getScopeDescription(): ScopeDescription | null {
 		if (this.scopeDescription === undefined) {
 			this.scopeDescription = this.ast
-				? getModuleScopes(this.ast, this.magicString.original)
+				? getModuleScopes(this.ast, this.magicString.original, this.getImportedScopeVariables())
 				: null;
 		}
 		return this.scopeDescription;
+	}
+
+	private getImportedScopeVariables(): ScopeVariable[] {
+		return Array.from(this.importDescriptions, ([name, { module, name: importedName }]) => ({
+			name,
+			variable: module.getVariableForExportName(importedName, { importChain: [this.id] })[0]
+		}));
 	}
 
 	render(options: RenderOptions): {
