@@ -1992,7 +1992,11 @@ An object containing potentially useful Rollup metadata:
 
 |  |  |
 | --: | :-- |
-| Type: | `(code: string, options?: PluginParseOptions) => ast.Program \| { ast: ast.Program; codeEditor: CodeEditor } \| Promise<ast.Program \| { ast: ast.Program; codeEditor: CodeEditor }>` |
+| Type: | `(code: string, options?: PluginParseOptions) => ParseResult<ast.Program> \| Promise<ParseResult<ast.Program>>` |
+|  | `(code: string, options: PluginParseOptions & { async: true; codeEditor: true }) => Promise<{ ast: ast.Program; codeEditor: CodeEditor }>` |
+|  | `(code: string, options: PluginParseOptions & { async: true; codeEditor?: false }) => Promise<ast.Program>` |
+|  | `(code: string, options: PluginParseOptions & { async?: false; codeEditor: true }) => { ast: ast.Program; codeEditor: CodeEditor }` |
+|  | `(code: string, options?: PluginParseOptions & { async?: false; codeEditor?: false }) => ast.Program` |
 
 ```typescript
 interface ParseOptions {
@@ -2004,11 +2008,15 @@ interface ParseOptions {
 interface PluginParseOptions extends ParseOptions {
 	async?: boolean;
 }
+
+type ParseResult<Ast> = Ast | { ast: Ast; codeEditor: CodeEditor };
 ```
 
 Use Rollup's internal SWC-based parser to parse code to an [ESTree-compatible](https://github.com/estree/estree) AST. The returned AST is a fully materialized plain JavaScript object.
 
-The result depends on the option literals: `this.parse(code)` and `this.parse(code, { async: false })` return the AST, `{ async: true }` returns a promise for it, and `codeEditor: true` replaces the AST with `{ ast, codeEditor }` in both the synchronous and the promised case. When a flag is not a literal — a runtime `boolean`, or options typed as `ParseOptions` or `PluginParseOptions` — the result is the union of the shapes that flag allows, so `await` it when `async` may be `true` and use `'codeEditor' in result` to tell whether an editor was returned. To keep the exact result type while sharing options in a variable, declare them with `satisfies ParseOptions` or `satisfies PluginParseOptions` instead of a type annotation.
+The result follows the option literals: `this.parse(code)` and `this.parse(code, { async: false })` return the AST, `{ async: true }` returns a promise for it, and `codeEditor: true` replaces the AST with `{ ast, codeEditor }` in both the synchronous and the promised case.
+
+When an option is not a literal, the result falls back to a union whose width depends on the option. Options typed as `ParseOptions` can never be asynchronous, as `async` is not part of that type, so their result is a `ParseResult<ast.Program>` — either the AST or `{ ast, codeEditor }` — and `'codeEditor' in result` tells which. A runtime `boolean` for `codeEditor` widens the result the same way, promised when `async` is literally `true`. A non-literal `async`, including options typed as `PluginParseOptions`, widens the result further to `ParseResult<ast.Program> | Promise<ParseResult<ast.Program>>`, so `await` it before narrowing. To keep the exact result type while sharing options in a variable, declare them with `satisfies ParseOptions` or `satisfies PluginParseOptions` instead of a type annotation.
 
 - `allowReturnOutsideFunction`: When `true` this allows return statements to be outside functions to e.g. support parsing CommonJS code.
 - `async`: When `true`, parsing happens in a different thread in non-WASM builds and returns a promise. WASM builds also return a promise, but parse on the same thread. When omitted or `false`, the AST is returned directly. This will become the default in a future major version; passing `async: false` will then keep parsing synchronously in hooks that cannot be async.
@@ -2056,6 +2064,8 @@ The editor is a [`magic-string`](https://github.com/Rich-Harris/magic-string) in
 |  |  |
 | --: | :-- |
 | Type: | `(code: string, visitors: Visitors, options?: ParseAndWalkOptions) => Promise<void \| { codeEditor: CodeEditor }>` |
+|  | `(code: string, visitors: Visitors<ParseAndWalkApi & { codeEditor: CodeEditor }>, options: ParseAndWalkOptions & { codeEditor: true }) => Promise<{ codeEditor: CodeEditor }>` |
+|  | `(code: string, visitors: Visitors, options?: ParseAndWalkOptions & { codeEditor?: false }) => Promise<void>` |
 
 ```typescript
 interface ParseAndWalkOptions extends ParseOptions {
