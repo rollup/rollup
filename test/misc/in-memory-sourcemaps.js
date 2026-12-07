@@ -535,4 +535,31 @@ describe('in-memory sourcemap scopes', () => {
 			await bundle.close();
 		}
 	});
+
+	it('derives the hashed name of an inline sourcemap from its scopes', async () => {
+		const generateSourcemapFileName = async sourcemapScopes => {
+			const bundle = await rollup.rollup({
+				input: 'main',
+				plugins: [
+					loader({ main: `export const double = value => value * 2;\nconsole.log(double(21));` })
+				]
+			});
+			try {
+				const {
+					output: [chunk]
+				} = await bundle.generate({
+					format: 'es',
+					sourcemap: 'inline',
+					sourcemapFileNames: 'maps/[name]-[hash].map',
+					sourcemapScopes
+				});
+				return chunk.sourcemapFileName;
+			} finally {
+				await bundle.close();
+			}
+		};
+		const scopedFileName = await generateSourcemapFileName(true);
+		const unscopedFileName = await generateSourcemapFileName(false);
+		assert.notEqual(scopedFileName, unscopedFileName);
+	});
 });
