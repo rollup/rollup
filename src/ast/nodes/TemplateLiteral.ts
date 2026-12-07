@@ -1,10 +1,11 @@
 import type MagicString from 'magic-string';
 import type { RenderOptions } from '../../utils/renderHelpers';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
 import { INTERACTION_ACCESSED, INTERACTION_CALLED } from '../NodeInteractions';
 import type { ObjectPath } from '../utils/PathTracker';
-import { UNKNOWN_PATH } from '../utils/PathTracker';
+import { EMPTY_PATH, SHARED_RECURSION_TRACKER, UNKNOWN_PATH } from '../utils/PathTracker';
 import {
 	getMemberReturnExpressionWhenCalled,
 	hasMemberEffectWhenCalled,
@@ -16,12 +17,14 @@ import { UNKNOWN_RETURN_EXPRESSION, UnknownValue } from './shared/Expression';
 import { type ExpressionNode, NodeBase } from './shared/Node';
 import type TemplateElement from './TemplateElement';
 
-export default class TemplateLiteral extends NodeBase {
+export default class TemplateLiteral extends NodeBase implements DeoptimizableEntity {
 	declare expressions: ExpressionNode[];
 	declare quasis: TemplateElement[];
 	declare type: NodeType.tTemplateLiteral;
 
 	deoptimizeArgumentsOnInteractionAtPath(): void {}
+
+	deoptimizeCache(): void {}
 
 	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
 		if (path.length > 0 || this.quasis.length !== 1) {
@@ -37,6 +40,20 @@ export default class TemplateLiteral extends NodeBase {
 			return UNKNOWN_RETURN_EXPRESSION;
 		}
 		return getMemberReturnExpressionWhenCalled(literalStringMembers, path[0]);
+	}
+
+	hasEffects(context: HasEffectsContext): boolean {
+		if (!this.deoptimized) this.applyDeoptimizations();
+		for (const expression of this.expressions) {
+			if (
+				expression.hasEffects(context) ||
+				typeof expression.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this) ===
+					'symbol'
+			) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	hasEffectsOnInteractionAtPath(
