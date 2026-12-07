@@ -6,7 +6,7 @@ const path = require('node:path');
 // @ts-expect-error not included in types
 const rollup = require('../../dist/rollup');
 const { compareLogs, runTestSuiteWithSamples } = require('../testHelpers.js');
-const { findScopeProblems } = require('./decodedScopes.js');
+const { findScopeProblems } = require('../helpers/decodedScopes.js');
 
 const FORMATS = ['amd', 'cjs', 'system', 'es', 'iife', 'umd'];
 

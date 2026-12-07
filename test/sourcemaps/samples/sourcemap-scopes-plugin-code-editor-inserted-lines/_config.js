@@ -1,5 +1,9 @@
 const assert = require('node:assert/strict');
-const { decodeScopes, flattenScopes, getContainingChain } = require('../../decodedScopes.js');
+const {
+	decodeScopes,
+	flattenScopes,
+	getContainingChain
+} = require('../../../helpers/decodedScopes.js');
 
 const INSERTED_LINE_COUNTS = { inner: 3, outer: 1 };
 

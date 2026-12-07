@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { decodeScopes } = require('../../decodedScopes.js');
+const { decodeScopes } = require('../../../helpers/decodedScopes.js');
 
 const originalCode = readFileSync(join(__dirname, 'main.js'), 'utf8');
 

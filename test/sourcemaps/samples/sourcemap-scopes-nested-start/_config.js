@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { decodeScopes, flattenScopes } = require('../../decodedScopes.js');
+const { decodeScopes, flattenScopes } = require('../../../helpers/decodedScopes.js');
 
 module.exports = defineTest({
 	description:

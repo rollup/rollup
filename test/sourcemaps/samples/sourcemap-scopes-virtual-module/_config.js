@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { decodeScopes, getContainingChain } = require('../../decodedScopes.js');
+const { decodeScopes, getContainingChain } = require('../../../helpers/decodedScopes.js');
 
 module.exports = defineTest({
 	description: 'does not cover the code of virtual modules with generated ranges',

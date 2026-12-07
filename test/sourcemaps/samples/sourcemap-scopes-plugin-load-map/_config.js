@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { encode } = require('@jridgewell/sourcemap-codec');
 const { default: MagicString } = require('magic-string');
-const { decodeScopes } = require('../../decodedScopes.js');
+const { decodeScopes } = require('../../../helpers/decodedScopes.js');
 
 const loadedCode =
 	"export const first = 'a';\nexport const second = 'b';\nconsole.log(first, second);\n";

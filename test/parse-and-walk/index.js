@@ -15,11 +15,7 @@ const {
 	deserializeAst
 } = require('../../dist/parseAst');
 const { assertAstEqual, expectError, runTestSuiteWithSamples } = require('../testHelpers.js');
-const {
-	decodeScopes,
-	findScopeProblems,
-	flattenScopes
-} = require('../sourcemaps/decodedScopes.js');
+const { decodeScopes, findScopeProblems, flattenScopes } = require('../helpers/decodedScopes.js');
 const { readFileSync } = require('node:fs');
 
 runTestSuiteWithSamples(

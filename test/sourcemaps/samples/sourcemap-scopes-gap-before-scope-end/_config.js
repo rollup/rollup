@@ -1,6 +1,10 @@
 const assert = require('node:assert/strict');
 const MagicString = require('magic-string').default;
-const { decodeScopes, flattenScopes, getContainingChain } = require('../../decodedScopes.js');
+const {
+	decodeScopes,
+	flattenScopes,
+	getContainingChain
+} = require('../../../helpers/decodedScopes.js');
 
 module.exports = defineTest({
 	description:

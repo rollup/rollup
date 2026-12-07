@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { decodeScopes, flattenScopes } = require('../../decodedScopes.js');
+const { decodeScopes, flattenScopes } = require('../../../helpers/decodedScopes.js');
 
 const getSourceIndex = (map, fileName) =>
 	map.sources.findIndex(source => source.endsWith(`/${fileName}`) || source === fileName);

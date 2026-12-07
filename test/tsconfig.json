@@ -3,7 +3,7 @@
 	"compilerOptions": {
 		"checkJs": true
 	},
-	"include": ["./testHelpers.js"],
+	"include": ["./testHelpers.js", "./helpers/decodedScopes.js"],
 	"references": [
 		{
 			"path": "./browser"
