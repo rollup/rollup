@@ -14,8 +14,7 @@ module.exports = defineTest({
 					return { code: magicString.toString(), map: magicString.generateMap({ hires: true }) };
 				}
 			}
-		],
-		output: { sourcemapScopes: true }
+		]
 	},
 	test(code, map) {
 		assert.ok(code.includes('function multiply'));

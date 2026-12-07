@@ -20,8 +20,7 @@ module.exports = defineTest({
 					return { code: magicString.toString(), map };
 				}
 			}
-		],
-		output: { sourcemapScopes: true }
+		]
 	},
 	test(code, map) {
 		const { originalScopes } = decodeScopes(map);

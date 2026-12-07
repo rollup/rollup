@@ -6,7 +6,6 @@ module.exports = defineTest({
 		'adds scopes to a map that a plugin generates from a code editor without editing the code',
 	formats: ['es'],
 	options: {
-		output: { sourcemapScopes: true },
 		plugins: [
 			{
 				name: 'code-editor-map',

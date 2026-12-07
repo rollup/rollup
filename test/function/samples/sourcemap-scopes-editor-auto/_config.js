@@ -13,7 +13,7 @@ function getMapFields(map) {
 module.exports = defineTest({
 	description: 'includes scopes in code editor maps exactly when the map can become the bottom map',
 	options: {
-		output: { sourcemap: true, sourcemapScopes: true },
+		output: { sourcemap: true },
 		plugins: [
 			{
 				name: 'first-transform',

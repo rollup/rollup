@@ -12,7 +12,6 @@ module.exports = defineTest({
 	description: 'includes the scopes of a code editor map from the load hook by default',
 	formats: ['es'],
 	options: {
-		output: { sourcemapScopes: true },
 		plugins: [
 			{
 				name: 'load-code-editor',

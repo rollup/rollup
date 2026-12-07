@@ -17,8 +17,7 @@ module.exports = defineTest({
 					}
 				}
 			}
-		],
-		output: { sourcemapScopes: true }
+		]
 	},
 	test(code, map) {
 		const { generatedRanges } = decodeScopes(map);

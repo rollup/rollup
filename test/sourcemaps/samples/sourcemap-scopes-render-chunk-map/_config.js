@@ -17,8 +17,7 @@ module.exports = defineTest({
 						return { code: magicString.toString(), map: magicString.generateMap({ hires: true }) };
 					}
 				}
-			],
-			sourcemapScopes: true
+			]
 		}
 	},
 	test(code, map) {

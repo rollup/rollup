@@ -47,8 +47,7 @@ module.exports = defineTest({
 					return transformWithComment(code, '// second');
 				}
 			}
-		],
-		output: { sourcemapScopes: true }
+		]
 	},
 	test(code, map) {
 		const { names, originalScopes } = decodeScopes(map);

@@ -9,7 +9,6 @@ module.exports = defineTest({
 		'includes the scopes of a code editor map from the first transform by default, also when cached modules are transformed again',
 	formats: ['es'],
 	options: {
-		output: { sourcemapScopes: true },
 		plugins: [
 			{
 				name: 'transform-code-editor',

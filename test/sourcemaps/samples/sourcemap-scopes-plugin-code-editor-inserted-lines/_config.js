@@ -7,7 +7,6 @@ module.exports = defineTest({
 	description: 'keeps the scope of a function when a plugin inserts lines into it',
 	formats: ['es'],
 	options: {
-		output: { sourcemapScopes: true },
 		plugins: [
 			{
 				name: 'insert-lines',
