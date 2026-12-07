@@ -6,7 +6,7 @@ System.register(['./main.js'], (function (exports, module) {
 		}],
 		execute: (function () {
 
-			const loadTarget = exports("loadTarget", () => module.import('./awaited.js').then(function (n) { return n.t; }));
+			const loadTarget = () => module.import('./awaited.js').then(function (n) { return n.t; }); exports("loadTarget", loadTarget);
 
 		})
 	};
