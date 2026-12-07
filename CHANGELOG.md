@@ -17,7 +17,6 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 ##### TypeScript
 
 - The TypeScript types of the Node build now reference Node's `Buffer` type, so TypeScript users need `@types/node` installed; the types of the browser build use `Uint8Array` instead (#6257)
-- The parse result types use `const` type parameters, so Rollup's types now require TypeScript 5.0 or later (#6722)
 
 ##### Manual Chunks
 
@@ -125,11 +124,11 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - Lazy ASTs now expose a `parent` link, including the nodes passed to `parseAndWalk` visitors, which is typed per node type via the new `ast.ParentOf` and `ast.LazyNode` types (#6640)
 - Lazy AST nodes are instances of one generated class per node type, which reduces the memory needed to materialize a full AST by about 15% (#6640)
 - `this.parse`, `this.parseAndWalk` and the helpers exported from `rollup/parseAst` accept a new `codeEditor` option and additionally return a `CodeEditor`, a magic-string instance prepared with the positions of all AST nodes, so plugins can edit code and generate a map without adding a magic-string dependency; `generateMap` also maps unedited code at the granularity of AST nodes, and `parseAndWalk` visitors receive the editor as `api.codeEditor` (#6696)
-- The new `ParseOptions`, `PluginParseOptions` and `ParseAndWalkOptions` types describe the parse options, and the new `CodeEditor` type describes the supported subset of magic-string's API (#6696)
+- The new `ParseOptions` and `ParseAndWalkOptions` types describe the parse options, and the new `CodeEditor` type describes the supported subset of magic-string's API (#6696)
 - The Rust parser now collects the position of every AST node while converting it to the binary buffer, and modules use these positions directly instead of registering them node by node in JavaScript, which speeds up module initialization (#6696)
 - AST buffers with an incompatible format, e.g. from a cache or from `serializeAst` output created by a different Rollup version, are no longer misread: `deserializeAst` and `deserializeLazyAst` throw an `INVALID_AST_BUFFER_VERSION` error, and incompatible buffers in a cache are ignored with a single warning, so the affected modules are re-parsed (#6696)
 - `this.fs` and the `fs` option now provide the `chmod` and `rm` methods, so plugins can change permissions and remove files and directories without accessing `node:fs` directly (#6719)
-- `this.parse` accepts a new `async` option: with `{ async: true }`, it parses on a different thread in native builds and returns a promise with the same result, so plugins can opt in before a future version makes this the default, while `async: false` keeps returning the result directly (#6722)
+- `this.parse` accepts a new `async` option: with `{ async: true }`, it parses on a different thread in native builds and returns a promise with the same result, so plugins can opt in before a future version makes this the default, while `async: false` keeps returning the result directly; the new `PluginParseOptions` type describes the options it accepts (#6722)
 
 ### Bug Fixes
 

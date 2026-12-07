@@ -18,7 +18,7 @@ For how to migrate from earlier versions, [see below](#migrating-to-rollup-4).
 
 Rollup 5 requires Node 22.22.0 or later. Update all your Rollup plugins to their latest versions before upgrading, as most plugin-related changes are handled there.
 
-If you use TypeScript, install `@types/node`: the types of the Node build now reference Node's `Buffer` type. If you cannot add it, enable `skipLibCheck` in your `tsconfig.json` instead. The new parse result types use `const` type parameters, so TypeScript 5.0 or later is required.
+If you use TypeScript, install `@types/node`: the types of the Node build now reference Node's `Buffer` type. If you cannot add it, enable `skipLibCheck` in your `tsconfig.json` instead.
 
 ## Changes Affecting Your Build Setup
 
