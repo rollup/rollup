@@ -239,11 +239,10 @@ const generateRanges = (
 	const roots: GeneratedScope[] = [];
 	const openRanges: GeneratedScope[] = [];
 	// A gap starts at the first line without any segment after a mapped line. Ranges end where the
-	// gap starts unless the following mapped code continues their scopes, so that lines a plugin
-	// inserted inside a function stay covered, while the code of a virtual module does not.
+	// gap starts unless the first segment after the gap continues their scopes, so that lines a
+	// plugin inserted inside a function stay covered, while the code of a virtual module does not.
 	let gapStart: Position | null = null;
-	const closeRangesFrom = (depth: number, position: Position): void => {
-		const end = gapStart && isBeforeOrEqual(gapStart, position) ? gapStart : position;
+	const closeRangesFrom = (depth: number, end: Position): void => {
 		while (openRanges.length > depth) {
 			const range = openRanges.pop()!;
 			if (isAfter(end, range.end)) {
@@ -270,14 +269,16 @@ const generateRanges = (
 				continue;
 			}
 			lastPosition = position;
+			const rangesEnd = gapStart ?? position;
+			gapStart = null;
 			// A segment without a mapping ends all scopes: the code it starts has no original.
 			if (sourceIndex === undefined || originalLine === undefined || originalColumn === undefined) {
-				closeRangesFrom(0, position);
+				closeRangesFrom(0, rangesEnd);
 				continue;
 			}
 			const tree = trees[sourceIndex];
 			if (!tree) {
-				closeRangesFrom(0, position);
+				closeRangesFrom(0, rangesEnd);
 				continue;
 			}
 			const chain = tree.findScopeChain({ column: originalColumn, line: originalLine });
@@ -292,7 +293,7 @@ const generateRanges = (
 			// Ranges stay open across nested ranges so that a scope resumes after them, and
 			// every scope in the chain gets a range so that each mapped position is nested in
 			// exactly the scopes of its original position.
-			closeRangesFrom(depth, position);
+			closeRangesFrom(depth, rangesEnd);
 			for (let index = depth; index < chain.length; index++) {
 				const range: GeneratedScope = {
 					children: [],
@@ -305,7 +306,6 @@ const generateRanges = (
 				openRanges[index] = range;
 			}
 		}
-		gapStart = null;
 	}
 	if (!lastPosition) {
 		return roots;
