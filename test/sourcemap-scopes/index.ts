@@ -298,4 +298,28 @@ describe('sourcemap scopes decoding rejections', () => {
 			/a position is beyond the safe integer range/u
 		);
 	});
+
+	it('rejects a value with an invalid base64 character', () => {
+		assert.throws(decode('B!'), /Cannot decode the value "!" from a base64 VLQ/u);
+	});
+
+	it('rejects a scope start that is flagged as having a name without giving its index', () => {
+		assert.throws(decode('BBAA'), /an index is missing/u);
+	});
+
+	it('rejects a scope start whose position has only one value', () => {
+		assert.throws(decode('BAA'), /a position is incomplete/u);
+	});
+
+	it('rejects a scope start without flags', () => {
+		assert.throws(decode('B'), /a scope start without flags/u);
+	});
+
+	it('rejects a scope end without a scope start', () => {
+		assert.throws(decode('C'), /a scope end without a scope start/u);
+	});
+
+	it('rejects variables without an open scope', () => {
+		assert.throws(decode('D'), /variables without a scope/u);
+	});
 });
