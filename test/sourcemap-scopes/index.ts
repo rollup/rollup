@@ -173,6 +173,22 @@ describe('sourcemap scopes decoding', () => {
 			);
 		});
 	}
+
+	it('ignores items that are not part of the proposal', () => {
+		assert.deepEqual(decodeOriginalScopes('BAAA,XAB,CAE', []), [
+			{
+				children: [],
+				end: { column: 4, line: 0 },
+				isStackFrame: false,
+				start: { column: 0, line: 0 },
+				variables: []
+			}
+		]);
+	});
+
+	it('decodes an empty string to no scopes', () => {
+		assert.deepEqual(decodeOriginalScopes('', []), []);
+	});
 });
 
 describe('sourcemap scopes validation', () => {
@@ -271,10 +287,6 @@ describe('sourcemap scopes decoding rejections', () => {
 		assert.throws(decode('BAAA'), /a scope is not closed/u);
 	});
 
-	it('rejects an unknown item tag', () => {
-		assert.throws(decode('BAAA,X'), /the item "X" is unknown/u);
-	});
-
 	it('rejects a name index that is out of range', () => {
 		assert.throws(decode('BHAAC'), /the name index 1 is out of range/u);
 	});
@@ -285,5 +297,12 @@ describe('sourcemap scopes decoding rejections', () => {
 
 	it('rejects a VLQ value beyond the safe integer range', () => {
 		assert.throws(decode(`BAAA,D${'h'.repeat(13)}A`), /beyond the safe integer range/u);
+	});
+
+	it('rejects a position beyond the safe integer range', () => {
+		assert.throws(
+			decode('BA//////////HA,BA//////////HA'),
+			/a position is beyond the safe integer range/u
+		);
 	});
 });

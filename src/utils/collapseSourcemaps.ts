@@ -314,8 +314,11 @@ const collectBottomSourceTrees = (
 			continue;
 		}
 		try {
-			treesBySource[sourceIndex] = decodeOriginalScopes(encoded, names);
-			hasTrees = true;
+			const tree = decodeOriginalScopes(encoded, names);
+			if (tree.length > 0) {
+				treesBySource[sourceIndex] = tree;
+				hasTrees = true;
+			}
 		} catch {
 			// Scopes that cannot be decoded do not describe their source.
 		}

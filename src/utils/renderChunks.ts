@@ -22,7 +22,8 @@ import {
 	replacePlaceholdersWithDefaultAndGetContainedPlaceholders,
 	replaceSinglePlaceholder
 } from './hashPlaceholders';
-import { error, logFailedValidation } from './logs';
+import { LOGLEVEL_WARN } from './logging';
+import { error, logFailedValidation, logScopesBroken } from './logs';
 import type { OutputBundleWithPlaceholders } from './outputBundle';
 import { FILE_PLACEHOLDER, lowercaseBundleKeys } from './outputBundle';
 import { basename, normalize, resolve } from './path';
@@ -208,15 +209,19 @@ async function transformChunk(
 			// A renderChunk map can rename or move code, so the expressions Rollup resolved
 			// for the module variables may no longer evaluate to them.
 			const bindingsAreUpToDate = sourcemapChain.length === 0;
-			const encodedScopes = generateSourcemapScopes(
-				code,
-				collapsed.mappings,
-				map.names,
-				collapsed.sourceOrigins.map(origin =>
-					getSourceScopes(origin, moduleScopes, bindingsAreUpToDate)
-				)
-			);
-			attachSourcemapScopes(map, encodedScopes);
+			try {
+				const encodedScopes = generateSourcemapScopes(
+					code,
+					collapsed.mappings,
+					map.names,
+					collapsed.sourceOrigins.map(origin =>
+						getSourceScopes(origin, moduleScopes, bindingsAreUpToDate)
+					)
+				);
+				attachSourcemapScopes(map, encodedScopes);
+			} catch (error_) {
+				log(LOGLEVEL_WARN, logScopesBroken(chunkGraph[fileName].name, error_ as Error));
+			}
 		}
 		for (let sourcesIndex = 0; sourcesIndex < map.sources.length; ++sourcesIndex) {
 			let sourcePath = map.sources[sourcesIndex];

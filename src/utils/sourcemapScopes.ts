@@ -402,12 +402,28 @@ export const decodeOriginalScopes = (
 		if (lineIncrement === undefined || columnIncrement === undefined) {
 			throw new Error('Cannot decode original scopes: a position is incomplete.');
 		}
-		return positionState.advanceBy({ columnIncrement, lineIncrement });
+		const position = positionState.advanceBy({ columnIncrement, lineIncrement });
+		if (!Number.isSafeInteger(position.line) || !Number.isSafeInteger(position.column)) {
+			throw new Error(
+				'Cannot decode original scopes: a position is beyond the safe integer range.'
+			);
+		}
+		return position;
 	};
 
 	for (const item of encoded.split(',')) {
+		const tag = item[0];
+		// Items that are not part of the proposal, e.g. vendor extensions, do not
+		// describe scopes that we can decode.
+		if (
+			tag !== ITEM_ORIGINAL_SCOPE_START &&
+			tag !== ITEM_ORIGINAL_SCOPE_END &&
+			tag !== ITEM_ORIGINAL_SCOPE_VARIABLES
+		) {
+			continue;
+		}
 		const values = decodeUnsignedValues(item.slice(1));
-		switch (item[0]) {
+		switch (tag) {
 			case ITEM_ORIGINAL_SCOPE_START: {
 				const flags = values.shift();
 				if (flags === undefined) {
@@ -452,9 +468,6 @@ export const decodeOriginalScopes = (
 					return resolveName(variableIndex);
 				});
 				break;
-			}
-			default: {
-				throw new Error(`Cannot decode original scopes: the item "${item[0]}" is unknown.`);
 			}
 		}
 	}

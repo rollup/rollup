@@ -201,6 +201,7 @@ const ADDON_ERROR = 'ADDON_ERROR',
 	PLUGIN_ERROR = 'PLUGIN_ERROR',
 	REDECLARATION_ERROR = 'REDECLARATION_ERROR',
 	RESERVED_NAMESPACE = 'RESERVED_NAMESPACE',
+	SCOPES_BROKEN = 'SCOPES_BROKEN',
 	SHIMMED_EXPORT = 'SHIMMED_EXPORT',
 	SOURCE_PHASE_FORMAT_UNSUPPORTED = 'SOURCE_PHASE_FORMAT_UNSUPPORTED',
 	SOURCEMAP_BROKEN = 'SOURCEMAP_BROKEN',
@@ -1095,6 +1096,14 @@ export function logPluginError(
 		error.id = id;
 	}
 	return error as RollupLog;
+}
+
+export function logScopesBroken(chunkName: string, error: Error): RollupLog {
+	return {
+		cause: error,
+		code: SCOPES_BROKEN,
+		message: `Omitted the sourcemap scopes of chunk "${chunkName}" as they could not be generated: ${error.message}`
+	};
 }
 
 export function logShimmedExport(id: string, binding: string): RollupLog {
