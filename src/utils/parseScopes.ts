@@ -18,15 +18,14 @@ import {
 	type ScopeKind,
 	sortChildrenByStart
 } from './scopeDescriptions';
-import type { Position } from './sourcemapScopes';
 
 export interface ParsedScope {
-	end: Position;
+	end: number;
 	kind: ScopeKind;
 	name: string | null;
 	parentPosition: number;
-	start: Position;
-	variables: string[];
+	start: number;
+	variables: readonly string[];
 }
 
 const getKind = (kind: number): ScopeKind => {
@@ -57,26 +56,22 @@ const getDeclaredVariableNames = (astBuffer: AstBuffer, scopePosition: number): 
 	return variableNames;
 };
 
-export const readScope = (
-	astBuffer: AstBuffer,
-	scopePosition: number,
-	lineStarts: readonly number[]
-): ParsedScope => ({
-	end: getPosition(lineStarts, astBuffer[scopePosition + SCOPE_END_OFFSET]),
+export const readScope = (astBuffer: AstBuffer, scopePosition: number): ParsedScope => ({
+	end: astBuffer[scopePosition + SCOPE_END_OFFSET],
 	kind: getKind(astBuffer[scopePosition + SCOPE_KIND_OFFSET]),
 	name: getName(astBuffer, astBuffer[scopePosition + SCOPE_NAME_POSITION_OFFSET]),
 	parentPosition: astBuffer[scopePosition + SCOPE_PARENT_OFFSET],
-	start: getPosition(lineStarts, astBuffer[scopePosition + SCOPE_START_OFFSET]),
+	start: astBuffer[scopePosition + SCOPE_START_OFFSET],
 	variables: getDeclaredVariableNames(astBuffer, scopePosition)
 });
 
-const describeScope = (scope: ParsedScope): ScopeDescription => ({
+const describeScope = (scope: ParsedScope, lineStarts: readonly number[]): ScopeDescription => ({
 	children: [],
-	end: scope.end,
+	end: getPosition(lineStarts, scope.end),
 	isStackFrame: scope.kind === 'module' || scope.kind === 'function',
 	kind: scope.kind,
 	name: scope.name,
-	start: scope.start,
+	start: getPosition(lineStarts, scope.start),
 	variables: scope.variables.map(name => ({ name, variable: null }))
 });
 
@@ -98,7 +93,7 @@ export const getScopes = (astBuffer: AstBuffer, code: string): ScopeDescription[
 	for (const scopePosition of scopePositions) {
 		descriptionsByPosition.set(
 			scopePosition,
-			describeScope(readScope(astBuffer, scopePosition, lineStarts))
+			describeScope(readScope(astBuffer, scopePosition), lineStarts)
 		);
 	}
 	const rootScopes: ScopeDescription[] = [];

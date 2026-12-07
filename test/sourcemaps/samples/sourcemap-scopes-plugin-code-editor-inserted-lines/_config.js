@@ -12,7 +12,7 @@ module.exports = defineTest({
 			{
 				name: 'insert-lines',
 				transform(code) {
-					const { ast, codeEditor } = this.parse(code, { codeEditor: true });
+					const { ast, codeEditor } = this.parse(code, { codeEditor: { scopes: true } });
 					for (const declaration of ast.body) {
 						if (declaration.type !== 'FunctionDeclaration') {
 							continue;
@@ -26,7 +26,7 @@ module.exports = defineTest({
 					}
 					return {
 						code: codeEditor.toString(),
-						map: codeEditor.generateMap({ scopes: true })
+						map: codeEditor.generateMap()
 					};
 				}
 			}

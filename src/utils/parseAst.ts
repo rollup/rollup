@@ -14,7 +14,7 @@ import type {
 import { getAstPosition } from './bufferInventory';
 import { deserializeAstBuffer } from './bufferToAst';
 import { deserializeLazyAstBuffer } from './bufferToLazyAst';
-import { createCodeEditor } from './codeEditor';
+import { createCodeEditor, shouldIncludeEditorScopes } from './codeEditor';
 import type { AstBuffer } from './getAstBuffer';
 import { getAstBuffer } from './getAstBuffer';
 
@@ -23,6 +23,7 @@ export { parseAndWalk } from './parseAndWalk';
 
 interface ParsedBuffer {
 	astBuffer: AstBuffer;
+	includeScopes: boolean;
 	withCodeEditor: boolean;
 }
 
@@ -36,25 +37,37 @@ export const deserializeLazyAst: DeserializeLazyAst = buffer => {
 	return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer));
 };
 
-// A code editor needs both the sourcemap locations and the scope tree.
-const parseBuffer = (input: string, options: ParseOptions): ParsedBuffer => {
+const parseBuffer = (
+	input: string,
+	options: ParseOptions,
+	getScopesDefault: () => boolean
+): ParsedBuffer => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
+	const includeScopes = shouldIncludeEditorScopes(codeEditor, getScopesDefault);
+	const withCodeEditor = Boolean(codeEditor);
 	return {
-		astBuffer: getAstBuffer(parse(input, allowReturnOutsideFunction, jsx, codeEditor, codeEditor)),
-		withCodeEditor: codeEditor
+		astBuffer: getAstBuffer(
+			parse(input, allowReturnOutsideFunction, jsx, includeScopes, withCodeEditor)
+		),
+		includeScopes,
+		withCodeEditor
 	};
 };
 
 const parseBufferAsync = async (
 	input: string,
-	options: ParseOptions
+	options: ParseOptions,
+	getScopesDefault: () => boolean
 ): Promise<ParsedBuffer> => {
 	const { allowReturnOutsideFunction = false, codeEditor = false, jsx = false } = options;
+	const includeScopes = shouldIncludeEditorScopes(codeEditor, getScopesDefault);
+	const withCodeEditor = Boolean(codeEditor);
 	return {
 		astBuffer: getAstBuffer(
-			await parseAsync(input, allowReturnOutsideFunction, jsx, codeEditor, codeEditor)
+			await parseAsync(input, allowReturnOutsideFunction, jsx, includeScopes, withCodeEditor)
 		),
-		withCodeEditor: codeEditor
+		includeScopes,
+		withCodeEditor
 	};
 };
 
@@ -63,10 +76,10 @@ function createParseResult<Ast>(
 	astBuffer: AstBuffer,
 	node: Ast,
 	withCodeEditor: boolean,
-	getScopesDefault: () => boolean
+	includeScopes: boolean
 ): ParseResult<Ast> {
 	return withCodeEditor
-		? { ast: node, codeEditor: createCodeEditor(input, astBuffer, getScopesDefault()) }
+		? { ast: node, codeEditor: createCodeEditor(input, astBuffer, includeScopes) }
 		: node;
 }
 
@@ -78,25 +91,33 @@ const deserializeLazyAstWithPosition = (astBuffer: AstBuffer) =>
 
 export const createParseAst = (getScopesDefault: () => boolean): ParseAst =>
 	((input: string, options: ParseOptions = {}) => {
-		const { astBuffer, withCodeEditor } = parseBuffer(input, options);
+		const { astBuffer, includeScopes, withCodeEditor } = parseBuffer(
+			input,
+			options,
+			getScopesDefault
+		);
 		return createParseResult(
 			input,
 			astBuffer,
 			deserializeAstWithPosition(astBuffer),
 			withCodeEditor,
-			getScopesDefault
+			includeScopes
 		);
 	}) as ParseAst;
 
 const createParseAstAsync = (getScopesDefault: () => boolean): ParseAstAsync =>
 	(async (input: string, options: ParseOptions = {}) => {
-		const { astBuffer, withCodeEditor } = await parseBufferAsync(input, options);
+		const { astBuffer, includeScopes, withCodeEditor } = await parseBufferAsync(
+			input,
+			options,
+			getScopesDefault
+		);
 		return createParseResult(
 			input,
 			astBuffer,
 			deserializeAstWithPosition(astBuffer),
 			withCodeEditor,
-			getScopesDefault
+			includeScopes
 		);
 	}) as ParseAstAsync;
 
@@ -112,25 +133,33 @@ export const createParse = (getScopesDefault: () => boolean): PluginParse => {
 
 const createParseLazyAst = (getScopesDefault: () => boolean): ParseLazyAst =>
 	((input: string, options: ParseOptions = {}) => {
-		const { astBuffer, withCodeEditor } = parseBuffer(input, options);
+		const { astBuffer, includeScopes, withCodeEditor } = parseBuffer(
+			input,
+			options,
+			getScopesDefault
+		);
 		return createParseResult(
 			input,
 			astBuffer,
 			deserializeLazyAstWithPosition(astBuffer),
 			withCodeEditor,
-			getScopesDefault
+			includeScopes
 		);
 	}) as ParseLazyAst;
 
 const createParseLazyAstAsync = (getScopesDefault: () => boolean): ParseLazyAstAsync =>
 	(async (input: string, options: ParseOptions = {}) => {
-		const { astBuffer, withCodeEditor } = await parseBufferAsync(input, options);
+		const { astBuffer, includeScopes, withCodeEditor } = await parseBufferAsync(
+			input,
+			options,
+			getScopesDefault
+		);
 		return createParseResult(
 			input,
 			astBuffer,
 			deserializeLazyAstWithPosition(astBuffer),
 			withCodeEditor,
-			getScopesDefault
+			includeScopes
 		);
 	}) as ParseLazyAstAsync;
 

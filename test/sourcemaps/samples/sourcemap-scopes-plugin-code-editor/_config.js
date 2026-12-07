@@ -11,11 +11,11 @@ module.exports = defineTest({
 			{
 				name: 'code-editor-map',
 				transform(code) {
-					const { codeEditor } = this.parse(code, { codeEditor: true });
+					const { codeEditor } = this.parse(code, { codeEditor: { scopes: true } });
 					assert.equal(codeEditor.hasChanged(), false);
 					return {
 						code: codeEditor.toString(),
-						map: codeEditor.generateMap({ scopes: true })
+						map: codeEditor.generateMap()
 					};
 				}
 			}

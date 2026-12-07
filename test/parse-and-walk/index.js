@@ -222,8 +222,8 @@ describe('code editor', () => {
 	});
 
 	it('adds the scopes of the parsed code to the map', () => {
-		const { codeEditor } = parseAst(code, { codeEditor: true });
-		const map = codeEditor.generateMap({ scopes: true });
+		const { codeEditor } = parseAst(code, { codeEditor: { scopes: true } });
+		const map = codeEditor.generateMap();
 		const { generatedRanges, names, originalScopes } = decodeScopes(map);
 		const flattenedScopes = flattenScopes(originalScopes[0]);
 		assert.deepStrictEqual(
@@ -238,22 +238,22 @@ describe('code editor', () => {
 	});
 
 	it('omits scopes and ranges for a standalone parser unless they are requested', () => {
-		const { codeEditor } = parseAst(code, { codeEditor: true });
-		for (const map of [
-			codeEditor.generateMap(),
-			codeEditor.generateMap({ scopes: false }),
-			codeEditor.generateMap({ scopes: 'auto' })
+		for (const { codeEditor } of [
+			parseAst(code, { codeEditor: true }),
+			parseAst(code, { codeEditor: { scopes: false } }),
+			parseAst(code, { codeEditor: { scopes: 'auto' } })
 		]) {
+			const map = codeEditor.generateMap();
 			assert.strictEqual('scopes' in map, false);
 			assert.strictEqual('ranges' in map, false);
 		}
 	});
 
 	it('derives the ranges from the edited code', () => {
-		const { codeEditor } = parseAst(code, { codeEditor: true });
+		const { codeEditor } = parseAst(code, { codeEditor: { scopes: true } });
 		codeEditor.prepend('// first\n// second\n// third\n');
 		const editedCode = codeEditor.toString();
-		const map = codeEditor.generateMap({ scopes: true });
+		const map = codeEditor.generateMap();
 		const { generatedRanges } = decodeScopes(map);
 		assert.deepStrictEqual(findScopeProblems(map, editedCode), []);
 		const [moduleRange] = generatedRanges;
@@ -264,12 +264,12 @@ describe('code editor', () => {
 	});
 
 	it('drops the ranges of a removed statement with its block', () => {
-		const { ast, codeEditor } = parseAst(code, { codeEditor: true });
+		const { ast, codeEditor } = parseAst(code, { codeEditor: { scopes: true } });
 		const ifStatement =
 			/** @type {{ body: { body: readonly { end: number, start: number }[] } }} */ (ast.body[1])
 				.body.body[0];
 		codeEditor.remove(ifStatement.start, ifStatement.end);
-		const map = codeEditor.generateMap({ scopes: true });
+		const map = codeEditor.generateMap();
 		const { generatedRanges, names, originalScopes } = decodeScopes(map);
 		const flattenedScopes = flattenScopes(originalScopes[0]);
 		assert.deepStrictEqual(
@@ -284,12 +284,12 @@ describe('code editor', () => {
 	});
 
 	it('keeps the stored names before the scope names', () => {
-		const { codeEditor } = parseAst(code, { codeEditor: true });
+		const { codeEditor } = parseAst(code, { codeEditor: { scopes: true } });
 		const functionNameStart = code.indexOf('foo');
 		codeEditor.overwrite(functionNameStart, functionNameStart + 3, 'renamed', {
 			storeName: true
 		});
-		const map = codeEditor.generateMap({ scopes: true });
+		const map = codeEditor.generateMap();
 		const { names, originalScopes } = decodeScopes(map);
 		const renamedSegment = decode(map.mappings)
 			.flat()
@@ -304,11 +304,19 @@ describe('code editor', () => {
 	});
 
 	it('adds scopes to maps from editors of parseAndWalk when they are requested', async () => {
-		const { codeEditor } = await parseAndWalk(code, { Identifier() {} }, { codeEditor: true });
-		assert.strictEqual('scopes' in codeEditor.generateMap(), false);
-		const map = codeEditor.generateMap({ scopes: true });
+		const { codeEditor } = await parseAndWalk(
+			code,
+			{ Identifier() {} },
+			{ codeEditor: { scopes: true } }
+		);
+		const map = codeEditor.generateMap();
 		assert.deepStrictEqual(findScopeProblems(map, code), []);
 		assert.ok(decodeScopes(map).generatedRanges.length > 0);
+	});
+
+	it('omits scopes in maps from editors of parseAndWalk by default', async () => {
+		const { codeEditor } = await parseAndWalk(code, { Identifier() {} }, { codeEditor: true });
+		assert.strictEqual('scopes' in codeEditor.generateMap(), false);
 	});
 });
 

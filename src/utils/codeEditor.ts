@@ -1,5 +1,5 @@
 import MagicString, { SourceMap } from 'magic-string';
-import type { CodeEditor, CodeEditorMapOptions } from '../rollup/types';
+import type { CodeEditor, CodeEditorMapOptions, CodeEditorOptions } from '../rollup/types';
 import { corruptedBufferError, getSourcemapLocations } from './bufferInventory';
 import { attachSourcemapScopes, generateSourcemapScopes } from './generateSourcemapScopes';
 import type { AstBuffer } from './getAstBuffer';
@@ -23,33 +23,40 @@ export function primeSourcemapLocations(
 	(magicString as MagicStringWithSourcemapLocations).sourcemapLocations.bits = sourcemapLocations;
 }
 
+export const shouldIncludeEditorScopes = (
+	codeEditor: boolean | CodeEditorOptions,
+	getScopesDefault: () => boolean
+): boolean => {
+	if (!codeEditor) {
+		return false;
+	}
+	const scopes = codeEditor === true ? undefined : codeEditor.scopes;
+	return scopes === undefined || scopes === 'auto' ? getScopesDefault() : scopes;
+};
+
 export const createCodeEditor = (
 	code: string,
 	astBuffer: AstBuffer,
-	scopesByDefault: boolean
-): CodeEditor => new CodeEditorWithScopes(code, astBuffer, scopesByDefault);
+	includeScopes: boolean
+): CodeEditor => new CodeEditorWithScopes(code, astBuffer, includeScopes);
 
 class CodeEditorWithScopes extends MagicString {
-	// Only read to build the scope tree, which happens once a map with scopes is requested.
+	// Only read to build the scope tree if the editor includes scopes.
 	readonly #astBuffer: AstBuffer;
 	readonly #code: string;
+	readonly #includeScopes: boolean;
 	#rootScopes: readonly ScopeDescription[] | undefined;
-	readonly #scopesByDefault: boolean;
 
-	constructor(code: string, astBuffer: AstBuffer, scopesByDefault: boolean) {
+	constructor(code: string, astBuffer: AstBuffer, includeScopes: boolean) {
 		super(code);
 		this.#astBuffer = astBuffer;
 		this.#code = code;
-		this.#scopesByDefault = scopesByDefault;
+		this.#includeScopes = includeScopes;
 		primeSourcemapLocations(this, getSourcemapLocations(astBuffer));
 	}
 
 	override generateMap(options?: CodeEditorMapOptions): SourceMap {
-		const includeScopes =
-			options?.scopes === undefined || options.scopes === 'auto'
-				? this.#scopesByDefault
-				: options.scopes;
-		if (!includeScopes) {
+		if (!this.#includeScopes) {
 			return super.generateMap(options);
 		}
 		const decoded = this.generateDecodedMap(options);

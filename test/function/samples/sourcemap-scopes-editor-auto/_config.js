@@ -53,11 +53,23 @@ module.exports = defineTest({
 						codeEditor.append('\nfunction fromFirst() { return 1; }\n');
 						const map = codeEditor.generateMap();
 						assert.ok('scopes' in map, 'the first transform editor adds scopes by default');
+						const { codeEditor: autoEditor } = this.parse(code, {
+							codeEditor: { scopes: 'auto' }
+						});
+						assert.ok(
+							'scopes' in autoEditor.generateMap(),
+							"'auto' resolves to the default in the first transform"
+						);
+						const { codeEditor: defaultEditor } = this.parse(code, { codeEditor: {} });
+						assert.ok(
+							'scopes' in defaultEditor.generateMap(),
+							'an options object without scopes resolves to the default'
+						);
 						return { code: codeEditor.toString(), map };
 					}
 					if (id.endsWith('without-scopes.js')) {
-						const { codeEditor } = this.parse(code, { codeEditor: true });
-						const map = codeEditor.generateMap({ scopes: false });
+						const { codeEditor } = this.parse(code, { codeEditor: { scopes: false } });
+						const map = codeEditor.generateMap();
 						assert.strictEqual(
 							'scopes' in map,
 							false,
@@ -95,8 +107,8 @@ module.exports = defineTest({
 						return { code: codeEditor.toString(), map };
 					}
 					if (id.endsWith('explicit-scopes.js')) {
-						const { codeEditor } = this.parse(code, { codeEditor: true });
-						const map = codeEditor.generateMap({ scopes: true });
+						const { codeEditor } = this.parse(code, { codeEditor: { scopes: true } });
+						const map = codeEditor.generateMap();
 						assert.ok(
 							'scopes' in map,
 							'a later transform map includes explicitly requested scopes'
@@ -115,8 +127,11 @@ module.exports = defineTest({
 						false,
 						'a buildStart editor omits scopes by default'
 					);
+					const { codeEditor: scopedEditor } = this.parse('const value = 1;\n', {
+						codeEditor: { scopes: true }
+					});
 					assert.ok(
-						'scopes' in codeEditor.generateMap({ scopes: true }),
+						'scopes' in scopedEditor.generateMap(),
 						'a buildStart editor adds explicitly requested scopes'
 					);
 				},
@@ -127,8 +142,9 @@ module.exports = defineTest({
 						false,
 						'a renderChunk editor omits scopes by default'
 					);
+					const { codeEditor: scopedEditor } = this.parse(code, { codeEditor: { scopes: true } });
 					assert.ok(
-						'scopes' in codeEditor.generateMap({ scopes: true }),
+						'scopes' in scopedEditor.generateMap(),
 						'a renderChunk editor adds explicitly requested scopes'
 					);
 				}

@@ -10,7 +10,7 @@ import type {
 } from '../rollup/types';
 import { getAstPosition, getWalkingInfo } from './bufferInventory';
 import { convertNode, deserializeLazyAstBuffer, IDENTIFIER_NAME_OFFSET } from './bufferToLazyAst';
-import { createCodeEditor } from './codeEditor';
+import { createCodeEditor, shouldIncludeEditorScopes } from './codeEditor';
 import type { AstBuffer } from './getAstBuffer';
 import { getAstBuffer } from './getAstBuffer';
 import { type ParsedScope, readScope } from './parseScopes';
@@ -19,8 +19,7 @@ import {
 	SCOPE_DECLARATIONS_OFFSET,
 	SCOPE_PARENT_OFFSET
 } from './scopeConstants';
-import { getLineStarts, type ScopeKind } from './scopeDescriptions';
-import type { Position } from './sourcemapScopes';
+import { type ScopeKind } from './scopeDescriptions';
 
 export const createParseAndWalk = (getScopesDefault: () => boolean): ParseAndWalk =>
 	(async (
@@ -34,6 +33,8 @@ export const createParseAndWalk = (getScopesDefault: () => boolean): ParseAndWal
 			collectScopes = false,
 			jsx = false
 		} = options;
+		const withCodeEditor = Boolean(codeEditor);
+		const includeScopes = shouldIncludeEditorScopes(codeEditor, getScopesDefault);
 		const selectedNodesBuffer = getSelectedNodesBitsetBuffer(visitors);
 
 		const astBuffer = getAstBuffer(
@@ -42,10 +43,10 @@ export const createParseAndWalk = (getScopesDefault: () => boolean): ParseAndWal
 				allowReturnOutsideFunction,
 				jsx,
 				selectedNodesBuffer,
-				// A code editor needs the scope tree, but `api.scope` is only exposed
-				// when scopes are also requested via `collectScopes`.
-				collectScopes || codeEditor,
-				codeEditor
+				// The editor needs the scope tree only when its maps include scopes,
+				// while `api.scope` additionally needs `collectScopes`.
+				collectScopes || includeScopes,
+				withCodeEditor
 			)
 		);
 		const walkingInfo = getWalkingInfo(astBuffer);
@@ -53,10 +54,10 @@ export const createParseAndWalk = (getScopesDefault: () => boolean): ParseAndWal
 			// Without walking info, the buffer contains a parse error
 			return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer)) as never;
 		}
-		const codeEditorInstance = codeEditor
-			? createCodeEditor(input, astBuffer, getScopesDefault())
+		const codeEditorInstance = withCodeEditor
+			? createCodeEditor(input, astBuffer, includeScopes)
 			: undefined;
-		walkAstBuffer(astBuffer, input, walkingInfo, visitors, collectScopes, codeEditorInstance);
+		walkAstBuffer(astBuffer, walkingInfo, visitors, collectScopes, codeEditorInstance);
 		return codeEditorInstance ? { codeEditor: codeEditorInstance } : undefined;
 	}) as ParseAndWalk;
 
@@ -87,7 +88,6 @@ function getSelectedNodesBitsetBuffer(visitors: Record<string, unknown>): BigUin
 //  sure to include its tests in the smoke tests to test on a big endian system?
 function walkAstBuffer(
 	astBuffer: AstBuffer,
-	code: string,
 	walkingInfo: Uint32Array,
 	visitors: ParseAndWalkVisitors,
 	collectScopes: boolean,
@@ -97,8 +97,6 @@ function walkAstBuffer(
 
 	let walkingPosition = 0;
 	const scopeCache = new Map<number, NonNullable<ParseAndWalkApi['scope']>>();
-	let lineStarts: number[] | undefined;
-	const getLineStartsOnce = (): number[] => (lineStarts ??= getLineStarts(code));
 	const nodeVisitors: ParseAndWalkHandler[] = [];
 	for (const [nodeType, visitor] of Object.entries(visitors)) {
 		for (const id of nodeIds[nodeType]) {
@@ -140,8 +138,7 @@ function walkAstBuffer(
 		let scope = scopeCache.get(scopePosition);
 		if (!scope) {
 			let parsedScope: ParsedScope | undefined;
-			const getParsedScope = () =>
-				(parsedScope ??= readScope(astBuffer, scopePosition, getLineStartsOnce()));
+			const getParsedScope = () => (parsedScope ??= readScope(astBuffer, scopePosition));
 			scope = {
 				contains(name: string): boolean {
 					for (let currentScopePosition = scopePosition; currentScopePosition;) {
@@ -161,7 +158,7 @@ function walkAstBuffer(
 					}
 					return false;
 				},
-				get end(): Position {
+				get end(): number {
 					return getParsedScope().end;
 				},
 				get kind(): ScopeKind {
@@ -174,10 +171,10 @@ function walkAstBuffer(
 					const { parentPosition } = getParsedScope();
 					return parentPosition === 0 ? null : getScope(parentPosition);
 				},
-				get start(): Position {
+				get start(): number {
 					return getParsedScope().start;
 				},
-				get variables(): string[] {
+				get variables(): readonly string[] {
 					return getParsedScope().variables;
 				}
 			};

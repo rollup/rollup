@@ -8,18 +8,13 @@ const addScopeChain = scope => {
 	}
 };
 
-const comparePositions = (position, other) =>
-	position.line - other.line || position.column - other.column;
-
 const getChildren = scope =>
 	[...scopeDescriptions]
 		.filter(child => child.parent === scope)
-		.sort((child, other) => comparePositions(child.start, other.start));
-
-const formatPosition = ({ column, line }) => `${line}:${column}`;
+		.sort((child, other) => child.start - other.start);
 
 const formatScope = scope =>
-	`${scope.kind}${scope.name === null ? '' : ` ${scope.name}`} ${formatPosition(scope.start)}-${formatPosition(scope.end)}${
+	`${scope.kind}${scope.name === null ? '' : ` ${scope.name}`} ${scope.start}-${scope.end}${
 		scope.variables.length === 0 ? '' : ` [${scope.variables.join(', ')}]`
 	}`;
 
@@ -32,11 +27,11 @@ const formatTree = (scope, depth = 0) =>
 const checkScope = (scope, parent) => {
 	if (parent) {
 		assert.ok(
-			comparePositions(parent.start, scope.start) <= 0,
+			parent.start <= scope.start,
 			`${formatScope(scope)} starts before its parent ${formatScope(parent)}`
 		);
 		assert.ok(
-			comparePositions(scope.end, parent.end) <= 0,
+			scope.end <= parent.end,
 			`${formatScope(scope)} ends after its parent ${formatScope(parent)}`
 		);
 	}
@@ -45,7 +40,7 @@ const checkScope = (scope, parent) => {
 		const previousScope = children[index - 1];
 		if (previousScope) {
 			assert.ok(
-				comparePositions(previousScope.end, child.start) <= 0,
+				previousScope.end <= child.start,
 				`${formatScope(previousScope)} and ${formatScope(child)} overlap`
 			);
 		}
@@ -76,33 +71,33 @@ module.exports = defineTest({
 		}
 		assert.equal(
 			formatTree(moduleScope),
-			`module 0:0-71:0 [outer, hoisting, withoutIdentifiers, Example, arrow, functionExpression, classExpression, discriminant, decorated, emoji, afterEmoji]
-  function outer 0:0-12:1 [first, second, inner]
-    block 2:1-5:2 [blockScoped]
-    block 6:5-8:2
-    catch 8:3-10:2 [error]
-  function hoisting 14:0-19:1 [hoisted]
-    block 15:1-17:2
-  function withoutIdentifiers 21:0-23:1
-  class Example 25:0-30:1
-    block 26:1-29:2 [staticScoped]
-  function 32:14-32:36 [parameter]
-  function namedFunction 33:27-35:1 [namedFunction, argument]
-  class NamedClass 36:24-40:1 [NamedClass]
-    function 37:7-39:2
-  block 42:0-44:1 [index]
-    block 42:40-44:1
-  block 45:0-47:1 [item]
-    block 45:24-47:1
-  function 49:22-49:33
-  block 50:20-55:1
-    block 51:9-54:2 [caseLocal]
-  function 57:9-57:20
-  block 57:23-61:1
-  function 64:22-64:33
-  class Decorated 64:34-68:1 [Decorated]
-    function 65:7-67:2
-  function afterEmoji 70:20-70:70 [argument]`
+			`module 0-993 [outer, hoisting, withoutIdentifiers, Example, arrow, functionExpression, classExpression, discriminant, decorated, emoji, afterEmoji]
+  function outer 0-178 [first, second, inner]
+    block 55-93 [blockScoped]
+    block 99-132
+    catch 133-160 [error]
+  function hoisting 180-241 [hoisted]
+    block 203-222
+  function withoutIdentifiers 243-287
+  class Example 289-355
+    block 306-353 [staticScoped]
+  function 371-393 [parameter]
+  function namedFunction 422-481 [namedFunction, argument]
+  class NamedClass 507-563 [NamedClass]
+    function 533-561
+  block 566-617 [index]
+    block 606-617
+  block 618-652 [item]
+    block 642-652
+  function 676-687
+  block 712-767
+    block 725-765 [caseLocal]
+  function 778-789
+  block 792-824
+  function 863-874
+  class Decorated 875-919 [Decorated]
+    function 901-917
+  function afterEmoji 942-992 [argument]`
 		);
 	}
 });

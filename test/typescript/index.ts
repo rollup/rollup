@@ -405,6 +405,19 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const _parseResultFromForwardedOptions: ParsedProgram = this.parse(code, _maybeSharedOptions);
 		const _optionsWithEditor: rollup.ParseOptions = { codeEditor: codeEditorOption };
 		const _parseResultFromOptionsWithEditor: ParsedProgram = this.parse(code, _optionsWithEditor);
+		const _optionsWithoutEditor: rollup.ParseOptions = { codeEditor: false, jsx: true };
+		const { codeEditor: _scopedEditor } = this.parse(code, { codeEditor: { scopes: true } });
+		const _scopedMap: rollup.SourceMap = _scopedEditor.generateMap();
+		const { codeEditor: _autoScopedEditor } = this.parse(code, { codeEditor: { scopes: 'auto' } });
+		const _autoScopedMap: rollup.SourceMap = _autoScopedEditor.generateMap();
+		const { codeEditor: _defaultEditor } = this.parse(code, { codeEditor: {} });
+		const _defaultMap: rollup.SourceMap = _defaultEditor.generateMap();
+		// @ts-expect-error scopes only accepts booleans and "auto"
+		this.parse(code, { codeEditor: { scopes: 'yes' } });
+		// @ts-expect-error the option is called scopes
+		this.parse(code, { codeEditor: { scope: true } });
+		// @ts-expect-error scopes is not a map option
+		codeEditor.generateMap({ scopes: true });
 		// @ts-expect-error the result may contain an editor
 		const _notOnlyProgram: rollup.ast.Program = this.parse(code, _optionsWithEditor);
 		// @ts-expect-error with a boolean option, the result may not contain an editor
