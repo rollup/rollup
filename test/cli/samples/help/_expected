@@ -6,8 +6,8 @@ Options:
 
 -c, --config <filename>     Use this config file (if argument is used but value
                  is unspecified, Rollup will try to load configuration files in
-                 the following order:
-                 rollup.config.mjs -> rollup.config.cjs -> rollup.config.js)
+                 the following order: rollup.config.mjs -> rollup.config.cjs
+                 -> rollup.config.ts -> rollup.config.js)
 -d, --dir <dirname>         Directory for chunks (if absent, prints to stdout)
 -e, --external <ids>        Comma-separate list of module IDs to exclude
 -f, --format <format>       Type of output (amd, cjs, es, iife, umd, system)
@@ -57,6 +57,14 @@ Options:
 --interop <value>           Interop mode for external imports (compat, auto,
                  esModule, default, defaultOnly)
 --intro <text>              Code to insert at top of bundle (inside wrapper)
+--jsx <preset>              Process JSX (react, react-jsx, preserve,
+                 preserve-react)
+--jsx.factory <factory>     Function used to create JSX elements
+--jsx.fragment <fragment>   Element used for JSX fragments
+--jsx.importSource <library> Where to import the factory and fragment from
+--jsx.jsxImportSource <library> Where to import the "automatic" mode helpers
+--jsx.mode <mode>           How to process JSX (preserve, classic, automatic)
+--jsx.preset <value>        JSX preset to use while overriding other options
 --logLevel <level>          Which kind of logs to display
 --no-makeAbsoluteExternalsRelative Prevent normalization of external imports
 --maxParallelFileOps <value> How many files to read in parallel
@@ -91,6 +99,7 @@ Options:
 --no-treeshake.tryCatchDeoptimization Do not turn off try-catch-tree-shaking
 --no-treeshake.unknownGlobalSideEffects Assume unknown globals do not throw
 --validate                  Validate output
+--virtualDirname <dirname>  Directory name for virtual files
 --waitForBundleInput        Wait for bundle input files
 --watch.allowInputInsideOutputPath Whether the input path is allowed to be a
                  subpath of the output path
