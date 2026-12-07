@@ -2077,7 +2077,7 @@ Scopes are derived from the code Rollup parsed, which is the code after all `tra
 
 If a plugin returns a new sourcemap from [`renderChunk`](../plugin-development/index.md#renderchunk), it may rename or move code, so the expressions Rollup resolved for the module variables may no longer refer to them. In that case the scopes are still emitted, but no variable is bound to an expression.
 
-Generated code that has no original position is only covered by a range when the mapped code around it belongs to the same scopes, which is how lines that a plugin inserted inside a function stay covered by the surrounding range. The code of virtual modules is not covered, as the ranges of the surrounding modules end before it.
+Generated code that has no original position is only covered by a range when the mapped code around it belongs to the same scopes, which is how lines that a plugin inserted inside a function stay covered by the surrounding range. The code of virtual modules is not covered, as the ranges of the surrounding modules end before it. In a single-line bundle such as a minified chunk there are no lines between the mappings, so code without an original position is attributed to the ranges that precede it instead.
 
 ### output.validate
 

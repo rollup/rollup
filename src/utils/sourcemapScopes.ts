@@ -476,3 +476,15 @@ export const decodeOriginalScopes = (
 	}
 	return rootScopes;
 };
+
+export const tryDecodeOriginalScopes = (
+	encoded: string,
+	names: readonly string[]
+): OriginalScope[] | null => {
+	try {
+		return decodeOriginalScopes(encoded, names);
+	} catch {
+		// Scopes that cannot be decoded do not describe their source.
+		return null;
+	}
+};

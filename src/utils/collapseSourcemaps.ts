@@ -10,7 +10,7 @@ import { decodedSourcemap, resetSourcemapCache } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import { error, logConflictingSourcemapSources, logSourcemapBroken } from './logs';
 import { basename, dirname, relative, resolve } from './path';
-import { decodeOriginalScopes, encodeScopes, type OriginalScope } from './sourcemapScopes';
+import { encodeScopes, type OriginalScope, tryDecodeOriginalScopes } from './sourcemapScopes';
 
 class Source {
 	readonly content: string | null;
@@ -51,7 +51,7 @@ class Link {
 	traceMappings() {
 		const sources: string[] = [];
 		const sourceIndexMap = new Map<string, number>();
-		const sourceObjects: Source[] = [];
+		const sourceObjects: (Source | null)[] = [];
 		const sourcesContent: (string | null)[] = [];
 		const names: string[] = [];
 		const nameIndexMap = new Map<string, number>();
@@ -86,10 +86,17 @@ class Link {
 						sourceIndexMap.set(filename, sourceIndex);
 						sourceObjects[sourceIndex] = traced.source;
 						sourcesContent[sourceIndex] = content;
-					} else if (sourcesContent[sourceIndex] == null) {
-						sourcesContent[sourceIndex] = content;
-					} else if (content != null && sourcesContent[sourceIndex] !== content) {
-						return error(logConflictingSourcemapSources(filename));
+					} else {
+						if (sourcesContent[sourceIndex] == null) {
+							sourcesContent[sourceIndex] = content;
+						} else if (content != null && sourcesContent[sourceIndex] !== content) {
+							return error(logConflictingSourcemapSources(filename));
+						}
+						if (sourceObjects[sourceIndex] !== traced.source) {
+							// Different sources cannot be told apart when their maps resolve
+							// to the same file, so neither of them describes it.
+							sourceObjects[sourceIndex] = null;
+						}
 					}
 
 					const tracedSegment: SourceMapSegment = [segment[0], sourceIndex, line, column];
@@ -188,6 +195,10 @@ export const suppliesOriginalScopes = (
 	sourcemapChain: readonly DecodedSourceMapOrMissing[]
 ): boolean => originalSourcemap == null && sourcemapChain.length === 0;
 
+export const canBeOriginalSource = (module: Module): boolean =>
+	!module.excludeFromSourcemap &&
+	suppliesOriginalScopes(module.originalSourcemap, module.sourcemapChain);
+
 function getCollapsedSourcemap(
 	id: string,
 	originalCode: string,
@@ -236,6 +247,7 @@ export function collapseSourcemaps(
 	modules: readonly Module[],
 	bundleSourcemapChain: readonly DecodedSourceMapOrMissing[],
 	excludeContent: boolean | undefined,
+	collectOrigins: boolean,
 	log: LogHandler
 ): { map: SourceMap; mappings: SourceMapSegment[][]; sourceOrigins: (SourceOrigin | null)[] } {
 	const linkMap = getLinkMap(log);
@@ -252,12 +264,14 @@ export function collapseSourcemaps(
 				module.sourcemapChain,
 				linkMap
 			);
-			if (source instanceof Source) {
-				originBySource.set(source, { module });
-			} else if (bottomSourcemap) {
-				for (const [sourceIndex, originalSource] of originalSources.entries()) {
-					if (originalSource) {
-						originBySource.set(originalSource, { sourceIndex, sourcemap: bottomSourcemap });
+			if (collectOrigins) {
+				if (source instanceof Source) {
+					originBySource.set(source, { module });
+				} else if (bottomSourcemap) {
+					for (const [sourceIndex, originalSource] of originalSources.entries()) {
+						if (originalSource) {
+							originBySource.set(originalSource, { sourceIndex, sourcemap: bottomSourcemap });
+						}
 					}
 				}
 			}
@@ -287,14 +301,16 @@ export function collapseSourcemaps(
 			sourcesContent: excludeContent ? undefined : sourcesContent
 		}),
 		mappings,
-		sourceOrigins: sourceObjects.map(source => originBySource.get(source) ?? null)
+		sourceOrigins: collectOrigins
+			? sourceObjects.map(source => (source === null ? null : (originBySource.get(source) ?? null)))
+			: []
 	};
 }
 
 const collectBottomSourceTrees = (
 	{ names, scopes }: ExistingDecodedSourceMap,
 	originalSources: readonly (Source | null)[],
-	sourceObjects: readonly Source[]
+	sourceObjects: readonly (Source | null)[]
 ): (OriginalScope[] | null)[] | null => {
 	if (!Array.isArray(scopes)) {
 		return null;
@@ -308,19 +324,15 @@ const collectBottomSourceTrees = (
 	const treesBySource: (OriginalScope[] | null)[] = sourceObjects.map(() => null);
 	let hasTrees = false;
 	for (const [sourceIndex, source] of sourceObjects.entries()) {
-		const originalIndex = sourceIndexByObject.get(source);
+		const originalIndex = source === null ? undefined : sourceIndexByObject.get(source);
 		const encoded = originalIndex === undefined ? null : scopes[originalIndex];
 		if (encoded == null) {
 			continue;
 		}
-		try {
-			const tree = decodeOriginalScopes(encoded, names);
-			if (tree.length > 0) {
-				treesBySource[sourceIndex] = tree;
-				hasTrees = true;
-			}
-		} catch {
-			// Scopes that cannot be decoded do not describe their source.
+		const tree = tryDecodeOriginalScopes(encoded, names);
+		if (tree && tree.length > 0) {
+			treesBySource[sourceIndex] = tree;
+			hasTrees = true;
 		}
 	}
 	return hasTrees ? treesBySource : null;

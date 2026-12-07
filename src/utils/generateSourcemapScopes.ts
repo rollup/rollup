@@ -4,12 +4,12 @@ import type Module from '../Module';
 import type { ExistingDecodedSourceMap, SourceMapSegment } from '../rollup/types';
 import { getLineStarts, type ScopeDescription } from './scopeDescriptions';
 import {
-	decodeOriginalScopes,
 	type EncodedScopes,
 	encodeScopes,
 	type GeneratedRange,
 	type OriginalScope,
-	type Position
+	type Position,
+	tryDecodeOriginalScopes
 } from './sourcemapScopes';
 
 export interface SourceScopes {
@@ -26,6 +26,8 @@ const collectBindings = (
 		if (variable === null || bindings.has(variable)) {
 			continue;
 		}
+		// This must not be deferred: rendering other chunks can still change the
+		// rendered name of these variables.
 		bindings.set(variable, variable.included ? variable.getName(getPropertyAccess) || null : null);
 	}
 	for (const child of scope.children) {
@@ -72,40 +74,35 @@ export const getPluginSourceScopes = (
 	sourceIndex: number
 ): SourceScopes | null => {
 	const encoded = Array.isArray(scopes) ? scopes[sourceIndex] : null;
-	if (encoded == null) {
-		return null;
-	}
-	try {
-		return {
-			bindings: null,
-			roots: decodeOriginalScopes(encoded, names).map(convertOriginalScope)
-		};
-	} catch {
-		return null;
-	}
+	const decoded = encoded == null ? null : tryDecodeOriginalScopes(encoded, names);
+	return decoded && decoded.length > 0
+		? { bindings: null, roots: decoded.map(convertOriginalScope) }
+		: null;
 };
 
-const isBeforeOrEqual = (position: Position, other: Position): boolean =>
-	position.line < other.line || (position.line === other.line && position.column <= other.column);
+const isBeforeOrEqual = (position: Position, line: number, column: number): boolean =>
+	position.line < line || (position.line === line && position.column <= column);
 
-const isAfter = (position: Position, other: Position): boolean =>
-	position.line > other.line || (position.line === other.line && position.column > other.column);
+const isAfter = (position: Position, line: number, column: number): boolean =>
+	position.line > line || (position.line === line && position.column > column);
 
 const isInside = (
-	position: Position,
-	{ start, end }: { end: Position; start: Position }
-): boolean => isBeforeOrEqual(start, position) && isAfter(end, position);
+	{ start, end }: { end: Position; start: Position },
+	line: number,
+	column: number
+) => isBeforeOrEqual(start, line, column) && isAfter(end, line, column);
 
 const findChildAt = (
 	children: readonly ScopeDescription[],
-	position: Position
+	line: number,
+	column: number
 ): ScopeDescription | null => {
 	let lowestCandidate = -1;
 	let lowerBound = 0;
 	let upperBound = children.length - 1;
 	while (lowerBound <= upperBound) {
 		const middle = (lowerBound + upperBound) >> 1;
-		if (isBeforeOrEqual(children[middle].start, position)) {
+		if (isBeforeOrEqual(children[middle].start, line, column)) {
 			lowestCandidate = middle;
 			lowerBound = middle + 1;
 		} else {
@@ -116,7 +113,7 @@ const findChildAt = (
 		return null;
 	}
 	const child = children[lowestCandidate];
-	return isInside(position, child) ? child : null;
+	return isInside(child, line, column) ? child : null;
 };
 
 class SourceScopeTree {
@@ -130,19 +127,19 @@ class SourceScopeTree {
 		private readonly variableBindings: ReadonlyMap<Variable, string | null> | null
 	) {}
 
-	findScopeChain(position: Position): readonly ScopeDescription[] {
-		while (this.chain.length > 0 && !isInside(position, this.chain[this.chain.length - 1])) {
+	findScopeChain(line: number, column: number): readonly ScopeDescription[] {
+		while (this.chain.length > 0 && !isInside(this.chain[this.chain.length - 1], line, column)) {
 			this.chain.pop();
 		}
 		if (this.chain.length === 0) {
-			const root = findChildAt(this.roots, position);
+			const root = findChildAt(this.roots, line, column);
 			if (!root) {
 				return this.chain;
 			}
 			this.chain.push(root);
 		}
 		while (true) {
-			const child = findChildAt(this.chain[this.chain.length - 1].children, position);
+			const child = findChildAt(this.chain[this.chain.length - 1].children, line, column);
 			if (!child) {
 				return this.chain;
 			}
@@ -163,11 +160,14 @@ class SourceScopeTree {
 
 	addReferences(referencedScopes: ReadonlySet<ScopeDescription>): void {
 		const addScope = (scope: ScopeDescription, enclosing: OriginalScope | null): void => {
-			let description = enclosing;
-			if (referencedScopes.has(scope)) {
-				description = this.encodeScope(scope);
-				(enclosing ? enclosing.children : this.encodedRoots).push(description);
+			// Scopes are only referenced together with all their ancestors, as a range
+			// is created for every scope of a chain, so unreferenced scopes cannot
+			// contain referenced ones.
+			if (!referencedScopes.has(scope)) {
+				return;
 			}
+			const description = this.encodeScope(scope);
+			(enclosing ? enclosing.children : this.encodedRoots).push(description);
 			for (const child of scope.children) {
 				addScope(child, description);
 			}
@@ -178,11 +178,8 @@ class SourceScopeTree {
 	}
 
 	getEncodedScope(scope: ScopeDescription): OriginalScope {
-		const encoded = this.encodedScopes.get(scope);
-		if (!encoded) {
-			throw new Error('Internal Error: encoded scope is missing for a generated range.');
-		}
-		return encoded;
+		// Every scope of a generated range is referenced, and referencing encodes it.
+		return this.encodedScopes.get(scope)!;
 	}
 
 	private encodeScope(scope: ScopeDescription): OriginalScope {
@@ -203,6 +200,10 @@ class SourceScopeTree {
 		return encoded;
 	}
 }
+
+// Segments that do not map to an original position are dropped on every path that
+// can reach generateRanges.
+type MappedSegment = [number, number, number, number, number?];
 
 interface GeneratedScope {
 	children: GeneratedScope[];
@@ -241,47 +242,47 @@ const generateRanges = (
 	// A gap starts at the first line without any segment after a mapped line. Ranges end where the
 	// gap starts unless the first segment after the gap continues their scopes, so that lines a
 	// plugin inserted inside a function stay covered, while the code of a virtual module does not.
-	let gapStart: Position | null = null;
-	const closeRangesFrom = (depth: number, end: Position): void => {
-		while (openRanges.length > depth) {
-			const range = openRanges.pop()!;
-			if (isAfter(end, range.end)) {
-				range.end = end;
+	let gapStartLine: number | null = null;
+	const closeRangesFrom = (depth: number, line: number, column: number): void => {
+		if (openRanges.length > depth) {
+			const end = { column, line };
+			while (openRanges.length > depth) {
+				openRanges.pop()!.end = end;
 			}
 		}
 	};
 	const lineStarts = getLineStarts(code);
-	let lastPosition: Position | null = null;
+	let lastLine = -1;
+	let lastColumn = -1;
 	for (const [line, segments] of mappings.entries()) {
-		// Code that produced no segment at all has no original position.
+		// A line without any segment has no original position of its own. Unmapped code inside a
+		// mapped line cannot be detected, so in a single-line bundle it stays in the preceding
+		// ranges.
 		if (segments.length === 0) {
-			if (gapStart === null && !isBlankLine(code, lineStarts, line)) {
-				gapStart = { column: 0, line };
+			if (gapStartLine === null && lastLine >= 0 && !isBlankLine(code, lineStarts, line)) {
+				gapStartLine = line;
 			}
 			continue;
 		}
 		for (const segment of segments) {
-			const [generatedColumn, sourceIndex, originalLine, originalColumn] = segment;
-			const position = { column: generatedColumn, line };
+			const [generatedColumn, sourceIndex, originalLine, originalColumn] = segment as MappedSegment;
 			// Segments of a plugin map may be out of order, which would create ranges that end
 			// before they start. Such maps are broken anyway, so the extra segments are dropped.
-			if (lastPosition && !isAfter(position, lastPosition)) {
+			if (line < lastLine || (line === lastLine && generatedColumn <= lastColumn)) {
 				continue;
 			}
-			lastPosition = position;
-			const rangesEnd = gapStart ?? position;
-			gapStart = null;
-			// A segment without a mapping ends all scopes: the code it starts has no original.
-			if (sourceIndex === undefined || originalLine === undefined || originalColumn === undefined) {
-				closeRangesFrom(0, rangesEnd);
-				continue;
-			}
+			lastLine = line;
+			lastColumn = generatedColumn;
+			const gapLine = gapStartLine;
+			gapStartLine = null;
+			const rangesEndLine = gapLine ?? line;
+			const rangesEndColumn = gapLine === null ? generatedColumn : 0;
 			const tree = trees[sourceIndex];
 			if (!tree) {
-				closeRangesFrom(0, rangesEnd);
+				closeRangesFrom(0, rangesEndLine, rangesEndColumn);
 				continue;
 			}
-			const chain = tree.findScopeChain({ column: originalColumn, line: originalLine });
+			const chain = tree.findScopeChain(originalLine, originalColumn);
 			let depth = 0;
 			while (
 				depth < chain.length &&
@@ -293,27 +294,27 @@ const generateRanges = (
 			// Ranges stay open across nested ranges so that a scope resumes after them, and
 			// every scope in the chain gets a range so that each mapped position is nested in
 			// exactly the scopes of its original position.
-			closeRangesFrom(depth, rangesEnd);
-			for (let index = depth; index < chain.length; index++) {
-				const range: GeneratedScope = {
-					children: [],
-					end: position,
-					scope: chain[index],
-					start: position,
-					tree
-				};
-				(openRanges[index - 1]?.children ?? roots).push(range);
-				openRanges[index] = range;
+			closeRangesFrom(depth, rangesEndLine, rangesEndColumn);
+			if (chain.length > depth) {
+				const position = { column: generatedColumn, line };
+				for (let index = depth; index < chain.length; index++) {
+					const range: GeneratedScope = {
+						children: [],
+						end: position,
+						scope: chain[index],
+						start: position,
+						tree
+					};
+					(openRanges[index - 1]?.children ?? roots).push(range);
+					openRanges[index] = range;
+				}
 			}
 		}
 	}
-	if (!lastPosition) {
+	if (lastLine < 0) {
 		return roots;
 	}
-	closeRangesFrom(0, {
-		column: Math.max(getLineLength(code, lineStarts, lastPosition.line), lastPosition.column + 1),
-		line: lastPosition.line
-	});
+	closeRangesFrom(0, lastLine, Math.max(getLineLength(code, lineStarts, lastLine), lastColumn + 1));
 	return roots;
 };
 

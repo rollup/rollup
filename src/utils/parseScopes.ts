@@ -75,52 +75,35 @@ const describeScope = (scope: ParsedScope, lineStarts: readonly number[]): Scope
 	variables: scope.variables.map(name => ({ name, variable: null }))
 });
 
-const countScopes = (scope: ScopeDescription): number => {
-	let count = 1;
-	for (const child of scope.children) {
-		count += countScopes(child);
-	}
-	return count;
-};
-
 export const getScopes = (astBuffer: AstBuffer, code: string): ScopeDescription[] => {
 	const scopePositions = getScopePositions(astBuffer);
 	if (!scopePositions) {
 		throw corruptedBufferError('the scope positions section is missing');
 	}
+	if (scopePositions.length === 0) {
+		throw corruptedBufferError('the scope positions section is empty');
+	}
 	const lineStarts = getLineStarts(code);
 	const descriptionsByPosition = new Map<number, ScopeDescription>();
-	for (const scopePosition of scopePositions) {
-		descriptionsByPosition.set(
-			scopePosition,
-			describeScope(readScope(astBuffer, scopePosition), lineStarts)
-		);
-	}
-	const rootScopes: ScopeDescription[] = [];
-	for (const scopePosition of scopePositions) {
-		const description = descriptionsByPosition.get(scopePosition)!;
-		const parentPosition = astBuffer[scopePosition + SCOPE_PARENT_OFFSET];
-		if (parentPosition === 0) {
-			rootScopes.push(description);
-			continue;
-		}
-		const parent = descriptionsByPosition.get(parentPosition);
+	// The parser appends a record when a scope ends, so the module scope is the
+	// last record and the parent of every scope is described before the scope
+	// itself, which leaves no room for cycles or unreachable scopes.
+	const rootPosition = scopePositions[scopePositions.length - 1];
+	const rootScope = describeScope(readScope(astBuffer, rootPosition), lineStarts);
+	descriptionsByPosition.set(rootPosition, rootScope);
+	for (let index = scopePositions.length - 2; index >= 0; index--) {
+		const scopePosition = scopePositions[index];
+		const scope = readScope(astBuffer, scopePosition);
+		const description = describeScope(scope, lineStarts);
+		const parent = descriptionsByPosition.get(scope.parentPosition);
 		if (!parent) {
-			throw corruptedBufferError(`scope parent ${parentPosition} is not in the scope positions`);
+			throw corruptedBufferError(
+				`scope ${scopePosition} is not recorded before its parent ${scope.parentPosition}`
+			);
 		}
 		parent.children.push(description);
-	}
-	if (rootScopes.length !== 1) {
-		throw corruptedBufferError(
-			`the scope positions must describe exactly one root scope but have ${rootScopes.length}`
-		);
-	}
-	const [rootScope] = rootScopes;
-	// Records that only have parents applied to each other cannot be reached from
-	// the root, and a reachable scope cannot form a cycle.
-	if (countScopes(rootScope) !== scopePositions.length) {
-		throw corruptedBufferError('the scope positions describe scopes that are not reachable');
+		descriptionsByPosition.set(scopePosition, description);
 	}
 	sortChildrenByStart(rootScope);
-	return rootScopes;
+	return [rootScope];
 };

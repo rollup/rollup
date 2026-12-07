@@ -32,6 +32,7 @@ import type {
 } from './rollup/types';
 import { createAddons } from './utils/addons';
 import { EMPTY_OBJECT } from './utils/blank';
+import { canBeOriginalSource } from './utils/collapseSourcemaps';
 import { deconflictChunk, type DependenciesToBeDeconflicted } from './utils/deconflictChunk';
 import { escapeId } from './utils/escapeId';
 import {
@@ -1557,9 +1558,11 @@ export default class Chunk {
 		if (isEmpty && this.getExportNames().length === 0 && dependencies.size === 0) {
 			onLog(LOGLEVEL_WARN, logEmptyChunk(this.getChunkName()));
 		}
+		// Modules with a plugin map take their scopes from it, so only the others
+		// need their own.
 		const moduleScopes =
 			outputOptions.sourcemap && outputOptions.sourcemapScopes
-				? collectModuleScopes(usedModules, snippets.getPropertyAccess)
+				? collectModuleScopes(usedModules.filter(canBeOriginalSource), snippets.getPropertyAccess)
 				: null;
 
 		return {

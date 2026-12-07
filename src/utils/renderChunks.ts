@@ -202,6 +202,7 @@ async function transformChunk(
 			usedModules,
 			sourcemapChain,
 			sourcemapExcludeSources,
+			Boolean(moduleScopes),
 			log
 		);
 		map = collapsed.map;

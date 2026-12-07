@@ -45,6 +45,68 @@ describe('in-memory sourcemaps', () => {
 			path.relative(path.dirname(sourcemapFile), path.resolve('main')).split(path.sep).join('/')
 		]);
 	});
+
+	it('fails when two module maps name the same source with different contents', async () => {
+		const getMap = sourceContent => ({
+			mappings: 'AAAA',
+			names: [],
+			sources: ['shared.ts'],
+			sourcesContent: [sourceContent],
+			version: 3
+		});
+		const bundle = await rollup.rollup({
+			input: 'main',
+			plugins: [
+				{
+					name: 'load-maps',
+					resolveId: id => id,
+					load(id) {
+						if (id === 'main') {
+							return "import './a';\nimport './b';";
+						}
+						return { code: `console.log('${id}');`, map: getMap(`${id} content`) };
+					}
+				}
+			]
+		});
+		await assert.rejects(bundle.generate({ format: 'es', sourcemap: true }), {
+			code: 'SOURCEMAP_BROKEN',
+			message: /Multiple conflicting contents for sourcemap source .*shared\.ts$/
+		});
+	});
+
+	it('fills in the contents of a source that the first map does not provide', async () => {
+		const getMap = sourceContent => ({
+			mappings: 'AAAA',
+			names: [],
+			sources: ['shared.ts'],
+			sourcesContent: [sourceContent],
+			version: 3
+		});
+		const bundle = await rollup.rollup({
+			input: 'main',
+			plugins: [
+				{
+					name: 'load-maps',
+					resolveId: id => id,
+					load(id) {
+						if (id === 'main') {
+							return "import './a';\nimport './b';";
+						}
+						return {
+							code: `console.log('${id}');`,
+							map: getMap(id === 'a' ? null : 'shared content')
+						};
+					}
+				}
+			]
+		});
+		const {
+			output: [generated]
+		} = await bundle.generate({ format: 'es', sourcemap: true });
+		const sharedIndex = generated.map.sources.findIndex(source => source.endsWith('shared.ts'));
+		assert.equal(generated.map.sourcesContent[sharedIndex], 'shared content');
+	});
 });
 
 describe('sourcemap chunk hashes', () => {
