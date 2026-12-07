@@ -204,6 +204,26 @@
       "decision": "ignore",
       "madeAt": 1796374070808,
       "expiresAt": 1798966059223
+    },
+    "1251594|mocha>diff>glob": {
+      "decision": "ignore",
+      "madeAt": 1796552264517,
+      "expiresAt": 1799144254402
+    },
+    "1251594|nyc>glob": {
+      "decision": "ignore",
+      "madeAt": 1796552264517,
+      "expiresAt": 1799144254402
+    },
+    "1251594|test-exclude>glob": {
+      "decision": "ignore",
+      "madeAt": 1796552264517,
+      "expiresAt": 1799144254402
+    },
+    "1251643|tar": {
+      "decision": "ignore",
+      "madeAt": 1796552267763,
+      "expiresAt": 1799144254402
     }
   },
   "rules": {},

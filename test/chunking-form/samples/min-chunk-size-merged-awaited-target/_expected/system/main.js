@@ -5,7 +5,7 @@ System.register([], (function (exports, module) {
 
 			const value = exports("value", 0);
 			await module.import('./awaited.js').then(function (n) { return n.a; });
-			const loadDynamic = exports("loadDynamic", () => module.import('./generated-dynamic.js'));
+			const loadDynamic = () => module.import('./generated-dynamic.js'); exports("loadDynamic", loadDynamic);
 
 		})
 	};
