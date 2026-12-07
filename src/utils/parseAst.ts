@@ -1,13 +1,13 @@
 import { parse, parseAsync } from '../../native';
 import type {
-	CodeEditorParseResult,
 	DeserializeAst,
 	DeserializeLazyAst,
 	ParseAst,
 	ParseAstAsync,
 	ParseLazyAst,
 	ParseLazyAstAsync,
-	ParseOptions
+	ParseOptions,
+	ParseResult
 } from '../rollup/types';
 import { getAstPosition } from './bufferInventory';
 import { deserializeAstBuffer } from './bufferToAst';
@@ -34,7 +34,7 @@ function createParseResult<Ast>(
 	astBuffer: AstBuffer,
 	node: Ast,
 	withCodeEditor: boolean
-): Ast | CodeEditorParseResult<Ast> {
+): ParseResult<Ast> {
 	return withCodeEditor ? { ast: node, codeEditor: createCodeEditor(input, astBuffer) } : node;
 }
 

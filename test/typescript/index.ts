@@ -312,7 +312,7 @@ const _templateParent: rollup.ast.LazyNode<rollup.ast.TemplateLiteral> | null =
 // @ts-expect-error ClassBody cannot contain an Identifier
 const _identifierInClassBody = _lazyIdentifier.parent?.type === 'ClassBody';
 
-type ParsedProgram = rollup.ast.Program | rollup.CodeEditorParseResult<rollup.ast.Program>;
+type ParsedProgram = rollup.ParseResult<rollup.ast.Program>;
 
 const _codeEditorPlugin: rollup.Plugin = {
 	async buildStart() {
@@ -430,6 +430,15 @@ const _programFromParseAst: rollup.ast.Program = parseAst('const value = 1;');
 const _editorFromParseAst: rollup.CodeEditor = parseAst('const value = 1;', {
 	codeEditor: true
 }).codeEditor;
+const forwardedLazyParseResult = parseLazyAst('const value = 1;', {
+	codeEditor: Math.random() > 0.5
+});
+const _lazyParseResultWithForwardedOption: rollup.ParseResult<
+	rollup.ast.LazyNode<rollup.ast.Program>
+> = forwardedLazyParseResult;
+// @ts-expect-error with a boolean option, the result may not only be the lazy AST
+const _lazyProgramFromForwardedOption: rollup.ast.LazyNode<rollup.ast.Program> =
+	forwardedLazyParseResult;
 const _pendingProgramFromParseAstAsync: Promise<rollup.ast.Program> =
 	parseAstAsync('const value = 1;');
 // @ts-expect-error parseAstAsync only resolves to the program

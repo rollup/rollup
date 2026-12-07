@@ -307,7 +307,7 @@ export interface CodeEditorParseResult<Ast> {
 	codeEditor: CodeEditor;
 }
 
-type Parsed<Node> = Node | CodeEditorParseResult<Node>;
+export type ParseResult<Ast> = Ast | CodeEditorParseResult<Ast>;
 
 export interface Parse {
 	(
@@ -326,15 +326,18 @@ export interface Parse {
 		input: string,
 		options?: PluginParseOptions & { async?: false; codeEditor?: false }
 	): ast.Program;
-	(input: string, options: PluginParseOptions & { async: true }): Promise<Parsed<ast.Program>>;
-	(input: string, options?: PluginParseOptions & { async?: false }): Parsed<ast.Program>;
-	(input: string, options?: PluginParseOptions): Parsed<ast.Program> | Promise<Parsed<ast.Program>>;
+	(input: string, options: PluginParseOptions & { async: true }): Promise<ParseResult<ast.Program>>;
+	(input: string, options?: PluginParseOptions & { async?: false }): ParseResult<ast.Program>;
+	(
+		input: string,
+		options?: PluginParseOptions
+	): ParseResult<ast.Program> | Promise<ParseResult<ast.Program>>;
 }
 
 export interface ParseAst {
 	(input: string, options: ParseOptions & { codeEditor: true }): CodeEditorParseResult<ast.Program>;
 	(input: string, options?: ParseOptions & { codeEditor?: false }): ast.Program;
-	(input: string, options?: ParseOptions): Parsed<ast.Program>;
+	(input: string, options?: ParseOptions): ParseResult<ast.Program>;
 }
 
 export interface ParseAstAsync {
@@ -343,7 +346,7 @@ export interface ParseAstAsync {
 		options: ParseOptions & { codeEditor: true }
 	): Promise<CodeEditorParseResult<ast.Program>>;
 	(input: string, options?: ParseOptions & { codeEditor?: false }): Promise<ast.Program>;
-	(input: string, options?: ParseOptions): Promise<Parsed<ast.Program>>;
+	(input: string, options?: ParseOptions): Promise<ParseResult<ast.Program>>;
 }
 
 export type DeserializeAst = (
@@ -356,7 +359,7 @@ export interface ParseLazyAst {
 		options: ParseOptions & { codeEditor: true }
 	): CodeEditorParseResult<ast.LazyNode<ast.Program>>;
 	(input: string, options?: ParseOptions & { codeEditor?: false }): ast.LazyNode<ast.Program>;
-	(input: string, options?: ParseOptions): Parsed<ast.LazyNode<ast.Program>>;
+	(input: string, options?: ParseOptions): ParseResult<ast.LazyNode<ast.Program>>;
 }
 
 export interface ParseLazyAstAsync {
@@ -368,7 +371,7 @@ export interface ParseLazyAstAsync {
 		input: string,
 		options?: ParseOptions & { codeEditor?: false }
 	): Promise<ast.LazyNode<ast.Program>>;
-	(input: string, options?: ParseOptions): Promise<Parsed<ast.LazyNode<ast.Program>>>;
+	(input: string, options?: ParseOptions): Promise<ParseResult<ast.LazyNode<ast.Program>>>;
 }
 
 export type DeserializeLazyAst = (
