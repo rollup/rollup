@@ -412,6 +412,22 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const _autoScopedMap: rollup.SourceMap = _autoScopedEditor.generateMap();
 		const { codeEditor: _defaultEditor } = this.parse(code, { codeEditor: {} });
 		const _defaultMap: rollup.SourceMap = _defaultEditor.generateMap();
+		const _ranges: string[] | undefined = _scopedMap.ranges;
+		const _scopes: (string | null)[] | undefined = _scopedMap.scopes;
+		// @ts-expect-error the scopes of a map may contain null entries
+		const _notAllStrings: string[] = _scopedMap.scopes;
+		const _outputOptions: rollup.OutputOptions = { sourcemap: true, sourcemapScopes: false };
+		// @ts-expect-error sourcemapScopes is a boolean
+		const _invalidSourcemapScopes: rollup.OutputOptions = { sourcemapScopes: 'auto' };
+		const _readScopeMembers = (scope: rollup.ParseAndWalkScope) => {
+			const _start: number = scope.start;
+			const _end: number = scope.end;
+			const _variables: readonly string[] = scope.variables;
+			// @ts-expect-error the declared names of a scope are readonly
+			scope.variables.push('value');
+			// @ts-expect-error the scope positions are offsets, not objects
+			const _line = scope.start.line;
+		};
 		// @ts-expect-error scopes only accepts booleans and "auto"
 		this.parse(code, { codeEditor: { scopes: 'yes' } });
 		// @ts-expect-error the option is called scopes

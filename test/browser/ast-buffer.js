@@ -44,6 +44,15 @@ describe('ast buffer', () => {
 		'export default /* @__PURE__ */ Object.freeze({ value, string, regexp });'
 	].join('\n');
 
+	// Scope records are part of the buffer as well, so the code needs nested scopes of
+	// every kind that the parser records.
+	const scopedCode = [
+		'class Example { static { const value = 1; } method(parameter) { return () => parameter; } }',
+		'function outer(first) { { const block = first; } try { throw first; } catch (error) { return error; } }',
+		'for (const item of []) { console.log(item); }',
+		'switch (outer(1)) { case 1: { break; } default: break; }'
+	].join('\n');
+
 	let wasm;
 
 	before(async () => {
@@ -71,6 +80,12 @@ describe('ast buffer', () => {
 			native.parse(parsedCode, false, false, false, true),
 			'a parse with sourcemap locations'
 		);
+
+		assertBuffersMatch(
+			parse(scopedCode, false, false, true, true),
+			native.parse(scopedCode, false, false, true, true),
+			'a parse with scopes'
+		);
 		assertBuffersMatch(
 			parse('const x = ;', false, false, false, false),
 			native.parse('const x = ;', false, false, false, false),
@@ -97,6 +112,12 @@ describe('ast buffer', () => {
 			parseAndWalkSync(parsedCode, false, false, WALKED_NODES_BITSET, true, true),
 			await native.parseAndWalk(parsedCode, false, false, WALKED_NODES_BITSET, true, true),
 			'a walk with sourcemap locations'
+		);
+
+		assertBuffersMatch(
+			parseAndWalkSync(scopedCode, false, false, WALKED_NODES_BITSET, true, true),
+			await native.parseAndWalk(scopedCode, false, false, WALKED_NODES_BITSET, true, true),
+			'a walk with scopes'
 		);
 	});
 
