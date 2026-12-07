@@ -2,6 +2,7 @@ const assert = require('node:assert');
 const path = require('node:path');
 const { SourceMapConsumer } = require('source-map');
 const rollup = require('../../dist/rollup');
+const { decodeScopes, findScopeProblems } = require('../helpers/decodedScopes.js');
 const { loader } = require('../testHelpers.js');
 
 describe('in-memory sourcemaps', () => {
@@ -452,4 +453,86 @@ describe('sourcemap chunk hashes', () => {
 			}
 		});
 	}
+});
+
+describe('in-memory sourcemap scopes', () => {
+	const getModuleBindings = chunk => {
+		const { generatedRanges, names, originalScopes } = decodeScopes(chunk.map);
+		const moduleScope = originalScopes[0][0];
+		const moduleRange = generatedRanges.find(range => range.definition?.source === 0);
+		return Object.fromEntries(
+			moduleScope.variables.map((variable, index) => [
+				names[variable],
+				moduleRange.bindings[index] === 0 ? null : names[moduleRange.bindings[index] - 1]
+			])
+		);
+	};
+
+	it('binds a variable to the name its own chunk renders when another chunk deconflicts it', async () => {
+		const bundle = await rollup.rollup({
+			input: ['shared', 'main'],
+			plugins: [
+				loader({
+					main: `import { value } from 'shared';\nconst shared = 2;\nconsole.log(value, shared);`,
+					shared: `export const value = 1;\nconsole.log(value);`
+				})
+			]
+		});
+		try {
+			const { output } = await bundle.generate({ format: 'cjs', sourcemap: true });
+			const chunks = output.filter(file => file.type === 'chunk');
+			assert.equal(chunks.length, 2);
+			const chunkByFacadeModule = new Map(chunks.map(chunk => [chunk.facadeModuleId, chunk]));
+			const sharedChunk = chunkByFacadeModule.get('shared');
+			const mainChunk = chunkByFacadeModule.get('main');
+			// The local "shared" forces the import of the already rendered shared chunk to be
+			// renamed, while that chunk keeps rendering its own variable as "value".
+			assert.ok(mainChunk.code.includes('shared$1.value'));
+			assert.ok(!sharedChunk.code.includes('shared$1'));
+			assert.deepEqual(getModuleBindings(sharedChunk), { value: 'value' });
+			assert.deepEqual(getModuleBindings(mainChunk), {
+				shared: 'shared',
+				value: 'shared$1.value'
+			});
+			for (const chunk of chunks) {
+				assert.deepEqual(findScopeProblems(chunk.map, chunk.code), []);
+			}
+		} finally {
+			await bundle.close();
+		}
+	});
+
+	it('generates scopes for every chunk when preserving modules', async () => {
+		const bundle = await rollup.rollup({
+			input: 'main',
+			plugins: [
+				loader({
+					main: `import { double } from 'math';\nexport const quadruple = value => double(double(value));`,
+					math: `export function double(value) {\n\treturn value * 2;\n}`
+				})
+			]
+		});
+		try {
+			const { output } = await bundle.generate({
+				format: 'es',
+				preserveModules: true,
+				sourcemap: true
+			});
+			const chunks = output.filter(file => file.type === 'chunk');
+			assert.equal(chunks.length, 2);
+			const expectedBindings = {
+				main: { double: 'double', quadruple: 'quadruple' },
+				math: { double: 'double' }
+			};
+			for (const chunk of chunks) {
+				const { generatedRanges } = decodeScopes(chunk.map);
+				assert.ok(chunk.map.sources[0].endsWith(chunk.facadeModuleId));
+				assert.equal(generatedRanges.length, 1);
+				assert.deepEqual(getModuleBindings(chunk), expectedBindings[chunk.facadeModuleId]);
+				assert.deepEqual(findScopeProblems(chunk.map, chunk.code), []);
+			}
+		} finally {
+			await bundle.close();
+		}
+	});
 });
