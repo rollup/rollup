@@ -34,7 +34,7 @@ You can also use other languages for your configuration files like TypeScript. T
 rollup --config rollup.config.ts --configPlugin typescript
 ```
 
-Using the `--configPlugin` option will always force your config file to be transpiled to CommonJS first. Also have a look at [Config Intellisense](#config-intellisense) for more ways to use TypeScript typings in your config files.
+Using the `--configPlugin` option will always make Rollup transpile your config file first, by default to an ES module. To transpile it to CommonJS instead, also pass the [`--bundleConfigAsCjs`](#bundleconfigascjs) option. Also have a look at [Config Intellisense](#config-intellisense) for more ways to use TypeScript typings in your config files.
 
 Config files support the options listed below. Consult the [big list of options](../configuration-options/index.md) for details on each option:
 
@@ -72,7 +72,6 @@ export default {
 	// experimental
 	experimentalCacheExpiry,
 	experimentalLogSideEffects,
-	experimentalMinChunkSize,
 	fs,
 	perf,
 
@@ -205,7 +204,7 @@ rollup --config my.config.js
 
 # if you do not pass a file name, Rollup will try to load
 # configuration files in the following order:
-# rollup.config.mjs -> rollup.config.cjs -> rollup.config.js
+# rollup.config.mjs -> rollup.config.cjs -> rollup.config.ts -> rollup.config.js
 rollup --config
 ```
 

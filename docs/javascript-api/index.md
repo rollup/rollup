@@ -123,17 +123,17 @@ async function generateOutputs(bundle) {
 				// For chunks, this contains
 				// {
 				//   code: string,                  // the generated JS code
-				//   dynamicImports: string[],      // external modules imported dynamically by the chunk
+				//   dynamicImports: string[],      // chunks and external modules imported dynamically by the chunk
 				//   exports: string[],             // exported variable names
 				//   facadeModuleId: string | null, // the id of a module that this chunk corresponds to
 				//   fileName: string,              // the chunk file name
 				//   implicitlyLoadedBefore: string[]; // entries that should only be loaded after this chunk
-				//   imports: string[],             // external modules imported statically by the chunk
+				//   imports: string[],             // chunks and external modules imported statically by the chunk
 				//   importedBindings: {[imported: string]: string[]} // imported bindings per dependency
 				//   isDynamicEntry: boolean,       // is this chunk a dynamic entry point
 				//   isEntry: boolean,              // is this chunk a static entry point
 				//   isImplicitEntry: boolean,      // should this chunk only be loaded after other chunks
-				//   map: string | null,            // sourcemaps if present
+				//   map: SourceMap | null,         // sourcemap object if sourcemaps are enabled
 				//   modules: {                     // information about the modules in this chunk
 				//     [id: string]: {
 				//       renderedExports: string[]; // exported variable names that were included

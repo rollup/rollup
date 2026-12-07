@@ -682,8 +682,8 @@ interface RollupLog {
 	pluginCode?: string; // added by Rollup for plugin logs that contain a code
 	pos?: number;
 	reexporter?: string;
-	stack?: string; // url for additional information, always printed by the CLI
-	url?: string;
+	stack?: string;
+	url?: string; // url for additional information, always printed by the CLI
 }
 ```
 
