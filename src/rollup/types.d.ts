@@ -307,64 +307,69 @@ export interface CodeEditorParseResult<Ast> {
 	codeEditor: CodeEditor;
 }
 
-/**
- * `Yes` when the flag is enabled statically, `No` when it is disabled, and the
- * union of both when it is a runtime `boolean`. Distributes over unions.
- */
-type IfFlagEnabled<Options, Key extends PropertyKey, Yes, No> = Options extends unknown
-	? Key extends keyof Options
-		? Options[Key] extends true
-			? Yes
-			: Options[Key] extends false | undefined
-				? No
-				: Yes | No
-		: No
-	: never;
+type Parsed<Node> = Node | CodeEditorParseResult<Node>;
 
-type NoOptions = Record<never, never>;
+export interface Parse {
+	(
+		input: string,
+		options: PluginParseOptions & { async: true; codeEditor: true }
+	): Promise<CodeEditorParseResult<ast.Program>>;
+	(
+		input: string,
+		options: PluginParseOptions & { async: true; codeEditor?: false }
+	): Promise<ast.Program>;
+	(
+		input: string,
+		options: PluginParseOptions & { async?: false; codeEditor: true }
+	): CodeEditorParseResult<ast.Program>;
+	(
+		input: string,
+		options?: PluginParseOptions & { async?: false; codeEditor?: false }
+	): ast.Program;
+	(input: string, options: PluginParseOptions & { async: true }): Promise<Parsed<ast.Program>>;
+	(input: string, options?: PluginParseOptions & { async?: false }): Parsed<ast.Program>;
+	(input: string, options?: PluginParseOptions): Parsed<ast.Program> | Promise<Parsed<ast.Program>>;
+}
 
-type ParsedCode<Options, Node> = IfFlagEnabled<
-	Options,
-	'codeEditor',
-	CodeEditorParseResult<Node>,
-	Node
->;
+export interface ParseAst {
+	(input: string, options: ParseOptions & { codeEditor: true }): CodeEditorParseResult<ast.Program>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): ast.Program;
+	(input: string, options?: ParseOptions): Parsed<ast.Program>;
+}
 
-export type ParseResult<Options extends PluginParseOptions> = IfFlagEnabled<
-	Options,
-	'async',
-	Promise<ParsedCode<Options, ast.Program>>,
-	ParsedCode<Options, ast.Program>
->;
-
-export type Parse = <const Options extends PluginParseOptions = NoOptions>(
-	input: string,
-	options?: Options
-) => ParseResult<Options>;
-
-export type ParseAst = <const Options extends ParseOptions = NoOptions>(
-	input: string,
-	options?: Options
-) => ParsedCode<Options, ast.Program>;
-
-export type ParseAstAsync = <const Options extends ParseOptions = NoOptions>(
-	input: string,
-	options?: Options
-) => Promise<ParsedCode<Options, ast.Program>>;
+export interface ParseAstAsync {
+	(
+		input: string,
+		options: ParseOptions & { codeEditor: true }
+	): Promise<CodeEditorParseResult<ast.Program>>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): Promise<ast.Program>;
+	(input: string, options?: ParseOptions): Promise<Parsed<ast.Program>>;
+}
 
 export type DeserializeAst = (
 	buffer: /*browser: Uint8Array */ Buffer | Uint8Array /*browser*/
 ) => ast.AstNode;
 
-export type ParseLazyAst = <const Options extends ParseOptions = NoOptions>(
-	input: string,
-	options?: Options
-) => ParsedCode<Options, ast.LazyNode<ast.Program>>;
+export interface ParseLazyAst {
+	(
+		input: string,
+		options: ParseOptions & { codeEditor: true }
+	): CodeEditorParseResult<ast.LazyNode<ast.Program>>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): ast.LazyNode<ast.Program>;
+	(input: string, options?: ParseOptions): Parsed<ast.LazyNode<ast.Program>>;
+}
 
-export type ParseLazyAstAsync = <const Options extends ParseOptions = NoOptions>(
-	input: string,
-	options?: Options
-) => Promise<ParsedCode<Options, ast.LazyNode<ast.Program>>>;
+export interface ParseLazyAstAsync {
+	(
+		input: string,
+		options: ParseOptions & { codeEditor: true }
+	): Promise<CodeEditorParseResult<ast.LazyNode<ast.Program>>>;
+	(
+		input: string,
+		options?: ParseOptions & { codeEditor?: false }
+	): Promise<ast.LazyNode<ast.Program>>;
+	(input: string, options?: ParseOptions): Promise<Parsed<ast.LazyNode<ast.Program>>>;
+}
 
 export type DeserializeLazyAst = (
 	buffer: /*browser: Uint8Array */ Buffer | Uint8Array /*browser*/
@@ -418,25 +423,23 @@ export type ParseAndWalkVisitors<Api extends ParseAndWalkApi = ParseAndWalkApi> 
 	[K in keyof ast.AstNodeTypeMap]?: ParseAndWalkHandler<ast.AstNodeTypeMap[K], Api>;
 };
 
-type ParseAndWalkApiFor<Options> = IfFlagEnabled<
-	Options,
-	'codeEditor',
-	ParseAndWalkApi & { codeEditor: CodeEditor },
-	ParseAndWalkApi
->;
-
-type ParseAndWalkResult<Options> = IfFlagEnabled<
-	Options,
-	'codeEditor',
-	{ codeEditor: CodeEditor },
-	void
->;
-
-export type ParseAndWalk = <const Options extends ParseAndWalkOptions = NoOptions>(
-	input: string,
-	visitors: ParseAndWalkVisitors<ParseAndWalkApiFor<Options>>,
-	options?: Options
-) => Promise<ParseAndWalkResult<Options>>;
+export interface ParseAndWalk {
+	(
+		input: string,
+		visitors: ParseAndWalkVisitors<ParseAndWalkApi & { codeEditor: CodeEditor }>,
+		options: ParseAndWalkOptions & { codeEditor: true }
+	): Promise<{ codeEditor: CodeEditor }>;
+	(
+		input: string,
+		visitors: ParseAndWalkVisitors,
+		options?: ParseAndWalkOptions & { codeEditor?: false }
+	): Promise<void>;
+	(
+		input: string,
+		visitors: ParseAndWalkVisitors,
+		options?: ParseAndWalkOptions
+	): Promise<void | { codeEditor: CodeEditor }>;
+}
 
 export interface PluginContext extends MinimalPluginContext {
 	addWatchFile: (id: string) => void;

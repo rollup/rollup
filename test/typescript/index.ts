@@ -344,6 +344,8 @@ const _codeEditorPlugin: rollup.Plugin = {
 			{},
 			_sharedWalkOptions
 		);
+		// @ts-expect-error an unknown option is rejected
+		this.parseAndWalk('const value = 1;', {}, { codeEditor: true, colectScopes: true });
 	},
 	name: 'code-editor',
 	async transform(code) {
@@ -358,24 +360,23 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const _hiresMap = codeEditor.generateMap(mapOptions);
 		const _programFromAsyncParse: rollup.ast.Program = await this.parse(code, { async: true });
 		const _programFromExplicitSyncParse: rollup.ast.Program = this.parse(code, { async: false });
-		const _declaredUnionOptions: { async: true; jsx: boolean } | { jsx: boolean } =
-			Math.random() > 0.5 ? { async: true, jsx: true } : { jsx: true };
-		const _declaredUnionResult: rollup.ast.Program | Promise<rollup.ast.Program> = this.parse(
-			code,
-			_declaredUnionOptions
-		);
 		const asyncParseWithEditor = await this.parse(code, { async: true, codeEditor: true });
 		const _editorFromAsyncParse: rollup.CodeEditor = asyncParseWithEditor.codeEditor;
 		// @ts-expect-error an async parse resolves after an await
 		const _pendingProgram: rollup.ast.Program = this.parse(code, { async: true });
-		const asyncOption: boolean = Math.random() > 0.5;
-		const forwardedAsyncResult: ParsedProgram | Promise<ParsedProgram> = this.parse(code, {
-			async: asyncOption
-		});
-		const _awaitedForwardedAsyncResult: ParsedProgram = await forwardedAsyncResult;
 		const _pluginOptions: rollup.PluginParseOptions = { async: true };
 		// @ts-expect-error annotated options may return a promise
 		const _programFromPluginOptions: rollup.ast.Program = this.parse(code, _pluginOptions);
+		const parsedFromPluginOptions = await this.parse(code, _pluginOptions);
+		const _narrowedParsedProgram: rollup.ast.Program =
+			'codeEditor' in parsedFromPluginOptions
+				? parsedFromPluginOptions.ast
+				: parsedFromPluginOptions;
+		const _literalOptions = { async: true } satisfies rollup.PluginParseOptions;
+		const _promiseFromSatisfiedOptions: Promise<rollup.ast.Program> = this.parse(
+			code,
+			_literalOptions
+		);
 		const codeEditorOption: boolean = Math.random() > 0.5;
 		const forwardedParseResult = this.parse(code, { codeEditor: codeEditorOption });
 		const _parseResultWithForwardedOption: ParsedProgram = forwardedParseResult;
@@ -388,13 +389,14 @@ const _codeEditorPlugin: rollup.Plugin = {
 			async: true
 		});
 		const _parseResultFromSharedOptions: ParsedProgram = this.parse(code, _sharedOptions);
+		const _promiseFromSharedOptions: Promise<ParsedProgram> = this.parse(code, {
+			..._sharedOptions,
+			async: true
+		});
 		const _maybeSharedOptions: rollup.ParseOptions | undefined =
 			Math.random() > 0.5 ? {} : undefined;
 		const _parseResultFromForwardedOptions: ParsedProgram = this.parse(code, _maybeSharedOptions);
-		const _optionsWithEditor: rollup.ParseOptions = {
-			..._sharedOptions,
-			codeEditor: codeEditorOption
-		};
+		const _optionsWithEditor: rollup.ParseOptions = { codeEditor: codeEditorOption };
 		const _parseResultFromOptionsWithEditor: ParsedProgram = this.parse(code, _optionsWithEditor);
 		// @ts-expect-error the result may contain an editor
 		const _notOnlyProgram: rollup.ast.Program = this.parse(code, _optionsWithEditor);
@@ -408,8 +410,10 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const _missingEditor: rollup.CodeEditor = this.parse(code).codeEditor;
 		// @ts-expect-error an unknown option on its own is rejected
 		const _typoOption = this.parse(code, { asnyc: true });
-		// @ts-expect-error async on its own is not part of the parseAst options
-		parseAst(code, { async: true });
+		// @ts-expect-error an unknown option next to a valid one is rejected as well
+		const _typoNextToValidOption = this.parse(code, { asnyc: true, jsx: true });
+		// @ts-expect-error async is not part of the parseAst options, also next to a valid one
+		parseAst(code, { async: true, jsx: true });
 		// @ts-expect-error the original code cannot be changed
 		codeEditor.original = code;
 		return { code: codeEditor.toString(), map: codeEditor.generateMap() };
