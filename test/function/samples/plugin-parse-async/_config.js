@@ -16,6 +16,11 @@ module.exports = defineTest({
 					const runtimeResult = this.parse('const answer = 41;', { async: runtimeFlag });
 					assert.ok(runtimeResult instanceof Promise);
 					assert.equal((await runtimeResult).body[0].declarations[0].id.name, 'answer');
+					const astWithOptions = await this.parse('return 41;', {
+						async: true,
+						allowReturnOutsideFunction: true
+					});
+					assert.equal(astWithOptions.body[0].type, 'ReturnStatement');
 					assert.throws(() => this.parse('const answer = ;', { async: false }), {
 						code: 'PARSE_ERROR'
 					});

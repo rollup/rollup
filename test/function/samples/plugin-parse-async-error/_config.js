@@ -1,3 +1,5 @@
+const assert = require('node:assert/strict');
+
 module.exports = defineTest({
 	description: 'rejects with a plugin error when async parsing fails',
 	options: {
@@ -5,7 +7,11 @@ module.exports = defineTest({
 			{
 				name: 'test-plugin',
 				async buildStart() {
-					await this.parse('const answer = ;', { async: true });
+					let parseResult;
+					assert.doesNotThrow(() => {
+						parseResult = this.parse('const answer = ;', { async: true });
+					});
+					await parseResult;
 				}
 			}
 		]
