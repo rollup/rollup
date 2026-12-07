@@ -53,17 +53,12 @@ interface ExpectedSourceMap {
 
 const fixturesDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
-// Three vectors encode goldens differently from what we emit: `sibling-ranges`
-// carries a surplus VLQ in its third top level range, `sibling-ranges-2` spreads
-// the same ranges over three segment strings, and
-// `multiple-root-original-scopes-in-one-file` carries a surplus name delta that
-// decodes to a different name than its golden file states. Surplus VLQs are
-// reserved for extensions and must not be emitted by generators, and we always
-// emit a single `ranges` segment, so these are the canonical encodings.
+// Two vectors encode goldens differently from what we emit: `sibling-ranges`
+// carries a surplus VLQ in its third top level range and `sibling-ranges-2`
+// spreads the same ranges over three segment strings. Surplus VLQs are reserved
+// for extensions and must not be emitted by generators, and we always emit a
+// single `ranges` segment, so these are the canonical encodings.
 const expectedEncodings: Record<string, { ranges?: string[]; scopes?: (string | null)[] }> = {
-	'multiple-root-original-scopes-in-one-file': {
-		scopes: ['BDAACA,CKA,BCBAA,CtSA,BCkDKA,CAe,BHAACA,CAA,BHAACA,DI,CAA']
-	},
 	'sibling-ranges': { ranges: ['ECAAA,FK,EDKACA,FK,EBKA,FK'] },
 	'sibling-ranges-2': { ranges: ['ECAAA,FK,EDKACA,FK,EBKA,FK'] }
 };
@@ -159,14 +154,6 @@ describe('sourcemap scopes decoding', () => {
 		.map(fileName => fileName.slice(0, -'.map'.length))
 		.sort();
 
-	// The vendored scopes of this vector carry a surplus name delta that decodes to a
-	// name their own golden file does not declare (see expectedEncodings), so only
-	// the structure of the decoded scopes can be compared.
-	const fixturesWithUnreliableScopeNames = new Set(['multiple-root-original-scopes-in-one-file']);
-
-	const withoutScopeNames = (scopes: readonly (readonly OriginalScope[] | null)[]) =>
-		JSON.parse(JSON.stringify(scopes, (key, value) => (key === 'name' ? undefined : value)));
-
 	for (const fixtureName of fixtureNames) {
 		it(`decodes the ${fixtureName} conformance fixture`, () => {
 			const expected = readFixtureJson<ExpectedSourceMap>(`${fixtureName}.map`);
@@ -176,10 +163,7 @@ describe('sourcemap scopes decoding', () => {
 			const decodedScopes = (expected.scopes ?? []).map(scopes =>
 				scopes === null ? null : decodeOriginalScopes(scopes, names)
 			);
-			const compare = fixturesWithUnreliableScopeNames.has(fixtureName)
-				? withoutScopeNames
-				: (scopes: readonly (readonly OriginalScope[] | null)[]) => scopes;
-			assert.deepEqual(compare(decodedScopes), compare(model.scopes));
+			assert.deepEqual(decodedScopes, model.scopes);
 		});
 	}
 

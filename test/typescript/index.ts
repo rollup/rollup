@@ -415,7 +415,7 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const _ranges: string[] | undefined = _scopedMap.ranges;
 		const _scopes: (string | null)[] | undefined = _scopedMap.scopes;
 		// @ts-expect-error the scopes of a map may contain null entries
-		const _notAllStrings: string[] = _scopedMap.scopes;
+		const _notAllStrings: string[] = _scopedMap.scopes!;
 		const _outputOptions: rollup.OutputOptions = { sourcemap: true, sourcemapScopes: false };
 		// @ts-expect-error sourcemapScopes is a boolean
 		const _invalidSourcemapScopes: rollup.OutputOptions = { sourcemapScopes: 'auto' };

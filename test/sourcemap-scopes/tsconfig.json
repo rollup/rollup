@@ -1,14 +1,16 @@
 {
 	"extends": "../tsconfig.base.json",
-	// child projects that are not referenced by test/tsconfig.json must not be composite,
-	// otherwise tsc -b would emit declarations into src/
 	"compilerOptions": {
+		"allowImportingTsExtensions": true,
+		// The suite is only type-checked: it is not part of the references of
+		// test/tsconfig.json, so it must not be composite, and it must not emit
+		// beside the sources it imports.
 		"composite": false,
 		"emitDeclarationOnly": false,
-		"allowImportingTsExtensions": true,
 		// the suite runs as an ES module, the inherited NodeNext resolution would treat it as CommonJS
 		"module": "esnext",
-		"moduleResolution": "bundler"
+		"moduleResolution": "bundler",
+		"noEmit": true
 	},
-	"include": ["./index.ts", "../../src/utils/sourcemapScopes.ts"]
+	"include": ["./index.ts"]
 }
