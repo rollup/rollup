@@ -1,5 +1,18 @@
 # rollup changelog
 
+## 4.70.1
+
+_2026-12-08_
+
+### Bug Fixes
+
+- Ensure that exported anonymous functions can still keep their names inferred from their declaration in exported SystemJS bindings (#6701)
+
+### Pull Requests
+
+- [#6701](https://github.com/rollup/rollup/pull/6701): Preserve inferred names of anonymous functions and classes in SystemJS exports (@itisrmk, @devin-ai-integration[bot], @lukastaegert)
+- [#6720](https://github.com/rollup/rollup/pull/6720): docs: fix CLI and JS API statements that do not match Rollup (@imssurya, @lukastaegert)
+
 ## 4.70.0
 
 _2026-12-04_

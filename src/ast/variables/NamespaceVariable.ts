@@ -159,7 +159,9 @@ export default class NamespaceVariable extends Variable {
 				const key = unescapeExportName(name);
 				if (
 					isHoisted ||
-					variable.isReassigned ||
+					(variable instanceof ExportDefaultVariable && variable.hasId
+						? variable.getOriginalVariable().isReassigned
+						: variable.isReassigned) ||
 					variable === this ||
 					(variable.module &&
 						!variable.module.info.isExternal &&
