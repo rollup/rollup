@@ -1,4 +1,9 @@
-import { decode, encode } from '@jridgewell/sourcemap-codec';
+import {
+	decode,
+	decodeRangeMappings,
+	encode,
+	encodeRangeMappings
+} from '@jridgewell/sourcemap-codec';
 import type {
 	DecodedSourceMapOrMissing,
 	ExistingDecodedSourceMap,
@@ -21,6 +26,8 @@ type Input = SourceMapInput | UnexpectedInput | ExistingDecodedSourceMap | undef
 interface CachedSourcemapData {
 	encodedMappings: string | undefined;
 	decodedMappings: ExistingDecodedSourceMap['mappings'] | undefined;
+	encodedRangeMappings: string | undefined;
+	decodedRangeMappings: number[][] | undefined;
 }
 
 const sourceMapCache = new WeakMap<ExistingDecodedSourceMap, CachedSourcemapData>();
@@ -35,6 +42,10 @@ function resetCacheToEncoded(cache: CachedSourcemapData) {
 		cache.encodedMappings = encode(cache.decodedMappings);
 	}
 	cache.decodedMappings = undefined;
+	if (cache.encodedRangeMappings === undefined && cache.decodedRangeMappings) {
+		cache.encodedRangeMappings = encodeRangeMappings(cache.decodedRangeMappings);
+	}
+	cache.decodedRangeMappings = undefined;
 }
 
 export function resetSourcemapCache(
@@ -86,15 +97,18 @@ export function decodedSourcemap(map: Input): ExistingDecodedSourceMap | null {
 		};
 	}
 
-	const originalMappings = map.mappings;
+	const { rangeMappings, ...existingMap } = map as ExistingRawSourceMap | ExistingDecodedSourceMap;
+	const originalMappings = existingMap.mappings;
 	const isAlreadyDecoded = Array.isArray(originalMappings);
 	const cache: CachedSourcemapData = {
 		decodedMappings: isAlreadyDecoded ? originalMappings : undefined,
-		encodedMappings: isAlreadyDecoded ? undefined : originalMappings
+		decodedRangeMappings: Array.isArray(rangeMappings) ? rangeMappings : undefined,
+		encodedMappings: isAlreadyDecoded ? undefined : originalMappings,
+		encodedRangeMappings: typeof rangeMappings === 'string' ? rangeMappings : undefined
 	};
 
-	const decodedMap = {
-		...(map as ExistingRawSourceMap | ExistingDecodedSourceMap),
+	const decodedMap: ExistingDecodedSourceMap = {
+		...existingMap,
 		// By moving mappings behind an accessor, we can avoid unneeded computation for cases
 		// where the mappings field is never actually accessed. This appears to greatly reduce
 		// the overhead of sourcemap decoding in terms of both compute time and memory usage.
@@ -111,6 +125,18 @@ export function decodedSourcemap(map: Input): ExistingDecodedSourceMap | null {
 			return cache.decodedMappings;
 		}
 	};
+	if (cache.encodedRangeMappings || cache.decodedRangeMappings) {
+		Object.defineProperty(decodedMap, 'rangeMappings', {
+			enumerable: true,
+			get() {
+				cache.decodedRangeMappings ??= decodeRangeMappings(
+					cache.encodedRangeMappings!
+				) as number[][];
+				cache.encodedRangeMappings = undefined;
+				return cache.decodedRangeMappings;
+			}
+		});
+	}
 
 	sourceMapCache.set(decodedMap, cache);
 
@@ -119,6 +145,9 @@ export function decodedSourcemap(map: Input): ExistingDecodedSourceMap | null {
 
 function flattenIndexSourceMap({ file, sections }: IndexSourceMap): ExistingDecodedSourceMap {
 	const mappings: SourceMapSegment[][] = [];
+	const rangeMappings: number[][] = [];
+	let hasRangeMappings = false;
+	let previousSectionEndsInRange = false;
 	const names: string[] = [];
 	const sources: (string | null)[] = [];
 	const sourcesContent: (string | null)[] = [];
@@ -159,11 +188,24 @@ function flattenIndexSourceMap({ file, sections }: IndexSourceMap): ExistingDeco
 		for (const name of section.names ?? []) {
 			names.push(name);
 		}
+		const sectionRangeMappings = section.rangeMappings;
+		const growTo = (lineCount: number) => {
+			while (mappings.length < lineCount) {
+				mappings.push([]);
+				rangeMappings.push([]);
+			}
+		};
+		// A range runs until the next segment, so it must not run into this section
+		if (previousSectionEndsInRange && section.mappings[0]?.[0]?.[0] !== 0) {
+			growTo(offset.line + 1);
+			mappings[offset.line].push([offset.column]);
+		}
+		previousSectionEndsInRange = false;
 		for (const [lineIndex, line] of section.mappings.entries()) {
 			const generatedLine = offset.line + lineIndex;
-			while (mappings.length <= generatedLine) {
-				mappings.push([]);
-			}
+			growTo(generatedLine + 1);
+			const flatLine = mappings[generatedLine];
+			const segmentsBeforeSection = flatLine.length;
 			// Only the first line of a section starts at the column offset
 			const columnOffset = lineIndex === 0 ? offset.column : 0;
 			for (const segment of line) {
@@ -175,7 +217,15 @@ function flattenIndexSourceMap({ file, sections }: IndexSourceMap): ExistingDeco
 						flatSegment[4] += namesOffset;
 					}
 				}
-				mappings[generatedLine].push(flatSegment);
+				flatLine.push(flatSegment);
+			}
+			const rangeStarts = sectionRangeMappings?.[lineIndex] ?? [];
+			for (const index of rangeStarts) {
+				rangeMappings[generatedLine].push(index + segmentsBeforeSection);
+			}
+			if (line.length > 0) {
+				previousSectionEndsInRange = rangeStarts.includes(line.length - 1);
+				hasRangeMappings ||= rangeStarts.length > 0;
 			}
 		}
 	}
@@ -184,6 +234,7 @@ function flattenIndexSourceMap({ file, sections }: IndexSourceMap): ExistingDeco
 		file,
 		mappings,
 		names,
+		...(hasRangeMappings && { rangeMappings }),
 		sources,
 		sourcesContent,
 		version: 3

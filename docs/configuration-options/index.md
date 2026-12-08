@@ -1887,6 +1887,8 @@ Emit the experimental `rangeMappings` sourcemap extension, which marks the mappi
 
 Only consumers that implement the extension benefit. Ones that do not will resolve a position inside a range to the range's start rather than the true position, so enabling this is a regression for tooling that has not been taught the format.
 
+Sourcemaps returned by plugins, e.g. from the [`transform`](../plugin-development/index.md#transform) hook, are composed range by range: where a plugin's sourcemap has range mappings as well, the range is kept, and otherwise it is split into the plugin's mappings. Positions inside a range that the plugin's sourcemap does not map stay unmapped. Range mappings in plugins' sourcemaps are taken into account even if this option is off, but the resulting sourcemap then only contains point mappings.
+
 ### output.validate
 
 |          |                              |

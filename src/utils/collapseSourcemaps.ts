@@ -24,6 +24,28 @@ class Source {
 	traceSegment(line: number, column: number, name: string): SourceMapSegmentObject {
 		return { column, line, name, source: this };
 	}
+
+	traceRange({ start, generatedStart, name }: TracedRange, output: CollapsedMappings): void {
+		output.addSegment(
+			generatedStart.line,
+			generatedStart.column,
+			{ column: start.column, line: start.line, name, source: this },
+			true
+		);
+	}
+}
+
+interface Position {
+	column: number;
+	line: number;
+}
+
+// `[start, end)` is in the traced map's generated code, `generatedStart` in the outermost one
+interface TracedRange {
+	end: Position;
+	generatedStart: Position;
+	name: string;
+	start: Position;
 }
 
 interface SourceMapSegmentObject {
@@ -33,17 +55,109 @@ interface SourceMapSegmentObject {
 	source: Source;
 }
 
+class CollapsedMappings {
+	readonly mappings: SourceMapSegment[][] = [];
+	readonly names: string[] = [];
+	readonly rangeMappings: number[][] | undefined;
+	readonly sources: string[] = [];
+	readonly sourcesContent: (string | null)[] = [];
+	private lastSegmentHasSource = false;
+	private lastSegmentIsRange = false;
+	private lastSegmentLine = -1;
+	private readonly nameIndexMap = new Map<string, number>();
+	private readonly sourceIndexMap = new Map<string, number>();
+
+	constructor(lineCount: number, withRangeMappings: boolean) {
+		this.rangeMappings = withRangeMappings ? [] : undefined;
+		this.growTo(lineCount);
+	}
+
+	addSegment(
+		generatedLine: number,
+		generatedColumn: number,
+		traced: SourceMapSegmentObject | null,
+		isRange: boolean
+	): void {
+		if (!traced) {
+			this.endPreviousMapping(generatedLine, generatedColumn);
+			return;
+		}
+		const {
+			column,
+			line,
+			name,
+			source: { content, filename }
+		} = traced;
+		let sourceIndex = this.sourceIndexMap.get(filename);
+		if (sourceIndex === undefined) {
+			sourceIndex = this.sources.length;
+			this.sources.push(filename);
+			this.sourceIndexMap.set(filename, sourceIndex);
+			this.sourcesContent[sourceIndex] = content;
+		} else if (this.sourcesContent[sourceIndex] == null) {
+			this.sourcesContent[sourceIndex] = content;
+		} else if (content != null && this.sourcesContent[sourceIndex] !== content) {
+			return error(logConflictingSourcemapSources(filename));
+		}
+
+		const segment: SourceMapSegment = [generatedColumn, sourceIndex, line, column];
+		if (name) {
+			let nameIndex = this.nameIndexMap.get(name);
+			if (nameIndex === undefined) {
+				nameIndex = this.names.length;
+				this.names.push(name);
+				this.nameIndexMap.set(name, nameIndex);
+			}
+			(segment as SourceMapSegment)[4] = nameIndex;
+		}
+		this.push(generatedLine, segment, isRange);
+	}
+
+	// Without range mappings, untraceable positions are left out. With them, a
+	// mapping that would extend over the position is ended there.
+	endPreviousMapping(generatedLine: number, generatedColumn: number): void {
+		if (
+			!this.rangeMappings ||
+			!this.lastSegmentHasSource ||
+			(!this.lastSegmentIsRange && this.lastSegmentLine !== generatedLine)
+		) {
+			return;
+		}
+		this.push(generatedLine, [generatedColumn], false);
+	}
+
+	private push(line: number, segment: SourceMapSegment, isRange: boolean): void {
+		this.growTo(line + 1);
+		const segments = this.mappings[line];
+		segments.push(segment);
+		const isWrittenAsRange = isRange && this.rangeMappings !== undefined;
+		if (isWrittenAsRange) this.rangeMappings![line].push(segments.length - 1);
+		this.lastSegmentHasSource = segment.length > 1;
+		this.lastSegmentIsRange = isWrittenAsRange;
+		this.lastSegmentLine = line;
+	}
+
+	private growTo(lineCount: number): void {
+		while (this.mappings.length < lineCount) {
+			this.mappings.push([]);
+			this.rangeMappings?.push([]);
+		}
+	}
+}
+
 class Link {
 	readonly mappings: readonly SourceMapSegment[][];
 	readonly names: readonly string[];
-	readonly rangeMappings: readonly number[][] | undefined;
+	readonly rangeMappings: readonly (readonly number[])[] | undefined;
 	readonly sources: (Source | Link | null)[];
+	private rangeLinesCoveringLineStarts: Int32Array | undefined;
+	private rangeStarts: Set<SourceMapSegment> | undefined;
 
 	constructor(
 		map: {
 			mappings: readonly SourceMapSegment[][];
 			names: readonly string[];
-			rangeMappings?: readonly number[][] | undefined;
+			rangeMappings?: readonly (readonly number[])[] | undefined;
 		},
 		sources: (Source | Link | null)[]
 	) {
@@ -53,87 +167,72 @@ class Link {
 		this.rangeMappings = map.rangeMappings;
 	}
 
-	traceMappings() {
-		const sources: string[] = [];
-		const sourceIndexMap = new Map<string, number>();
-		const sourcesContent: (string | null)[] = [];
-		const names: string[] = [];
-		const nameIndexMap = new Map<string, number>();
+	// Ranges are always traced over their whole stretch, but only written as
+	// ranges with `withRangeMappings`.
+	traceMappings(withRangeMappings: boolean) {
+		const output = new CollapsedMappings(this.mappings.length, withRangeMappings);
+		const { mappings } = this;
 
-		const mappings = [];
-		// Only the chunk's own map carries range mappings; links wrapping plugin
-		// sourcemaps have none, and tracing through them would not preserve the
-		// contiguity a range asserts.
-		const rangeMappings: number[][] | undefined = this.rangeMappings ? [] : undefined;
-
-		for (const [lineIndex, line] of this.mappings.entries()) {
-			const tracedLine: SourceMapSegment[] = [];
-			// Both the segments and the range indices pointing into them are
-			// ascending, so a single pointer keeps them aligned while tracing
-			// drops segments.
-			const rangeIndices = this.rangeMappings?.[lineIndex];
-			const tracedRangeLine: number[] = [];
-			let rangePointer = 0;
-
-			for (const [segmentIndex, segment] of line.entries()) {
-				const startsRange = rangeIndices?.[rangePointer] === segmentIndex;
-				if (startsRange) rangePointer++;
-
-				if (segment.length === 1) continue;
-				const source = this.sources[segment[1]];
-				if (!source) continue;
-
-				const traced = source.traceSegment(
-					segment[2],
-					segment[3],
-					segment.length === 5 ? this.names[segment[4]] : ''
-				);
-
-				if (traced) {
-					const {
-						column,
-						line,
-						name,
-						source: { content, filename }
-					} = traced;
-					let sourceIndex = sourceIndexMap.get(filename);
-					if (sourceIndex === undefined) {
-						sourceIndex = sources.length;
-						sources.push(filename);
-						sourceIndexMap.set(filename, sourceIndex);
-						sourcesContent[sourceIndex] = content;
-					} else if (sourcesContent[sourceIndex] == null) {
-						sourcesContent[sourceIndex] = content;
-					} else if (content != null && sourcesContent[sourceIndex] !== content) {
-						return error(logConflictingSourcemapSources(filename));
-					}
-
-					const tracedSegment: SourceMapSegment = [segment[0], sourceIndex, line, column];
-
-					if (name) {
-						let nameIndex = nameIndexMap.get(name);
-						if (nameIndex === undefined) {
-							nameIndex = names.length;
-							names.push(name);
-							nameIndexMap.set(name, nameIndex);
-						}
-
-						(tracedSegment as SourceMapSegment)[4] = nameIndex;
-					}
-
-					tracedLine.push(tracedSegment);
-					if (startsRange) tracedRangeLine.push(tracedLine.length - 1);
+		for (let line = 0; line < mappings.length; line++) {
+			const segments = mappings[line];
+			for (let index = 0; index < segments.length; index++) {
+				const segment = segments[index];
+				if (this.isRangeStart(segment)) {
+					const start = { column: segment[0], line };
+					const end = getNextSegmentPosition(mappings, line, index);
+					this.traceRangeMapping(segment, line, start, end, start, '', output);
+				} else {
+					this.tracePointMapping(segment, line, segment[0], '', output);
 				}
 			}
-
-			mappings.push(tracedLine);
-			rangeMappings?.push(tracedRangeLine);
 		}
 
-		return { mappings, names, rangeMappings, sources, sourcesContent };
+		const { names, rangeMappings, sources, sourcesContent } = output;
+		return { mappings: output.mappings, names, rangeMappings, sources, sourcesContent };
+	}
+
+	traceRange({ start, end, generatedStart, name }: TracedRange, output: CollapsedMappings): void {
+		const toGenerated = ({ column, line }: Position): Position => {
+			const lineDelta = line - start.line;
+			return {
+				column: lineDelta === 0 ? generatedStart.column + column - start.column : column,
+				line: generatedStart.line + lineDelta
+			};
+		};
+
+		const coveredMappings = this.getMappingsStartingIn(start, end);
+		const firstStart = coveredMappings[0]?.start;
+		if (!firstStart || !isSamePosition(firstStart, start)) {
+			const coveringStart = this.getMappingCovering(start.line, start.column);
+			if (coveringStart) coveredMappings.unshift({ ...coveringStart, start });
+			else output.endPreviousMapping(generatedStart.line, generatedStart.column);
+		}
+
+		for (let index = 0; index < coveredMappings.length; index++) {
+			const { segment, segmentLine, start: mappingStart } = coveredMappings[index];
+			const generated = toGenerated(mappingStart);
+			// The outer range's name only applies where it starts.
+			const inheritedName = isSamePosition(mappingStart, start) ? name : '';
+			if (this.isRangeStart(segment)) {
+				const mappingEnd = coveredMappings[index + 1]?.start ?? end;
+				this.traceRangeMapping(
+					segment,
+					segmentLine,
+					mappingStart,
+					mappingEnd,
+					generated,
+					inheritedName,
+					output
+				);
+			} else {
+				this.tracePointMapping(segment, generated.line, generated.column, inheritedName, output);
+			}
+		}
 	}
 
 	traceSegment(line: number, column: number, name: string): SourceMapSegmentObject | null {
+		if (this.rangeMappings) return this.traceSegmentInRanges(line, column, name);
+
 		const segments = this.mappings[line];
 		if (!segments) return null;
 
@@ -175,6 +274,214 @@ class Link {
 
 		return null;
 	}
+
+	private traceSegmentInRanges(
+		line: number,
+		column: number,
+		name: string
+	): SourceMapSegmentObject | null {
+		const segments = this.mappings[line];
+		let segment = segments && findSegmentAtOrBefore(segments, column);
+		let segmentLine = line;
+		if (!segment) {
+			segmentLine = this.getLineOfRangeCoveringStartOf(line);
+			segment = segmentLine === -1 ? undefined : this.mappings[segmentLine].at(-1);
+		}
+		let isCoveredByRange = segment !== undefined && this.isRangeStart(segment);
+		if (!segment) {
+			// As in traceSegment, a column before the first segment of a line is
+			// approximated with that segment's own position.
+			segment = segments?.[0];
+			isCoveredByRange = false;
+		}
+		if (!segment || segment.length === 1) return null;
+		const source = this.sources[segment[1]];
+		if (!source) return null;
+
+		if (!isCoveredByRange) {
+			return source.traceSegment(
+				segment[2],
+				segment[3],
+				segment.length === 5 ? this.names[segment[4]] : name
+			);
+		}
+		const lineDelta = line - segmentLine;
+		const isAtRangeStart = lineDelta === 0 && column === segment[0];
+		return source.traceSegment(
+			segment[2] + lineDelta,
+			lineDelta === 0 ? segment[3] + column - segment[0] : column,
+			segment.length === 5 && isAtRangeStart ? this.names[segment[4]] : name
+		);
+	}
+
+	private getMappingCovering(
+		line: number,
+		column: number
+	): { segment: SourceMapSegment; segmentLine: number } | null {
+		const segment = this.mappings[line] && findSegmentAtOrBefore(this.mappings[line], column);
+		if (segment) return { segment, segmentLine: line };
+		if (!this.rangeMappings) return null;
+		const segmentLine = this.getLineOfRangeCoveringStartOf(line);
+		return segmentLine === -1 ? null : { segment: this.mappings[segmentLine].at(-1)!, segmentLine };
+	}
+
+	private getLineOfRangeCoveringStartOf(line: number): number {
+		if (!this.rangeLinesCoveringLineStarts) {
+			const { mappings } = this;
+			const rangeLines = new Int32Array(mappings.length + 1);
+			let coveringLine = -1;
+			for (let currentLine = 0; currentLine < mappings.length; currentLine++) {
+				rangeLines[currentLine] = coveringLine;
+				const segments = mappings[currentLine];
+				if (segments.length > 0) {
+					coveringLine = this.isRangeStart(segments.at(-1)!) ? currentLine : -1;
+				}
+			}
+			rangeLines[mappings.length] = coveringLine;
+			this.rangeLinesCoveringLineStarts = rangeLines;
+		}
+		return this.rangeLinesCoveringLineStarts[
+			Math.min(line, this.rangeLinesCoveringLineStarts.length - 1)
+		];
+	}
+
+	private getMappingsStartingIn(start: Position, end: Position) {
+		const mappings: { segment: SourceMapSegment; segmentLine: number; start: Position }[] = [];
+		for (let line = start.line; line <= end.line && line < this.mappings.length; line++) {
+			const segments = this.mappings[line];
+			let index = line === start.line ? findFirstSegmentAtOrAfter(segments, start.column) : 0;
+			for (; index < segments.length; index++) {
+				const segment = segments[index];
+				const column = segment[0];
+				if (line === end.line && column >= end.column) break;
+				mappings.push({ segment, segmentLine: line, start: { column, line } });
+			}
+		}
+		return mappings;
+	}
+
+	private isRangeStart(segment: SourceMapSegment): boolean {
+		if (!this.rangeMappings) return false;
+		if (!this.rangeStarts) {
+			this.rangeStarts = new Set();
+			for (const [line, indices] of this.rangeMappings.entries()) {
+				const segments = this.mappings[line];
+				if (!segments) break;
+				for (const index of indices) {
+					if (segments[index]) this.rangeStarts.add(segments[index]);
+				}
+			}
+		}
+		return this.rangeStarts.has(segment);
+	}
+
+	private tracePointMapping(
+		segment: SourceMapSegment,
+		generatedLine: number,
+		generatedColumn: number,
+		inheritedName: string,
+		output: CollapsedMappings
+	): void {
+		const source = segment.length === 1 ? null : this.sources[segment[1]];
+		if (!source) {
+			output.endPreviousMapping(generatedLine, generatedColumn);
+			return;
+		}
+		const name = segment.length === 5 ? this.names[segment[4]] : inheritedName;
+		output.addSegment(
+			generatedLine,
+			generatedColumn,
+			source.traceSegment(segment[2]!, segment[3]!, name),
+			false
+		);
+	}
+
+	private traceRangeMapping(
+		segment: SourceMapSegment,
+		segmentLine: number,
+		start: Position,
+		end: Position,
+		generatedStart: Position,
+		inheritedName: string,
+		output: CollapsedMappings
+	): void {
+		const source = segment.length === 1 ? null : this.sources[segment[1]];
+		if (!source) {
+			output.endPreviousMapping(generatedStart.line, generatedStart.column);
+			return;
+		}
+		const isAtRangeStart = start.line === segmentLine && start.column === segment[0];
+		const name = segment.length === 5 && isAtRangeStart ? this.names[segment[4]] : inheritedName;
+		const sourceStart = getPositionInRange(segment, segmentLine, start);
+		if (isSamePosition(start, end)) {
+			output.addSegment(
+				generatedStart.line,
+				generatedStart.column,
+				source.traceSegment(sourceStart.line, sourceStart.column, name),
+				false
+			);
+			return;
+		}
+		source.traceRange(
+			{
+				end: getPositionInRange(segment, segmentLine, end),
+				generatedStart,
+				name,
+				start: sourceStart
+			},
+			output
+		);
+	}
+}
+
+function findFirstSegmentAtOrAfter(segments: readonly SourceMapSegment[], column: number): number {
+	let low = 0;
+	let high = segments.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (segments[middle][0] < column) low = middle + 1;
+		else high = middle;
+	}
+	return low;
+}
+
+function findSegmentAtOrBefore(
+	segments: readonly SourceMapSegment[],
+	column: number
+): SourceMapSegment | undefined {
+	const index = findFirstSegmentAtOrAfter(segments, column);
+	return segments[index]?.[0] === column ? segments[index] : segments[index - 1];
+}
+
+// A range mapping ends where the next segment starts. The last one runs to the
+// end of the code, which may have more lines than the mappings.
+function getNextSegmentPosition(
+	mappings: readonly (readonly SourceMapSegment[])[],
+	line: number,
+	index: number
+): Position {
+	if (index + 1 < mappings[line].length) return { column: mappings[line][index + 1][0], line };
+	for (let nextLine = line + 1; nextLine < mappings.length; nextLine++) {
+		if (mappings[nextLine].length > 0) return { column: mappings[nextLine][0][0], line: nextLine };
+	}
+	return { column: 0, line: Infinity };
+}
+
+// After a newline, both sides of a range restart at column 0.
+function getPositionInRange(
+	segment: SourceMapSegment,
+	segmentLine: number,
+	generated: Position
+): Position {
+	const lineDelta = generated.line - segmentLine;
+	return {
+		column: lineDelta === 0 ? segment[3]! + generated.column - segment[0] : generated.column,
+		line: segment[2]! + lineDelta
+	};
+}
+
+function isSamePosition(a: Position, b: Position): boolean {
+	return a.line === b.line && a.column === b.column;
 }
 
 function getLinkMap(log: LogHandler) {
@@ -229,6 +536,7 @@ export function collapseSourcemaps(
 	modules: readonly Module[],
 	bundleSourcemapChain: readonly DecodedSourceMapOrMissing[],
 	excludeContent: boolean | undefined,
+	withRangeMappings: boolean,
 	log: LogHandler
 ): SourceMap {
 	const linkMap = getLinkMap(log);
@@ -246,7 +554,8 @@ export function collapseSourcemaps(
 
 	const link = new Link(map, moduleSources);
 	const source = bundleSourcemapChain.reduce(linkMap, link);
-	let { sources, sourcesContent, names, mappings, rangeMappings } = source.traceMappings();
+	let { sources, sourcesContent, names, mappings, rangeMappings } =
+		source.traceMappings(withRangeMappings);
 
 	if (file) {
 		const directory = dirname(file);
@@ -289,7 +598,7 @@ export function collapseSourcemap(
 		sourcemapChain,
 		getLinkMap(log)
 	) as Link;
-	const map = source.traceMappings();
+	const map = source.traceMappings(source.rangeMappings !== undefined);
 	return decodedSourcemap({ version: 3, ...map });
 }
 
