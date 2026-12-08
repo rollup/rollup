@@ -116,6 +116,7 @@ export default {
 		sourcemapFileNames,
 		sourcemapIgnoreList,
 		sourcemapPathTransform,
+		sourcemapRangeMappings,
 		validate,
 		virtualDirname,
 
