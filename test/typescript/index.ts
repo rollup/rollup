@@ -346,6 +346,8 @@ const _codeEditorPlugin: rollup.Plugin = {
 		);
 		// @ts-expect-error an unknown option is rejected
 		this.parseAndWalk('const value = 1;', {}, { codeEditor: true, colectScopes: true });
+		// @ts-expect-error parseAndWalk is always asynchronous and does not accept async
+		this.parseAndWalk('const value = 1;', {}, { async: true });
 	},
 	name: 'code-editor',
 	async transform(code) {

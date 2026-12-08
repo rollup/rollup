@@ -21,6 +21,8 @@ module.exports = defineTest({
 						allowReturnOutsideFunction: true
 					});
 					assert.equal(astWithOptions.body[0].type, 'ReturnStatement');
+					const jsxAst = await this.parse('const element = <div />;', { async: true, jsx: true });
+					assert.equal(jsxAst.body[0].declarations[0].init.type, 'JSXElement');
 					assert.throws(() => this.parse('const answer = ;', { async: false }), {
 						code: 'PARSE_ERROR'
 					});

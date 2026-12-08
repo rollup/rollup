@@ -150,7 +150,7 @@ Serialization also discards extra properties of AST nodes and throws a `CANNOT_S
 
 ### Prepare for asynchronous parsing
 
-[`this.parse`](../plugin-development/index.md#this-parse) will parse in a different thread and return a promise by default in a future version. Pass `{ async: true }` to opt in now, and pass `{ async: false }` in hooks that must stay synchronous.
+[`this.parse`](../plugin-development/index.md#this-parse) will return a promise by default in a future major version. Pass `{ async: true }` to opt in now, and pass `{ async: false }` in hooks that must stay synchronous.
 
 ### Route file operations through `this.fs`
 

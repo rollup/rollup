@@ -2,6 +2,7 @@ import pkg from '../../package.json' with { type: 'json' };
 import type Graph from '../Graph';
 import type {
 	NormalizedInputOptions,
+	ParseOptions,
 	Plugin,
 	PluginCache,
 	PluginContext,
@@ -25,8 +26,10 @@ import { URL_THIS_RESOLVE } from './urls';
 
 const rollupVersion = pkg.version;
 
-const parse = ((code: string, { async, ...options }: PluginParseOptions = {}) =>
-	async ? parseAstAsync(code, options) : parseAst(code, options)) as PluginParse;
+const parse = ((code: string, options?: PluginParseOptions) =>
+	options?.async
+		? parseAstAsync(code, options as ParseOptions)
+		: parseAst(code, options as ParseOptions)) as PluginParse;
 
 export function getNormalizedImporter(
 	importer: UniqueModuleId,

@@ -301,8 +301,9 @@ export interface ParseOptions {
 
 export interface PluginParseOptions extends Omit<ParseOptions, 'async'> {
 	/**
-	 * Parse in a separate thread and resolve a promise instead. Defaults to
-	 * `false` until a future version makes it the default.
+	 * Return a promise for the result; native builds parse on a different
+	 * thread. Defaults to `false` until a future major version makes it the
+	 * default.
 	 */
 	async?: boolean;
 }
