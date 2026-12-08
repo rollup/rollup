@@ -57,7 +57,7 @@ export default async function transform(
 	// maps that can become that map pay for them by default.
 	const getScopesDefault = () => suppliesOriginalScopes(originalSourcemap, sourcemapChain);
 	const parse = createParse(getScopesDefault);
-	const parseAndWalk = createParseAndWalk(getScopesDefault);
+	const parseAndWalk = createParseAndWalk(getScopesDefault, false);
 
 	function transformReducer(
 		this: PluginContext,
@@ -181,7 +181,12 @@ export default async function transform(
 							sourcesContent: combinedMap.sourcesContent!
 						});
 						if (combinedMap.scopes) {
-							Object.assign(sourceMap, { scopes: combinedMap.scopes });
+							Object.assign(
+								sourceMap,
+								combinedMap.ranges
+									? { ranges: combinedMap.ranges, scopes: combinedMap.scopes }
+									: { scopes: combinedMap.scopes }
+							);
 						}
 						return sourceMap;
 					},

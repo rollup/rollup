@@ -1,7 +1,11 @@
 import MagicString, { SourceMap } from 'magic-string';
 import type { CodeEditor, CodeEditorMapOptions, CodeEditorOptions } from '../rollup/types';
 import { corruptedBufferError, getSourcemapLocations } from './bufferInventory';
-import { attachSourcemapScopes, generateSourcemapScopes } from './generateSourcemapScopes';
+import {
+	attachSourcemapScopes,
+	encodeScopesWithoutRanges,
+	generateSourcemapScopes
+} from './generateSourcemapScopes';
 import type { AstBuffer } from './getAstBuffer';
 import { getScopes } from './parseScopes';
 import type { ScopeDescription } from './scopeDescriptions';
@@ -37,20 +41,23 @@ export const shouldIncludeEditorScopes = (
 export const createCodeEditor = (
 	code: string,
 	astBuffer: AstBuffer,
-	includeScopes: boolean
-): CodeEditor => new CodeEditorWithScopes(code, astBuffer, includeScopes);
+	includeScopes: boolean,
+	includeRanges: boolean
+): CodeEditor => new CodeEditorWithScopes(code, astBuffer, includeScopes, includeRanges);
 
 class CodeEditorWithScopes extends MagicString {
 	// Only read to build the scope tree if the editor includes scopes.
 	readonly #astBuffer: AstBuffer;
 	readonly #code: string;
+	readonly #includeRanges: boolean;
 	readonly #includeScopes: boolean;
 	#rootScopes: readonly ScopeDescription[] | undefined;
 
-	constructor(code: string, astBuffer: AstBuffer, includeScopes: boolean) {
+	constructor(code: string, astBuffer: AstBuffer, includeScopes: boolean, includeRanges: boolean) {
 		super(code);
 		this.#astBuffer = astBuffer;
 		this.#code = code;
+		this.#includeRanges = includeRanges;
 		this.#includeScopes = includeScopes;
 		primeSourcemapLocations(this, getSourcemapLocations(astBuffer));
 	}
@@ -60,11 +67,19 @@ class CodeEditorWithScopes extends MagicString {
 			return super.generateMap(options);
 		}
 		const decoded = this.generateDecodedMap(options);
-		const encoded = generateSourcemapScopes(this.toString(), decoded.mappings, decoded.names, [
-			{ bindings: null, roots: (this.#rootScopes ??= getScopes(this.#astBuffer, this.#code)) }
-		]);
 		const map = new SourceMap(decoded);
-		attachSourcemapScopes(map, encoded);
+		attachSourcemapScopes(
+			map,
+			this.#includeRanges
+				? generateSourcemapScopes(this.toString(), decoded.mappings, decoded.names, [
+						{ bindings: null, roots: this.getRootScopes() }
+					])
+				: encodeScopesWithoutRanges(decoded.names, this.getRootScopes())
+		);
 		return map;
+	}
+
+	private getRootScopes(): readonly ScopeDescription[] {
+		return (this.#rootScopes ??= getScopes(this.#astBuffer, this.#code));
 	}
 }

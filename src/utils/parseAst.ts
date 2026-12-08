@@ -76,10 +76,11 @@ function createParseResult<Ast>(
 	astBuffer: AstBuffer,
 	node: Ast,
 	withCodeEditor: boolean,
-	includeScopes: boolean
+	includeScopes: boolean,
+	includeRanges: boolean
 ): ParseResult<Ast> {
 	return withCodeEditor
-		? { ast: node, codeEditor: createCodeEditor(input, astBuffer, includeScopes) }
+		? { ast: node, codeEditor: createCodeEditor(input, astBuffer, includeScopes, includeRanges) }
 		: node;
 }
 
@@ -89,7 +90,7 @@ const deserializeAstWithPosition = (astBuffer: AstBuffer) =>
 const deserializeLazyAstWithPosition = (astBuffer: AstBuffer) =>
 	deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer));
 
-export const createParseAst = (getScopesDefault: () => boolean): ParseAst =>
+export const createParseAst = (getScopesDefault: () => boolean, includeRanges: boolean): ParseAst =>
 	((input: string, options: ParseOptions = {}) => {
 		const { astBuffer, includeScopes, withCodeEditor } = parseBuffer(
 			input,
@@ -101,11 +102,15 @@ export const createParseAst = (getScopesDefault: () => boolean): ParseAst =>
 			astBuffer,
 			deserializeAstWithPosition(astBuffer),
 			withCodeEditor,
-			includeScopes
+			includeScopes,
+			includeRanges
 		);
 	}) as ParseAst;
 
-const createParseAstAsync = (getScopesDefault: () => boolean): ParseAstAsync =>
+const createParseAstAsync = (
+	getScopesDefault: () => boolean,
+	includeRanges: boolean
+): ParseAstAsync =>
 	(async (input: string, options: ParseOptions = {}) => {
 		const { astBuffer, includeScopes, withCodeEditor } = await parseBufferAsync(
 			input,
@@ -117,21 +122,25 @@ const createParseAstAsync = (getScopesDefault: () => boolean): ParseAstAsync =>
 			astBuffer,
 			deserializeAstWithPosition(astBuffer),
 			withCodeEditor,
-			includeScopes
+			includeScopes,
+			includeRanges
 		);
 	}) as ParseAstAsync;
 
 // Plugins can parse asynchronously, so the hook context needs both parsers.
 export const createParse = (getScopesDefault: () => boolean): PluginParse => {
-	const parseSync = createParseAst(getScopesDefault);
-	const parseAsync = createParseAstAsync(getScopesDefault);
+	const parseSync = createParseAst(getScopesDefault, false);
+	const parseAsync = createParseAstAsync(getScopesDefault, false);
 	return ((input: string, options?: PluginParseOptions) =>
 		options?.async
 			? parseAsync(input, options as ParseOptions)
 			: parseSync(input, options as ParseOptions)) as PluginParse;
 };
 
-const createParseLazyAst = (getScopesDefault: () => boolean): ParseLazyAst =>
+const createParseLazyAst = (
+	getScopesDefault: () => boolean,
+	includeRanges: boolean
+): ParseLazyAst =>
 	((input: string, options: ParseOptions = {}) => {
 		const { astBuffer, includeScopes, withCodeEditor } = parseBuffer(
 			input,
@@ -143,11 +152,15 @@ const createParseLazyAst = (getScopesDefault: () => boolean): ParseLazyAst =>
 			astBuffer,
 			deserializeLazyAstWithPosition(astBuffer),
 			withCodeEditor,
-			includeScopes
+			includeScopes,
+			includeRanges
 		);
 	}) as ParseLazyAst;
 
-const createParseLazyAstAsync = (getScopesDefault: () => boolean): ParseLazyAstAsync =>
+const createParseLazyAstAsync = (
+	getScopesDefault: () => boolean,
+	includeRanges: boolean
+): ParseLazyAstAsync =>
 	(async (input: string, options: ParseOptions = {}) => {
 		const { astBuffer, includeScopes, withCodeEditor } = await parseBufferAsync(
 			input,
@@ -159,11 +172,12 @@ const createParseLazyAstAsync = (getScopesDefault: () => boolean): ParseLazyAstA
 			astBuffer,
 			deserializeLazyAstWithPosition(astBuffer),
 			withCodeEditor,
-			includeScopes
+			includeScopes,
+			includeRanges
 		);
 	}) as ParseLazyAstAsync;
 
-export const parseAst = createParseAst(() => false);
-export const parseAstAsync = createParseAstAsync(() => false);
-export const parseLazyAst = createParseLazyAst(() => false);
-export const parseLazyAstAsync = createParseLazyAstAsync(() => false);
+export const parseAst = createParseAst(() => false, true);
+export const parseAstAsync = createParseAstAsync(() => false, true);
+export const parseLazyAst = createParseLazyAst(() => false, true);
+export const parseLazyAstAsync = createParseLazyAstAsync(() => false, true);

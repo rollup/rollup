@@ -69,6 +69,36 @@ const convertOriginalScope = ({
 	variables: variables.map(name => ({ name, variable: null }))
 });
 
+const describeAsOriginalScope = (
+	scope: ScopeDescription,
+	children: OriginalScope[] = []
+): OriginalScope => {
+	const description: OriginalScope = {
+		children,
+		end: scope.end,
+		isStackFrame: scope.isStackFrame,
+		start: scope.start,
+		variables: scope.variables.map(({ name }) => name)
+	};
+	if (scope.kind !== null) {
+		description.kind = scope.kind;
+	}
+	if (scope.name !== null) {
+		description.name = scope.name;
+	}
+	return description;
+};
+
+// A scope that starts and ends at the same position covers no code, e.g. the module scope
+// of an empty source, so it describes nothing.
+const coversNoCode = ({ end, start }: ScopeDescription): boolean =>
+	end.line === start.line && end.column === start.column;
+
+const describeAsOriginalScopes = (scopes: readonly ScopeDescription[]): OriginalScope[] =>
+	scopes
+		.filter(scope => !coversNoCode(scope))
+		.map(scope => describeAsOriginalScope(scope, describeAsOriginalScopes(scope.children)));
+
 export const getPluginSourceScopes = (
 	{ names, scopes }: ExistingDecodedSourceMap,
 	sourceIndex: number
@@ -187,19 +217,7 @@ class SourceScopeTree {
 	}
 
 	private encodeScope(scope: ScopeDescription): OriginalScope {
-		const encoded: OriginalScope = {
-			children: [],
-			end: scope.end,
-			isStackFrame: scope.isStackFrame,
-			start: scope.start,
-			variables: scope.variables.map(({ name }) => name)
-		};
-		if (scope.kind !== null) {
-			encoded.kind = scope.kind;
-		}
-		if (scope.name !== null) {
-			encoded.name = scope.name;
-		}
+		const encoded = describeAsOriginalScope(scope);
 		this.encodedScopes.set(scope, encoded);
 		return encoded;
 	}
@@ -236,6 +254,18 @@ const getLineLength = (code: string, lineStarts: readonly number[], line: number
 		: lineEnd - 1 - lineStarts[line];
 };
 
+// Plugin maps may list the segments of a line out of order, which would end ranges before they start.
+const getSegmentsInGeneratedOrder = (
+	segments: readonly SourceMapSegment[]
+): readonly SourceMapSegment[] => {
+	for (let index = 1; index < segments.length; index++) {
+		if (segments[index][0] < segments[index - 1][0]) {
+			return [...segments].sort((segment, otherSegment) => segment[0] - otherSegment[0]);
+		}
+	}
+	return segments;
+};
+
 const generateRanges = (
 	code: string,
 	mappings: readonly SourceMapSegment[][],
@@ -268,11 +298,10 @@ const generateRanges = (
 			}
 			continue;
 		}
-		for (const segment of segments) {
+		for (const segment of getSegmentsInGeneratedOrder(segments)) {
 			const [generatedColumn, sourceIndex, originalLine, originalColumn] = segment as MappedSegment;
-			// Segments of a plugin map may be out of order, which would create ranges that end
-			// before they start. Such maps are broken anyway, so the extra segments are dropped.
-			if (line < lastLine || (line === lastLine && generatedColumn <= lastColumn)) {
+			// Only one segment can describe a generated position, so a repeated column is dropped.
+			if (line === lastLine && generatedColumn <= lastColumn) {
 				continue;
 			}
 			lastLine = line;
@@ -317,6 +346,11 @@ const generateRanges = (
 	}
 	if (lastLine < 0) {
 		return roots;
+	}
+	if (lastLine >= lineStarts.length) {
+		throw new Error(
+			`Cannot derive ranges for mappings beyond the end of the code at line ${lastLine + 1}.`
+		);
 	}
 	closeRangesFrom(0, lastLine, Math.max(getLineLength(code, lineStarts, lastLine), lastColumn + 1));
 	return roots;
@@ -368,10 +402,16 @@ export const generateSourcemapScopes = (
 	});
 };
 
+export const encodeScopesWithoutRanges = (
+	names: readonly string[],
+	roots: readonly ScopeDescription[]
+): EncodedScopes => encodeScopes({ names, ranges: [], scopes: [describeAsOriginalScopes(roots)] });
+
 export const attachSourcemapScopes = (map: SourceMap, encoded: EncodedScopes): void => {
-	if (encoded.ranges.length === 0) {
+	const { names, ranges, scopes } = encoded;
+	if (!scopes.some(scope => scope !== null)) {
 		return;
 	}
-	map.names = encoded.names;
-	Object.assign(map, { ranges: encoded.ranges, scopes: encoded.scopes });
+	map.names = names;
+	Object.assign(map, ranges.length === 0 ? { scopes } : { ranges, scopes });
 };

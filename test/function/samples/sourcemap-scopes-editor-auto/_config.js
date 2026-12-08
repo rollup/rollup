@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { decodeScopes } = require('../../../helpers/decodedScopes.js');
 
 function getModuleIndex(chunk, suffix) {
 	const index = chunk.map.sources.findIndex(source => source.endsWith(suffix));
@@ -22,7 +23,11 @@ module.exports = defineTest({
 						const { codeEditor } = this.parse(code, { codeEditor: true });
 						const map = codeEditor.generateMap();
 						assert.ok('scopes' in map, 'the first transform editor adds scopes by default');
-						assert.ok('ranges' in map);
+						assert.strictEqual(
+							'ranges' in map,
+							false,
+							'a plugin editor map contains scopes without ranges'
+						);
 						assert.deepStrictEqual(
 							getMapFields(codeEditor.generateMap()),
 							getMapFields(map),
@@ -127,6 +132,12 @@ module.exports = defineTest({
 						false,
 						'a buildStart editor omits scopes by default'
 					);
+					const { codeEditor: emptyEditor } = this.parse('', { codeEditor: { scopes: true } });
+					assert.strictEqual(
+						'scopes' in emptyEditor.generateMap(),
+						false,
+						'an empty editor map describes no scopes'
+					);
 					const { codeEditor: scopedEditor } = this.parse('const value = 1;\n', {
 						codeEditor: { scopes: true }
 					});
@@ -156,6 +167,17 @@ module.exports = defineTest({
 					const firstParseIndex = getModuleIndex(chunk, 'first-parse.js');
 					assert.notStrictEqual(chunk.map.scopes[firstParseIndex], null);
 					assert.ok(chunk.map.names.includes('firstParse'));
+					const { generatedRanges } = decodeScopes(chunk.map);
+					const hasRangeFromSource = (ranges, sourceIndex) =>
+						ranges.some(
+							range =>
+								range.definition?.source === sourceIndex ||
+								hasRangeFromSource(range.children, sourceIndex)
+						);
+					assert.ok(
+						hasRangeFromSource(generatedRanges, firstParseIndex),
+						'the bundle derives ranges from the editor scopes'
+					);
 
 					const nullMapIndex = getModuleIndex(chunk, 'null-map.js');
 					assert.notStrictEqual(chunk.map.scopes[nullMapIndex], null);

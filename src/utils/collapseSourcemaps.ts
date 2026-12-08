@@ -368,6 +368,8 @@ export function collapseSourcemap(
 	if (!treesBySource) {
 		return decodedSourcemap({ mappings, names, sources, sourcesContent, version: 3 });
 	}
+	// Plugin maps only contribute their scopes, the ranges of the bundle are derived
+	// from the final mappings.
 	const encodedScopes = encodeScopes({ names, ranges: [], scopes: treesBySource });
 	return decodedSourcemap({
 		mappings,

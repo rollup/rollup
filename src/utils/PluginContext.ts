@@ -15,7 +15,7 @@ import { getLogHandler } from './logHandler';
 import { error, logPluginError, warnDeprecation } from './logs';
 import { type NormalizedModuleId, normalizeModuleIdToObject } from './moduleId';
 import { normalizeLog } from './options/options';
-import { createParseAndWalk, parseAndWalk } from './parseAndWalk';
+import { createParseAndWalk } from './parseAndWalk';
 import { createParse } from './parseAst';
 import { createPluginCache, getCacheForUncacheablePlugin, NO_CACHE } from './PluginCache';
 import type { ReplaceContext } from './PluginDriver';
@@ -25,11 +25,12 @@ import { URL_THIS_RESOLVE } from './urls';
 const rollupVersion = pkg.version;
 
 const parse = createParse(() => false);
+const parseAndWalk = createParseAndWalk(() => false, false);
 
 // A map from a load hook can become the original source of its module, so its
 // scopes reach the bundle.
 const loadHookParse = createParse(() => true);
-const parseAndWalkWithScopesByDefault = createParseAndWalk(() => true);
+const parseAndWalkWithScopesByDefault = createParseAndWalk(() => true, false);
 
 export const replaceLoadContext: ReplaceContext = context => ({
 	...context,

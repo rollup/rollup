@@ -21,12 +21,11 @@ import {
 } from './scopeConstants';
 import { type ScopeKind } from './scopeDescriptions';
 
-export const createParseAndWalk = (getScopesDefault: () => boolean): ParseAndWalk =>
-	(async (
-		input: string,
-		visitors: ParseAndWalkVisitors,
-		options: ParseAndWalkOptions = {}
-	) => {
+export const createParseAndWalk = (
+	getScopesDefault: () => boolean,
+	includeRanges: boolean
+): ParseAndWalk =>
+	(async (input: string, visitors: ParseAndWalkVisitors, options: ParseAndWalkOptions = {}) => {
 		const {
 			allowReturnOutsideFunction = false,
 			codeEditor = false,
@@ -55,13 +54,13 @@ export const createParseAndWalk = (getScopesDefault: () => boolean): ParseAndWal
 			return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer)) as never;
 		}
 		const codeEditorInstance = withCodeEditor
-			? createCodeEditor(input, astBuffer, includeScopes)
+			? createCodeEditor(input, astBuffer, includeScopes, includeRanges)
 			: undefined;
 		walkAstBuffer(astBuffer, walkingInfo, visitors, collectScopes, codeEditorInstance);
 		return codeEditorInstance ? { codeEditor: codeEditorInstance } : undefined;
 	}) as ParseAndWalk;
 
-export const parseAndWalk = createParseAndWalk(() => false);
+export const parseAndWalk = createParseAndWalk(() => false, true);
 
 function getSelectedNodesBitsetBuffer(visitors: Record<string, unknown>): BigUint64Array {
 	let selectedNodesBitset = 0n;

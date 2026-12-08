@@ -314,6 +314,26 @@ describe('code editor', () => {
 		const { codeEditor } = await parseAndWalk(code, { Identifier() {} }, { codeEditor: true });
 		assert.strictEqual('scopes' in codeEditor.generateMap(), false);
 	});
+
+	it('emits the ranges with the scopes for all standalone parsers', async () => {
+		const editors = [
+			parseAst(code, { codeEditor: { scopes: true } }).codeEditor,
+			(await parseAstAsync(code, { codeEditor: { scopes: true } })).codeEditor,
+			parseLazyAst(code, { codeEditor: { scopes: true } }).codeEditor,
+			(await parseLazyAstAsync(code, { codeEditor: { scopes: true } })).codeEditor,
+			(await parseAndWalk(code, { Identifier() {} }, { codeEditor: { scopes: true } })).codeEditor
+		];
+		for (const codeEditor of editors) {
+			const map = codeEditor.generateMap();
+			assert.strictEqual('scopes' in map, true);
+			assert.strictEqual('ranges' in map, true);
+		}
+	});
+
+	it('describes no scopes for empty code', () => {
+		const { codeEditor } = parseAst('', { codeEditor: { scopes: true } });
+		assert.strictEqual('scopes' in codeEditor.generateMap(), false);
+	});
 });
 
 /**

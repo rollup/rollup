@@ -23,10 +23,10 @@ const transformWithComment = (code, comment) => {
 	return { code: magicString.toString(), map: magicString.generateMap({ hires: true }) };
 };
 
-let combinedScopes = null;
+let combinedMap = null;
 
 module.exports = defineTest({
-	description: 'keeps the plugin scopes of the combined sourcemap a transform reads',
+	description: 'keeps the plugin scopes of the combined sourcemap a transform reads without ranges',
 	formats: ['es'],
 	options: {
 		plugins: [
@@ -43,7 +43,7 @@ module.exports = defineTest({
 				name: 'combined-sourcemap',
 				transform(code, id) {
 					if (!id.endsWith('transformed.js')) return null;
-					combinedScopes = this.getCombinedSourcemap().scopes;
+					combinedMap = this.getCombinedSourcemap();
 					return transformWithComment(code, '// second');
 				}
 			}
@@ -54,13 +54,20 @@ module.exports = defineTest({
 		assert.ok(code.includes('// first'));
 		assert.ok(code.includes('// second'));
 		assert.equal(originalScopes.length, map.sources.length);
-		assert.deepEqual(combinedScopes, ['BGAAA,CEA']);
+		assert.deepEqual(combinedMap.scopes, ['BGAAA,CEA']);
+
+		// The combined map contains the scopes of the bottom map without ranges: plugin maps
+		// never need them, the bundle derives its ranges from the final mappings.
+		const serializedCombinedMap = JSON.parse(combinedMap.toString());
+		assert.equal(serializedCombinedMap.scopes.length, 1);
+		assert.strictEqual(serializedCombinedMap.ranges, undefined);
+		assert.equal(decodeScopes(serializedCombinedMap).generatedRanges.length, 0);
 
 		// Reading the combined map replaces the chain of the module, so the scopes of the
 		// module's bottom-most map have to be part of the combined map to survive.
-		const originalIndex = map.sources.findIndex(source => source.endsWith('/original.js'));
-		assert.ok(originalIndex >= 0, 'expected original.js in the sources');
-		const [moduleScope] = originalScopes[originalIndex];
+		const bundleOriginalIndex = map.sources.findIndex(source => source.endsWith('/original.js'));
+		assert.ok(bundleOriginalIndex >= 0, 'expected original.js in the sources');
+		const [moduleScope] = originalScopes[bundleOriginalIndex];
 		assert.equal(names[moduleScope.kind], 'module');
 		assert.deepEqual(moduleScope.start, { column: 0, line: 0 });
 		assert.deepEqual(moduleScope.end, { column: 0, line: 4 });
