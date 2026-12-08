@@ -148,6 +148,10 @@ Serialization also discards extra properties of AST nodes and throws a `CANNOT_S
 - The `signal` option of `parseAstAsync` has been removed. Parsing cannot be aborted once it has started, so remove the option and handle cancellation outside the call.
 - If you work with binary AST buffers, use the new `parseLazyAst`, `parseLazyAstAsync`, `deserializeAst`, `deserializeLazyAst` and `serializeAst` helpers from `rollup/parseAst`. See [AST serialization](../javascript-api/index.md#ast-serialization).
 
+### Prepare for asynchronous parsing
+
+[`this.parse`](../plugin-development/index.md#this-parse) will return a promise by default in a future major version. Pass `{ async: true }` to opt in now, and pass `{ async: false }` in hooks that must stay synchronous.
+
 ### Route file operations through `this.fs`
 
 Because `maxParallelFileOps` now only counts operations that go through the [`fs`](../configuration-options/index.md#fs) option or [`this.fs`](../plugin-development/index.md#this-fs) (see above), operations that bypass them, e.g. by importing `node:fs` directly, are no longer throttled and may exceed the operating system's limit for open files. Use `this.fs` for all file operations in your plugin.
