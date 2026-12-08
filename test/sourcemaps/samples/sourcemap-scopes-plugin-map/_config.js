@@ -6,7 +6,6 @@ module.exports = defineTest({
 	description: 'omits the scopes and ranges fields when no source has original scopes',
 	formats: ['es'],
 	options: {
-		output: { sourcemapScopes: true },
 		plugins: [
 			{
 				name: 'magic-string-transform',

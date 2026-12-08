@@ -1,6 +1,8 @@
 ## Test cases
 
-These files were copied unmodified from the `decoding/scopes` vectors of https://github.com/tc39/source-map-tests/tree/main/decoding/scopes and serve as conformance fixtures for the ECMA-426 source map scopes decoder.
+The `.map` files and their `.map.golden` decoded expectations were copied unmodified from the `decoding/scopes` vectors of https://github.com/tc39/source-map-tests/tree/9ea66b4/decoding/scopes and serve as conformance fixtures for the encoder and the decoder of the ECMA-426 source map scopes.
+
+The vectors `range-call-site` and `sub-range-values` are not vendored because Rollup neither emits call sites nor binds variables in sub-ranges. The encodings of `sibling-ranges` and `sibling-ranges-2` are asserted against canonicalised versions in `index.ts`: the first contains a surplus VLQ in its third top-level range, the second spreads the ranges of a single document over three strings.
 
 - **empty-scopes-field**: Empty original scopes field
 - **nil-scopes**: Multiple null original scopes

@@ -11,7 +11,6 @@ module.exports = defineTest({
 			warnings.push(warning);
 		},
 		output: {
-			sourcemapScopes: true,
 			plugins: [
 				{
 					name: 'invalid-mapping',

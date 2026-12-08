@@ -1677,7 +1677,7 @@ Provides abstract access to the file system. For the `RollupFsModule` type, see 
 | ----: | :---------------- |
 | Type: | `() => SourceMap` |
 
-Get the combined source maps of all previous plugins. This context function can only be used in the [`transform`](#transform) plugin hook. When the bottom-most map of the module provides scopes that describe its original source, the returned map contains them as well.
+Get the combined source maps of all previous plugins. This context function can only be used in the [`transform`](#transform) plugin hook. When the bottom-most map of the module provides scopes that describe its original source, the returned map contains them together with generated ranges, which are derived from its mappings unless the map already provides them. If the mappings cannot be turned into ranges, the map contains only the scopes.
 
 ### this.getFileName
 
@@ -2068,7 +2068,7 @@ Rollup links each transform map to the module id itself, so the default options 
 
 The editor is a [`magic-string`](https://github.com/Rich-Harris/magic-string) instance that Rollup prepared with the positions of all AST nodes: it stores edits by their position in the original code and generates a sourcemap that maps the edited code back to it. As the position of every node is known, the map also contains mappings for all unedited parts, so code that is not touched by your plugin still points to the correct location. The editing methods `overwrite`, `update`, `remove`, `move`, `appendLeft`, `appendRight`, `prependLeft`, `prependRight`, `append` and `prepend` refer to positions in the original code, while `trim`, `trimStart`, `trimEnd`, `trimLines` and `indent` work on the whole code; all of them return the editor for chaining. `codeEditor.original` is the original code, `codeEditor.toString()` returns the edited code and `codeEditor.hasChanged()` tells you whether anything was changed. See the [magic-string documentation](https://github.com/Rich-Harris/magic-string) for details on these methods; Rollup only types the subset of magic-string's API that it supports. The `hires` modes of magic-string are not offered because they ignore the prepared node positions, and they are also much slower.
 
-`generateMap` adds the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://github.com/tc39/ecma426/blob/main/proposals/scopes.md) when the editor was created with `{ scopes: 'auto' }` or without a `scopes` option and the map can become the bottom-most map of its module: in the `load` hook, and in the `transform` hook as long as no sourcemap exists for the module yet. That is the default; only that map can supply the original scopes of a source in the bundle, while the map of a later transform hook or of any other hook cannot, so those maps leave the fields out. The scope tree describes the original code, and the generated ranges are derived from the mappings, so they follow your edits. Such a map can be returned from your plugin as the transform map of the module, but the scopes only reach the bundle when [`output.sourcemapScopes`](../configuration-options/index.md#output-sourcemapscopes) is enabled. Pass `codeEditor: { scopes: true }` or `codeEditor: { scopes: false }` to override that for all maps the editor generates. `{ scopes: false }` is worth passing when `'auto'` cannot know that the map will not leave the plugin, for instance because the build does not generate sourcemaps or because the map is not returned as the map of the module. Generating the scopes makes `generateMap` roughly five to six times slower, and the scope information also increases the size of the transform cache. The variables of a scope are listed without bindings, as the expressions that evaluate to them cannot be known after arbitrary edits: a debugger can show the variables of a scope but not their values.
+`generateMap` adds the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://tc39.es/ecma426/branch/proposal-scopes/) when the editor was created with `{ scopes: 'auto' }` or without a `scopes` option and the map can become the bottom-most map of its module: in the `load` hook, and in the `transform` hook as long as no sourcemap exists for the module yet. That is the default; only that map can supply the original scopes of a source in the bundle, while the map of a later transform hook or of any other hook cannot, so those maps leave the fields out. The scope tree describes the original code, and the generated ranges are derived from the mappings, so they follow your edits. Such a map can be returned from your plugin as the transform map of the module, but the scopes only reach the bundle when sourcemaps are generated and [`output.sourcemapScopes`](../configuration-options/index.md#output-sourcemapscopes) is enabled. Pass `codeEditor: { scopes: true }` or `codeEditor: { scopes: false }` to override that for all maps the editor generates. `{ scopes: false }` is worth passing when `'auto'` cannot know that the map will not leave the plugin, for instance because the build does not generate sourcemaps or because the map is not returned as the map of the module. Generating the scopes adds work when the editor is created by `this.parse` or `this.parseAndWalk` and makes `generateMap` several times slower. The variables of a scope are listed without bindings, as the expressions that evaluate to them cannot be known after arbitrary edits: a debugger can show the variables of a scope but not their values.
 
 ### this.parseAndWalk
 
@@ -2090,13 +2090,11 @@ interface ParseAndWalkApi {
 	scope?: ParseAndWalkScope;
 }
 
-// Visitors are typed with this api when codeEditor is true or a
-// CodeEditorOptions object, so that `api.codeEditor` is present
-type ParseAndWalkApiWithCodeEditor = ParseAndWalkApi & { codeEditor: CodeEditor };
-
 // NodeType is any ESTree-compatible node type name known to Rollup,
 // e.g. "Identifier", "CallExpression", etc.
 // `node` will be typed accordingly based on the visitor key
+// When codeEditor is true or a CodeEditorOptions object, Api is
+// ParseAndWalkApi & { codeEditor: CodeEditor }
 type Visitors<Api extends ParseAndWalkApi = ParseAndWalkApi> = {
 	[NodeType: string]: (node: ast.LazyNode, api: Api) => void;
 };

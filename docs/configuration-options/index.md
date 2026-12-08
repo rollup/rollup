@@ -2069,7 +2069,7 @@ export default {
 |     CLI: | `--sourcemapScopes`/`--no-sourcemapScopes` |
 | Default: | `true`                                     |
 
-If `true`, the sourcemaps will contain the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://github.com/tc39/ecma426/blob/main/proposals/scopes.md), which debuggers use to show the original scope tree, variable bindings and stack frame names of bundled code. The fields are only added when `output.sourcemap` is enabled.
+If `true`, the sourcemaps will contain the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://tc39.es/ecma426/branch/proposal-scopes/), which debuggers use to show the original scope tree, variable bindings and stack frame names of bundled code. The fields are only added when `output.sourcemap` is enabled.
 
 Storing the scope information increases the size of sourcemaps by roughly a tenth, or up to a quarter when [`sourcemapExcludeSources`](#output-sourcemapexcludesources) is enabled, and it adds to the time spent generating the maps. It can be disabled with `sourcemapScopes: false` if either matters more than debugging.
 
