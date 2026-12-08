@@ -1992,29 +1992,41 @@ An object containing potentially useful Rollup metadata:
 
 |  |  |
 | --: | :-- |
-| Type: | `(code: string, options?: ParseOptions) => ast.Program` |
-|  | `(code: string, options: ParseOptionsWithCodeEditor & { codeEditor: true }) => { ast: ast.Program; codeEditor: CodeEditor }` |
-|  | `(code: string, options?: ParseOptionsWithCodeEditor) => ast.Program \| { ast: ast.Program; codeEditor: CodeEditor }` |
+| Type: | `(code: string, options?: PluginParseOptions) => ParseResult<ast.Program> \| Promise<ParseResult<ast.Program>>` |
+|  | `(code: string, options: PluginParseOptions & { async: true; codeEditor: true }) => Promise<{ ast: ast.Program; codeEditor: CodeEditor }>` |
+|  | `(code: string, options: PluginParseOptions & { async: true; codeEditor?: false }) => Promise<ast.Program>` |
+|  | `(code: string, options: PluginParseOptions & { async?: false; codeEditor: true }) => { ast: ast.Program; codeEditor: CodeEditor }` |
+|  | `(code: string, options?: PluginParseOptions & { async?: false; codeEditor?: false }) => ast.Program` |
+|  | `(code: string, options: PluginParseOptions & { async: true }) => Promise<ParseResult<ast.Program>>` |
+|  | `(code: string, options: PluginParseOptions & { codeEditor?: false }) => ast.Program \| Promise<ast.Program>` |
+|  | `(code: string, options?: PluginParseOptions & { async?: false }) => ParseResult<ast.Program>` |
 
 ```typescript
 interface ParseOptions {
 	allowReturnOutsideFunction?: boolean;
-	codeEditor?: false;
+	async?: never;
+	codeEditor?: boolean;
 	jsx?: boolean;
 }
 
-interface ParseOptionsWithCodeEditor extends Omit<
-	ParseOptions,
-	'codeEditor'
-> {
-	codeEditor?: boolean;
+interface PluginParseOptions extends Omit<ParseOptions, 'async'> {
+	async?: boolean;
 }
+
+type ParseResult<Ast> = Ast | { ast: Ast; codeEditor: CodeEditor };
 ```
 
 Use Rollup's internal SWC-based parser to parse code to an [ESTree-compatible](https://github.com/estree/estree) AST. The returned AST is a fully materialized plain JavaScript object.
 
+The result follows the option literals: `this.parse(code)` and `this.parse(code, { async: false })` return the AST, `{ async: true }` returns a promise for it, and `codeEditor: true` replaces the AST with `{ ast, codeEditor }` in both the synchronous and the promised case.
+
+When an option is not a literal, the result falls back to a union whose width depends on the option. A runtime `boolean` for `codeEditor` widens the result to `ParseResult<ast.Program>`, which a literal `async: true` turns into `Promise<ParseResult<ast.Program>>`. A runtime `boolean` for `async` without a `codeEditor` that may be `true` gives `ast.Program | Promise<ast.Program>`; with one, it widens to `ParseResult<ast.Program> | Promise<ParseResult<ast.Program>>`, so `await` first and then check for the `codeEditor` property.
+
+Options typed as `ParseOptions` are always synchronous, as that type does not allow `async`, and give a `ParseResult<ast.Program>` in which `'codeEditor' in result` tells the shape. Options typed as `PluginParseOptions` widen the result the most. To keep the exact result type while sharing options in a variable, declare them with `satisfies` instead of a type annotation, using `satisfies PluginParseOptions` when they may contain `async`.
+
 - `allowReturnOutsideFunction`: When `true` this allows return statements to be outside functions to e.g. support parsing CommonJS code.
-- `codeEditor`: When `true`, an object `{ ast, codeEditor }` is returned instead of the AST so that the parsed code can be edited and mapped back to the original source. It changes the result, so `ParseOptions` only allows `false` here: when the flag is a runtime `boolean`, type the options as `ParseOptionsWithCodeEditor` and narrow the result. See below.
+- `async`: When `true`, parsing returns a promise: native builds parse on a different thread, WebAssembly builds on the same one. When omitted or `false`, the AST is returned directly. This will become the default in a future major version; passing `async: false` will then keep parsing synchronously in hooks that cannot be async.
+- `codeEditor`: When `true`, an object `{ ast, codeEditor }` is returned instead of the AST so that the parsed code can be edited and mapped back to the original source. As it changes the result, omit the flag if you only need the AST. See below.
 - `jsx`: When `true`, JSX syntax is supported in the parsed code.
 
 To return a sourcemap for a transformation that only touches parts of the code, Rollup can collect the position of every AST node while parsing and pass it to an editor. The following plugin adds a generated doc comment in front of every named and default export:
@@ -2026,8 +2038,11 @@ To return a sourcemap for a transformation that only touches parts of the code, 
 export function injectGeneratedComments() {
 	return {
 		name: 'inject-generated-comments',
-		transform(code) {
-			const { ast, codeEditor } = this.parse(code, { codeEditor: true });
+		async transform(code) {
+			const { ast, codeEditor } = await this.parse(code, {
+				async: true,
+				codeEditor: true
+			});
 			for (const statement of ast.body) {
 				if (
 					statement.type === 'ExportNamedDeclaration' ||
@@ -2054,31 +2069,20 @@ The editor is a [`magic-string`](https://github.com/Rich-Harris/magic-string) in
 
 |  |  |
 | --: | :-- |
-| Type: | `(code: string, visitors: Visitors, options?: ParseAndWalkOptions) => Promise<void>` |
-|  | `(code: string, visitors: Visitors, options: ParseAndWalkOptionsWithCodeEditor & { codeEditor: true }) => Promise<{ codeEditor: CodeEditor }>` |
-|  | `(code: string, visitors: Visitors, options?: ParseAndWalkOptionsWithCodeEditor) => Promise<void \| { codeEditor: CodeEditor }>` |
+| Type: | `(code: string, visitors: Visitors, options?: ParseAndWalkOptions) => Promise<void \| { codeEditor: CodeEditor }>` |
+|  | `(code: string, visitors: Visitors<ParseAndWalkApi & { codeEditor: CodeEditor }>, options: ParseAndWalkOptions & { codeEditor: true }) => Promise<{ codeEditor: CodeEditor }>` |
+|  | `(code: string, visitors: Visitors, options?: ParseAndWalkOptions & { codeEditor?: false }) => Promise<void>` |
 
 ```typescript
 interface ParseAndWalkOptions extends ParseOptions {
 	collectScopes?: boolean;
 }
 
-interface ParseAndWalkOptionsWithCodeEditor
-	extends
-		Omit<ParseAndWalkOptions, 'codeEditor'>,
-		ParseOptionsWithCodeEditor {}
-
 interface ParseAndWalkApi {
 	codeEditor?: CodeEditor;
 	parseChildren: () => void;
 	skipChildren: () => void;
 	scope?: ParseAndWalkScope;
-}
-
-// Visitors are typed with this api when codeEditor is true, so that
-// `api.codeEditor` is present
-interface ParseAndWalkApiWithCodeEditor extends ParseAndWalkApi {
-	codeEditor: CodeEditor;
 }
 
 // NodeType is any ESTree-compatible node type name known to Rollup,
@@ -2164,7 +2168,7 @@ export function replaceConsoleLogs() {
 }
 ```
 
-If `codeEditor` is a runtime `boolean`, type the options as `ParseAndWalkOptionsWithCodeEditor`: the promise then resolves to `void | { codeEditor }`, so check the result before using the editor.
+If `codeEditor` is a runtime `boolean`, the promise resolves to `void | { codeEditor }`, so check the result before using the editor.
 
 The editor is the same as the one returned by [`this.parse`](#this-parse) with `codeEditor: true`, so the generated map also covers the parts of the code that were not edited.
 
