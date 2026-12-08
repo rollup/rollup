@@ -65,7 +65,8 @@ async function generateAndTestBundle(bundle, outputOptions, config, format, warn
 		output: [{ code, map, fileName, sourcemapFileName }]
 	} = await bundle.write(outputOptions);
 	if (map.scopes) {
-		assert.deepEqual(findScopeProblems(map, code), []);
+		assert.equal(map.scopes.length, map.sources.length);
 	}
+	assert.deepEqual(findScopeProblems(map, code), []);
 	await config.test(code, map, { fileName, sourcemapFileName, format });
 }

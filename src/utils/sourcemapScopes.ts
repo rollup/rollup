@@ -111,6 +111,8 @@ interface PositionIncrements {
 	lineIncrement: number;
 }
 
+const formatPosition = ({ column, line }: Position): string => `${line + 1}:${column}`;
+
 class PositionState {
 	column = 0;
 	line = 0;
@@ -122,8 +124,16 @@ class PositionState {
 	}
 
 	advanceTo(position: Position): PositionIncrements {
+		if (position.line < 0 || position.column < 0) {
+			throw new Error(`Cannot encode the negative position ${formatPosition(position)}.`);
+		}
 		const lineIncrement = position.line - this.line;
 		const columnIncrement = lineIncrement === 0 ? position.column - this.column : position.column;
+		if (lineIncrement < 0 || columnIncrement < 0) {
+			throw new Error(
+				`Cannot encode out-of-order positions: ${formatPosition(position)} is before ${formatPosition({ column: this.column, line: this.line })}.`
+			);
+		}
 		const increments = { columnIncrement, lineIncrement };
 		this.advanceBy(increments);
 		return increments;

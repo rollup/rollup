@@ -178,8 +178,12 @@ class SourceScopeTree {
 	}
 
 	getEncodedScope(scope: ScopeDescription): OriginalScope {
-		// Every scope of a generated range is referenced, and referencing encodes it.
-		return this.encodedScopes.get(scope)!;
+		const encoded = this.encodedScopes.get(scope);
+		if (!encoded) {
+			// Every scope of a generated range is referenced, and referencing encodes it.
+			throw new Error('Cannot encode a generated range whose original scope was not encoded.');
+		}
+		return encoded;
 	}
 
 	private encodeScope(scope: ScopeDescription): OriginalScope {

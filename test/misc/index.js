@@ -6,4 +6,5 @@ require('./iife');
 require('./in-memory-sourcemaps');
 require('./misc');
 require('./sanity-checks');
+require('./scope-descriptions');
 require('./umd');

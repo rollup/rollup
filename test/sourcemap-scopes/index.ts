@@ -203,7 +203,7 @@ describe('sourcemap scopes validation', () => {
 						]
 					]
 				}),
-			/Cannot encode the value/u
+			/Cannot encode out-of-order positions: 1:0 is before 1:1/u
 		);
 	});
 

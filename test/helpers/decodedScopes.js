@@ -238,13 +238,34 @@ const findScopeProblems = (sourcemap, code) => {
 	for (const range of flattenScopes(decoded.generatedRanges)) {
 		const definitionSource = range.definition && flattenedScopes[range.definition.source];
 		const definition = definitionSource?.[range.definition.scope];
+		const stackFrameType = range.stackFrameType ?? 'none';
 		if (!definition) {
 			if (range.definition) {
 				problems.push(
 					`generated range at ${formatPosition(range.start)} references a scope that does not exist`
 				);
+			} else if (stackFrameType !== 'none') {
+				problems.push(
+					`generated range at ${formatPosition(range.start)} is a "${stackFrameType}" stack frame without a definition`
+				);
 			}
 			continue;
+		}
+		if (stackFrameType === 'hidden') {
+			problems.push(
+				`generated range at ${formatPosition(range.start)} is hidden although Rollup never outlines code`
+			);
+		} else if ((stackFrameType === 'original') !== definition.isStackFrame) {
+			problems.push(
+				`generated range at ${formatPosition(range.start)} has stack frame type "${stackFrameType}" but its original scope ${definition.isStackFrame ? 'is' : 'is not'} a stack frame`
+			);
+		}
+		for (const index of range.bindings ?? []) {
+			if (index > sourcemap.names.length) {
+				problems.push(
+					`generated range at ${formatPosition(range.start)} has the binding index ${index} outside the names array`
+				);
+			}
 		}
 		const bindings = getBindings(sourcemap, range);
 		if (bindings.length !== definition.variables.length) {
