@@ -291,19 +291,21 @@ export interface CodeEditorMapOptions {
 export interface ParseOptions {
 	allowReturnOutsideFunction?: boolean;
 	/**
-	 * Stays `false` here because asking for an editor changes the result: use
-	 * `ParseOptionsWithCodeEditor` for that.
+	 * Not supported here, as asynchronous parsing changes the result: use
+	 * `parseAstAsync`, or `PluginParseOptions` with `this.parse`.
 	 */
-	codeEditor?: false;
+	async?: never;
+	codeEditor?: boolean;
 	jsx?: boolean;
 }
 
-export interface ParseOptionsWithCodeEditor extends Omit<ParseOptions, 'codeEditor'> {
+export interface PluginParseOptions extends Omit<ParseOptions, 'async'> {
 	/**
-	 * Additionally return a `CodeEditor`. Use this type when the flag is a runtime
-	 * boolean, in which case the result is a union of both shapes.
+	 * Return a promise for the result; native builds parse on a different
+	 * thread. Defaults to `false` until a future major version makes it the
+	 * default.
 	 */
-	codeEditor?: boolean;
+	async?: boolean;
 }
 
 export interface CodeEditorParseResult<Ast> {
@@ -311,28 +313,50 @@ export interface CodeEditorParseResult<Ast> {
 	codeEditor: CodeEditor;
 }
 
-export interface ParseAst {
+export type ParseResult<Ast> = Ast | CodeEditorParseResult<Ast>;
+
+export interface PluginParse {
 	(
 		input: string,
-		options: ParseOptionsWithCodeEditor & { codeEditor: true }
+		options: PluginParseOptions & { async: true; codeEditor: true }
+	): Promise<CodeEditorParseResult<ast.Program>>;
+	(
+		input: string,
+		options: PluginParseOptions & { async: true; codeEditor?: false }
+	): Promise<ast.Program>;
+	(
+		input: string,
+		options: PluginParseOptions & { async?: false; codeEditor: true }
 	): CodeEditorParseResult<ast.Program>;
-	(input: string, options?: ParseOptions): ast.Program;
 	(
 		input: string,
-		options?: ParseOptionsWithCodeEditor
-	): ast.Program | CodeEditorParseResult<ast.Program>;
+		options?: PluginParseOptions & { async?: false; codeEditor?: false }
+	): ast.Program;
+	(input: string, options: PluginParseOptions & { async: true }): Promise<ParseResult<ast.Program>>;
+	(
+		input: string,
+		options: PluginParseOptions & { codeEditor?: false }
+	): ast.Program | Promise<ast.Program>;
+	(input: string, options?: PluginParseOptions & { async?: false }): ParseResult<ast.Program>;
+	(
+		input: string,
+		options?: PluginParseOptions
+	): ParseResult<ast.Program> | Promise<ParseResult<ast.Program>>;
+}
+
+export interface ParseAst {
+	(input: string, options: ParseOptions & { codeEditor: true }): CodeEditorParseResult<ast.Program>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): ast.Program;
+	(input: string, options?: ParseOptions): ParseResult<ast.Program>;
 }
 
 export interface ParseAstAsync {
 	(
 		input: string,
-		options: ParseOptionsWithCodeEditor & { codeEditor: true }
+		options: ParseOptions & { codeEditor: true }
 	): Promise<CodeEditorParseResult<ast.Program>>;
-	(input: string, options?: ParseOptions): Promise<ast.Program>;
-	(
-		input: string,
-		options?: ParseOptionsWithCodeEditor
-	): Promise<ast.Program | CodeEditorParseResult<ast.Program>>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): Promise<ast.Program>;
+	(input: string, options?: ParseOptions): Promise<ParseResult<ast.Program>>;
 }
 
 export type DeserializeAst = (
@@ -342,25 +366,22 @@ export type DeserializeAst = (
 export interface ParseLazyAst {
 	(
 		input: string,
-		options: ParseOptionsWithCodeEditor & { codeEditor: true }
+		options: ParseOptions & { codeEditor: true }
 	): CodeEditorParseResult<ast.LazyNode<ast.Program>>;
-	(input: string, options?: ParseOptions): ast.LazyNode<ast.Program>;
-	(
-		input: string,
-		options?: ParseOptionsWithCodeEditor
-	): ast.LazyNode<ast.Program> | CodeEditorParseResult<ast.LazyNode<ast.Program>>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): ast.LazyNode<ast.Program>;
+	(input: string, options?: ParseOptions): ParseResult<ast.LazyNode<ast.Program>>;
 }
 
 export interface ParseLazyAstAsync {
 	(
 		input: string,
-		options: ParseOptionsWithCodeEditor & { codeEditor: true }
+		options: ParseOptions & { codeEditor: true }
 	): Promise<CodeEditorParseResult<ast.LazyNode<ast.Program>>>;
-	(input: string, options?: ParseOptions): Promise<ast.LazyNode<ast.Program>>;
 	(
 		input: string,
-		options?: ParseOptionsWithCodeEditor
-	): Promise<ast.LazyNode<ast.Program> | CodeEditorParseResult<ast.LazyNode<ast.Program>>>;
+		options?: ParseOptions & { codeEditor?: false }
+	): Promise<ast.LazyNode<ast.Program>>;
+	(input: string, options?: ParseOptions): Promise<ParseResult<ast.LazyNode<ast.Program>>>;
 }
 
 export type DeserializeLazyAst = (
@@ -392,10 +413,6 @@ export interface ParseAndWalkApi {
 	scope?: ParseAndWalkScope;
 }
 
-export interface ParseAndWalkApiWithCodeEditor extends ParseAndWalkApi {
-	codeEditor: CodeEditor;
-}
-
 export interface ParseAndWalkScope {
 	/**
 	 * Returns true if the name is declared in this scope or any parent scope.
@@ -410,9 +427,6 @@ export interface ParseAndWalkOptions extends ParseOptions {
 	collectScopes?: boolean;
 }
 
-export interface ParseAndWalkOptionsWithCodeEditor
-	extends Omit<ParseAndWalkOptions, 'codeEditor'>, ParseOptionsWithCodeEditor {}
-
 export type ParseAndWalkHandler<
 	T extends ast.AstNode = ast.AstNode,
 	Api extends ParseAndWalkApi = ParseAndWalkApi
@@ -425,14 +439,18 @@ export type ParseAndWalkVisitors<Api extends ParseAndWalkApi = ParseAndWalkApi> 
 export interface ParseAndWalk {
 	(
 		input: string,
-		visitors: ParseAndWalkVisitors<ParseAndWalkApiWithCodeEditor>,
-		options: ParseAndWalkOptionsWithCodeEditor & { codeEditor: true }
+		visitors: ParseAndWalkVisitors<ParseAndWalkApi & { codeEditor: CodeEditor }>,
+		options: ParseAndWalkOptions & { codeEditor: true }
 	): Promise<{ codeEditor: CodeEditor }>;
-	(input: string, visitors: ParseAndWalkVisitors, options?: ParseAndWalkOptions): Promise<void>;
 	(
 		input: string,
 		visitors: ParseAndWalkVisitors,
-		options?: ParseAndWalkOptionsWithCodeEditor
+		options?: ParseAndWalkOptions & { codeEditor?: false }
+	): Promise<void>;
+	(
+		input: string,
+		visitors: ParseAndWalkVisitors,
+		options?: ParseAndWalkOptions
 	): Promise<void | { codeEditor: CodeEditor }>;
 }
 
@@ -455,7 +473,7 @@ export interface PluginContext extends MinimalPluginContext {
 			resolveDependencies?: boolean;
 		} & Partial<PartialNull<ModuleOptions>>
 	) => Promise<ModuleInfo>;
-	parse: ParseAst;
+	parse: PluginParse;
 	parseAndWalk: ParseAndWalk;
 	resolve: (
 		source: string,

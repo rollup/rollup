@@ -1,4 +1,4 @@
-import { parseLazyAst } from './dist/parseAst';
+import { parseAst, parseAstAsync, parseLazyAst } from './dist/parseAst';
 import type * as rollup from './dist/rollup';
 
 // Plugin API
@@ -312,7 +312,7 @@ const _templateParent: rollup.ast.LazyNode<rollup.ast.TemplateLiteral> | null =
 // @ts-expect-error ClassBody cannot contain an Identifier
 const _identifierInClassBody = _lazyIdentifier.parent?.type === 'ClassBody';
 
-type ParseResult = rollup.ast.Program | rollup.CodeEditorParseResult<rollup.ast.Program>;
+type ParsedProgram = rollup.ParseResult<rollup.ast.Program>;
 
 const _codeEditorPlugin: rollup.Plugin = {
 	async buildStart() {
@@ -336,26 +336,21 @@ const _codeEditorPlugin: rollup.Plugin = {
 		// @ts-expect-error with a boolean option, the result may not contain an editor
 		const _editorFromForwardedWalkOption = _walkResultWithForwardedOption.codeEditor;
 		const _sharedWalkOptions: rollup.ParseAndWalkOptions = { collectScopes: true };
-		const _walkResultFromSharedOptions: Promise<void> = this.parseAndWalk(
+		const _walkResultFromSharedOptions: void | { codeEditor: rollup.CodeEditor } =
+			await this.parseAndWalk('const value = 1;', {}, _sharedWalkOptions);
+		// @ts-expect-error annotated options may request an editor
+		const _notOnlyVoid: Promise<void> = this.parseAndWalk(
 			'const value = 1;',
 			{},
 			_sharedWalkOptions
 		);
-		const _walkOptionsWithEditor: rollup.ParseAndWalkOptionsWithCodeEditor = {
-			..._sharedWalkOptions,
-			codeEditor: codeEditorOption
-		};
-		const _walkResultFromOptionsWithEditor: Promise<void | { codeEditor: rollup.CodeEditor }> =
-			this.parseAndWalk('const value = 1;', {}, _walkOptionsWithEditor);
-		// @ts-expect-error the result may contain an editor
-		const _notOnlyVoid: Promise<void> = this.parseAndWalk(
-			'const value = 1;',
-			{},
-			_walkOptionsWithEditor
-		);
+		// @ts-expect-error an unknown option is rejected
+		this.parseAndWalk('const value = 1;', {}, { codeEditor: true, colectScopes: true });
+		// @ts-expect-error parseAndWalk is always asynchronous and does not accept async
+		this.parseAndWalk('const value = 1;', {}, { async: true });
 	},
 	name: 'code-editor',
-	transform(code) {
+	async transform(code) {
 		const { ast, codeEditor } = this.parse(code, { codeEditor: true });
 		const _type: string = ast.type;
 		const _map: rollup.SourceMap = codeEditor.generateMap({
@@ -365,32 +360,67 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const mapOptions = { hires: true };
 		// @ts-expect-error "hires" is deliberately not part of the options
 		const _hiresMap = codeEditor.generateMap(mapOptions);
+		const _programFromAsyncParse: rollup.ast.Program = await this.parse(code, { async: true });
+		const _programFromExplicitSyncParse: rollup.ast.Program = this.parse(code, { async: false });
+		const asyncParseWithEditor = await this.parse(code, { async: true, codeEditor: true });
+		const _editorFromAsyncParse: rollup.CodeEditor = asyncParseWithEditor.codeEditor;
+		// @ts-expect-error an async parse resolves after an await
+		const _pendingProgram: rollup.ast.Program = this.parse(code, { async: true });
+		const _runtimeAsyncOption: boolean = Math.random() > 0.5;
+		const _programOrPromiseFromRuntimeAsync: rollup.ast.Program | Promise<rollup.ast.Program> =
+			this.parse(code, { async: _runtimeAsyncOption });
+		const _pluginOptions: rollup.PluginParseOptions = { async: true };
+		// @ts-expect-error plugin options may parse asynchronously
+		const _syncOptionsFromPluginOptions: rollup.ParseOptions = _pluginOptions;
+		// @ts-expect-error annotated options may return a promise
+		const _programFromPluginOptions: rollup.ast.Program = this.parse(code, _pluginOptions);
+		const parsedFromPluginOptions = await this.parse(code, _pluginOptions);
+		const _narrowedParsedProgram: rollup.ast.Program =
+			'codeEditor' in parsedFromPluginOptions
+				? parsedFromPluginOptions.ast
+				: parsedFromPluginOptions;
+		const _literalOptions = { async: true } satisfies rollup.PluginParseOptions;
+		const _promiseFromSatisfiedOptions: Promise<rollup.ast.Program> = this.parse(
+			code,
+			_literalOptions
+		);
 		const codeEditorOption: boolean = Math.random() > 0.5;
 		const forwardedParseResult = this.parse(code, { codeEditor: codeEditorOption });
-		const _parseResultWithForwardedOption: ParseResult = forwardedParseResult;
+		const _parseResultWithForwardedOption: ParsedProgram = forwardedParseResult;
 		// @ts-expect-error with a boolean option, the result may not contain an editor
 		const _editorFromForwardedParseOption = forwardedParseResult.codeEditor;
 		const _sharedOptions: rollup.ParseOptions = { allowReturnOutsideFunction: true };
-		const _programFromSharedOptions: rollup.ast.Program = this.parse(code, _sharedOptions);
-		// @ts-expect-error codeEditor is deliberately not part of ParseOptions
-		const _optionsWithEditorInSharedType: rollup.ParseOptions = { codeEditor: true };
+		const _bareOptions = { allowReturnOutsideFunction: true };
+		const _promiseFromSpreadOptions: Promise<rollup.ast.Program> = this.parse(code, {
+			..._bareOptions,
+			async: true
+		});
+		const _parseResultFromSharedOptions: ParsedProgram = this.parse(code, _sharedOptions);
+		const _promiseFromSharedOptions: Promise<ParsedProgram> = this.parse(code, {
+			..._sharedOptions,
+			async: true
+		});
 		const _maybeSharedOptions: rollup.ParseOptions | undefined =
 			Math.random() > 0.5 ? {} : undefined;
-		const _programFromForwardedOptions: rollup.ast.Program = this.parse(code, _maybeSharedOptions);
-		const _optionsWithEditor: rollup.ParseOptionsWithCodeEditor = {
-			..._sharedOptions,
-			codeEditor: codeEditorOption
-		};
-		// @ts-expect-error options that may carry an editor cannot widen to ParseOptions
-		const _widenedOptions: rollup.ParseOptions = _optionsWithEditor;
-		const _optionsWithoutEditor: rollup.ParseOptions = { codeEditor: false, jsx: true };
-		const _parseResultFromOptionsWithEditor: ParseResult = this.parse(code, _optionsWithEditor);
+		const _parseResultFromForwardedOptions: ParsedProgram = this.parse(code, _maybeSharedOptions);
+		const _optionsWithEditor: rollup.ParseOptions = { codeEditor: codeEditorOption };
+		const _parseResultFromOptionsWithEditor: ParsedProgram = this.parse(code, _optionsWithEditor);
 		// @ts-expect-error the result may contain an editor
 		const _notOnlyProgram: rollup.ast.Program = this.parse(code, _optionsWithEditor);
 		// @ts-expect-error with a boolean option, the result may not contain an editor
 		const _editorFromOptionsWithEditor = this.parse(code, _optionsWithEditor).codeEditor;
+		const _programWithoutEditor: rollup.ast.Program = this.parse(code, {
+			codeEditor: false,
+			jsx: true
+		});
 		// @ts-expect-error without the option, parse returns the AST
 		const _missingEditor: rollup.CodeEditor = this.parse(code).codeEditor;
+		// @ts-expect-error an unknown option on its own is rejected
+		const _typoOption = this.parse(code, { asnyc: true });
+		// @ts-expect-error an unknown option next to a valid one is rejected as well
+		const _typoNextToValidOption = this.parse(code, { asnyc: true, jsx: true });
+		// @ts-expect-error ParseOptions does not allow async, also next to a valid one
+		parseAst(code, { async: false, jsx: true });
 		// @ts-expect-error the original code cannot be changed
 		codeEditor.original = code;
 		return { code: codeEditor.toString(), map: codeEditor.generateMap() };
@@ -400,3 +430,23 @@ const _codeEditorPlugin: rollup.Plugin = {
 const _lazyParseResult = parseLazyAst('const value = 1;', { codeEditor: true });
 const _lazyCodeEditor: rollup.CodeEditor = _lazyParseResult.codeEditor;
 const _lazyProgram: rollup.ast.LazyNode<rollup.ast.Program> = _lazyParseResult.ast;
+const _lazyProgramWithoutEditor: rollup.ast.LazyNode<rollup.ast.Program> =
+	parseLazyAst('const value = 1;');
+
+const _programFromParseAst: rollup.ast.Program = parseAst('const value = 1;');
+const _editorFromParseAst: rollup.CodeEditor = parseAst('const value = 1;', {
+	codeEditor: true
+}).codeEditor;
+const forwardedLazyParseResult = parseLazyAst('const value = 1;', {
+	codeEditor: Math.random() > 0.5
+});
+const _lazyParseResultWithForwardedOption: rollup.ParseResult<
+	rollup.ast.LazyNode<rollup.ast.Program>
+> = forwardedLazyParseResult;
+// @ts-expect-error with a boolean option, the result may not only be the lazy AST
+const _lazyProgramFromForwardedOption: rollup.ast.LazyNode<rollup.ast.Program> =
+	forwardedLazyParseResult;
+const _pendingProgramFromParseAstAsync: Promise<rollup.ast.Program> =
+	parseAstAsync('const value = 1;');
+// @ts-expect-error parseAstAsync only resolves to the program
+const _programFromParseAstAsync: rollup.ast.Program = parseAstAsync('const value = 1;');
