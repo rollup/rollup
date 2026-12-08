@@ -1,4 +1,4 @@
-import { decode, encode } from '@jridgewell/sourcemap-codec';
+import { decode, encode, encodeRangeMappings } from '@jridgewell/sourcemap-codec';
 import type {
 	DecodedSourceMapOrMissing,
 	ExistingDecodedSourceMap,
@@ -17,17 +17,14 @@ interface UnexpectedInput {
 }
 
 type Input = SourceMapInput | UnexpectedInput | ExistingDecodedSourceMap | undefined;
+type FlatSourceMap = ExistingDecodedSourceMap | ExistingRawSourceMap;
 
 interface CachedSourcemapData {
 	encodedMappings: string | undefined;
 	decodedMappings: ExistingDecodedSourceMap['mappings'] | undefined;
 }
 
-const sourceMapCache = new WeakMap<ExistingDecodedSourceMap, CachedSourcemapData>();
-const originalLoadSourcemaps = new WeakMap<
-	ExistingDecodedSourceMap,
-	ExistingDecodedSourceMap | null
->();
+const sourceMapCache = new WeakMap<FlatSourceMap, CachedSourcemapData>();
 
 /**
  * This clears the decoded array and falls back to the encoded string form.
@@ -121,38 +118,28 @@ export function decodedSourcemap(map: Input): ExistingDecodedSourceMap | null {
 	return decodedMap;
 }
 
-export function setOriginalLoadSourcemap(
-	combinedMap: ExistingDecodedSourceMap,
-	loadedSourcemap: ExistingDecodedSourceMap | null
-): void {
-	resetSourcemapCache(loadedSourcemap);
-	originalLoadSourcemaps.set(combinedMap, loadedSourcemap);
+export function encodeSourcemap(map: ExistingDecodedSourceMap): ExistingRawSourceMap {
+	return {
+		debugId: map.debugId,
+		file: map.file,
+		mappings: getEncodedMappings(map),
+		names: map.names?.slice(),
+		rangeMappings: getEncodedRangeMappings(map.rangeMappings),
+		sourceRoot: map.sourceRoot,
+		sources: map.sources?.slice(),
+		sourcesContent: map.sourcesContent?.slice(),
+		version: map.version,
+		x_google_ignoreList: map.x_google_ignoreList?.slice()
+	};
 }
 
-export function getOriginalLoadSourcemap(
-	map: ExistingDecodedSourceMap | null | undefined
-): ExistingDecodedSourceMap | null {
-	if (!map) return null;
-	return originalLoadSourcemaps.has(map) ? originalLoadSourcemaps.get(map)! : map;
-}
-
-function getEncodedMappings(map: ExistingDecodedSourceMap): string {
+function getEncodedMappings(map: FlatSourceMap): string {
 	const cache = sourceMapCache.get(map);
 	if (cache) {
-		if (cache.encodedMappings !== undefined) {
-			return cache.encodedMappings;
-		}
-		if (cache.decodedMappings) {
-			cache.encodedMappings = encode(cache.decodedMappings);
-			return cache.encodedMappings;
-		}
-		return '';
+		return cache.encodedMappings ?? encode(cache.decodedMappings!);
 	}
-	return typeof map.mappings === 'string'
-		? map.mappings
-		: Array.isArray(map.mappings)
-			? encode(map.mappings)
-			: '';
+	const { mappings } = map;
+	return typeof mappings === 'string' ? mappings : encode(mappings);
 }
 
 function areArraysEqual<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
@@ -164,23 +151,29 @@ function areArraysEqual<T>(a: readonly T[] | undefined, b: readonly T[] | undefi
 	return true;
 }
 
+function getEncodedRangeMappings(
+	rangeMappings: FlatSourceMap['rangeMappings']
+): string | undefined {
+	return Array.isArray(rangeMappings) ? encodeRangeMappings(rangeMappings) : rangeMappings;
+}
+
 export function areSourcemapsEqual(
-	cachedMap: ExistingDecodedSourceMap | null | undefined,
-	newMap: Input
+	cachedMap: FlatSourceMap | null | undefined,
+	loadMap: ExistingDecodedSourceMap | null
 ): boolean {
-	const normalizedCachedMap = cachedMap ?? null;
-	const normalizedNewMap = decodedSourcemap(newMap);
-	if (normalizedCachedMap === normalizedNewMap) return true;
-	if (!normalizedCachedMap || !normalizedNewMap) return false;
+	if ((cachedMap ?? null) === loadMap) return true;
+	if (!cachedMap || !loadMap) return false;
 	return (
-		normalizedCachedMap.version === normalizedNewMap.version &&
-		(normalizedCachedMap.file ?? undefined) === (normalizedNewMap.file ?? undefined) &&
-		(normalizedCachedMap.sourceRoot ?? undefined) === (normalizedNewMap.sourceRoot ?? undefined) &&
-		areArraysEqual(normalizedCachedMap.sources, normalizedNewMap.sources) &&
-		areArraysEqual(normalizedCachedMap.names, normalizedNewMap.names) &&
-		areArraysEqual(normalizedCachedMap.x_google_ignoreList, normalizedNewMap.x_google_ignoreList) &&
-		areArraysEqual(normalizedCachedMap.sourcesContent, normalizedNewMap.sourcesContent) &&
-		getEncodedMappings(normalizedCachedMap) === getEncodedMappings(normalizedNewMap)
+		cachedMap.debugId === loadMap.debugId &&
+		cachedMap.file === loadMap.file &&
+		(cachedMap.sourceRoot || '.') === (loadMap.sourceRoot || '.') &&
+		getEncodedMappings(cachedMap) === getEncodedMappings(loadMap) &&
+		areArraysEqual(cachedMap.sources, loadMap.sources) &&
+		areArraysEqual(cachedMap.names, loadMap.names) &&
+		getEncodedRangeMappings(cachedMap.rangeMappings) ===
+			getEncodedRangeMappings(loadMap.rangeMappings) &&
+		areArraysEqual(cachedMap.x_google_ignoreList, loadMap.x_google_ignoreList) &&
+		areArraysEqual(cachedMap.sourcesContent, loadMap.sourcesContent)
 	);
 }
 

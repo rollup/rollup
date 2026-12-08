@@ -11,7 +11,6 @@ const { rm, unlink, writeFile, mkdir } = require('node:fs/promises');
 const path = require('node:path');
 const { hrtime } = require('node:process');
 const { copy } = require('fs-extra');
-const { default: MagicString } = require('magic-string');
 /**
  * @type {import("../../src/rollup/types")} Rollup
  */
@@ -3238,6 +3237,7 @@ describe('rollup.watch', function () {
 	});
 
 	it('updates the sourcemap if the load hook returns a different sourcemap with the same code', async () => {
+		const { default: MagicString } = await import('magic-string');
 		await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);
 		const INITIAL_CONTENT =
 			['// trim-start', 'export default 42;', '// trim-end'].join('\n') + '\n';
@@ -3288,8 +3288,8 @@ describe('rollup.watch', function () {
 			() => {
 				assert.strictEqual(run(BUNDLE_FILE), 42);
 				const updatedMap = JSON.parse(readFileSync(BUNDLE_FILE + '.map', 'utf8'));
-				assert.notStrictEqual(updatedMap.mappings, initialMap.mappings);
 				assert.strictEqual(updatedMap.sourcesContent[0], UPDATED_CONTENT);
+				assert.notStrictEqual(updatedMap.mappings, initialMap.mappings);
 			}
 		]);
 	});

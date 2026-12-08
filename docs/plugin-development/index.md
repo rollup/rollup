@@ -340,7 +340,7 @@ Notifies a plugin when the watcher process will close so that all open resources
 | Type: | `(id: string, options: Options) => LoadResult` |
 | Kind: | async, first |
 | Previous: | [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport) where the loaded id was resolved. Additionally, this hook can be triggered at any time from plugin hooks by calling [`this.load`](#this-load) to preload the module corresponding to an id |
-| Next: | [`transform`](#transform) to transform the loaded file if no cache was used, or there was no cached copy with the same `code`, otherwise [`shouldTransformCachedModule`](#shouldtransformcachedmodule) |
+| Next: | [`transform`](#transform) if there is no cached copy with the same loaded code and sourcemap, otherwise [`shouldTransformCachedModule`](#shouldtransformcachedmodule) |
 
 ```typescript
 type Options = {
@@ -670,7 +670,7 @@ In watch mode or when using the cache explicitly, the resolved imports of a cach
 | --: | :-- |
 | Type: | `ShouldTransformCachedModuleHook` |
 | Kind: | async, first |
-| Previous: | [`load`](#load) where the cached file was loaded to compare its code with the cached version |
+| Previous: | [`load`](#load) where the file was loaded to compare its code and sourcemap with the cached version |
 | Next: | [`moduleParsed`](#moduleparsed) if no plugin returns `true`, otherwise [`transform`](#transform) |
 
 ```typescript
@@ -685,7 +685,7 @@ type ShouldTransformCachedModuleHook = (options: {
 }) => boolean | NullValue;
 ```
 
-If the Rollup cache is used (e.g. in watch mode or explicitly via the JavaScript API), Rollup will skip the [`transform`](#transform) hook of a module if after the [`load`](#transform) hook, the loaded `code` is identical to the code of the cached copy. To prevent this, discard the cached copy and instead transform a module, plugins can implement this hook and return `true`.
+If Rollup has a cached copy of a module (e.g. in watch mode or via the JavaScript API), it can reuse that copy when the code and sourcemap returned by [`load`](#load) match the cached values. Plugins can return `true` from this hook to discard the cached copy and run [`transform`](#transform) again.
 
 This hook can also be used to find out which modules were cached and access their cached meta information.
 

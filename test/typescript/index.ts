@@ -94,6 +94,16 @@ const _indexSourcemapPlugin: rollup.Plugin = {
 	name: 'test'
 };
 
+const _encodedRangeSourcemapPlugin: rollup.Plugin = {
+	load() {
+		return {
+			code: '',
+			map: { mappings: 'AAAA', names: [], rangeMappings: 'A', sources: ['a.js'], version: 3 }
+		};
+	},
+	name: 'test'
+};
+
 const _amdOutputOptions: rollup.OutputOptions['amd'][] = [
 	{},
 	{

@@ -88,7 +88,12 @@ export default class Graph {
 	) {
 		if (options.cache !== false) {
 			if (options.cache?.modules) {
-				for (const module of options.cache.modules) this.cachedModules.set(module.id, module);
+				for (const module of options.cache.modules) {
+					// Older caches cannot distinguish a load map from an already combined map.
+					if (options.cache.tracksLoadSourcemaps || module.originalSourcemap == null) {
+						this.cachedModules.set(module.id, module);
+					}
+				}
 			}
 			this.pluginCache = options.cache?.plugins || Object.create(null);
 
@@ -143,7 +148,8 @@ export default class Graph {
 
 		return {
 			modules: this.modules.map(module => module.toJSON()),
-			plugins: this.pluginCache
+			plugins: this.pluginCache,
+			tracksLoadSourcemaps: true
 		};
 	}
 
