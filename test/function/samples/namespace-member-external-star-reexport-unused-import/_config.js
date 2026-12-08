@@ -17,8 +17,7 @@ module.exports = defineTest({
 			code: 'UNUSED_EXTERNAL_IMPORT',
 			exporter: 'external',
 			ids: [ID_MAIN],
-			message:
-				'"foo" is imported from external module "external" but never used in "main.js".',
+			message: '"foo" is imported from external module "external" but never used in "main.js".',
 			names: ['foo']
 		}
 	]

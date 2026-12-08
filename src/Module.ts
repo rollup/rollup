@@ -278,6 +278,8 @@ export default class Module {
 	private readonly exportAllModules: (Module | ExternalModule)[] = [];
 	private readonly exportAllSources = new Set<string>();
 	private readonly exportDescriptions = new Map<string, ExportDescription>();
+	private readonly externalNamespaceMembers = new Map<string, boolean>();
+	private readonly warnedAmbiguousExternalNamespaces = new Set<string>();
 	private exportedVariablesByName: Map<string, Variable> | null = null;
 	private exportNamesByVariable: Map<Variable, string[]> | null = null;
 	private readonly exportShimVariable = new ExportShimVariable(this);
@@ -508,10 +510,20 @@ export default class Module {
 
 	isExternalNamespaceMember(name: string): boolean {
 		if (!this.hasExternalExportAllModules()) return false;
-		const [explicitVariable, options] = this.getVariableForExportName(escapeExportName(name), {
-			onlyExplicit: true
-		});
-		return !explicitVariable && !options?.missingButExportExists;
+		const escapedName = escapeExportName(name);
+		let isExternalMember = this.externalNamespaceMembers.get(escapedName);
+		if (isExternalMember === undefined) {
+			const [explicitVariable, options] = this.getVariableForExportName(escapedName, {
+				onlyExplicit: true
+			});
+			isExternalMember =
+				!explicitVariable &&
+				!options?.missingButExportExists &&
+				!this.hasInternalExport(escapedName);
+			this.externalNamespaceMembers.set(escapedName, isExternalMember);
+			if (isExternalMember) this.warnOnAmbiguousExternalNamespace(escapedName);
+		}
+		return isExternalMember;
 	}
 
 	private hasExternalExportAllModules(seen = new Set<Module>()): boolean {
@@ -519,6 +531,35 @@ export default class Module {
 		seen.add(this);
 		return this.exportAllModules.some(
 			module => module instanceof ExternalModule || module.hasExternalExportAllModules(seen)
+		);
+	}
+
+	private hasInternalExport(name: string, seen = new Set<Module>()): boolean {
+		if (seen.has(this)) return false;
+		seen.add(this);
+		return this.exportAllModules.some(module => {
+			if (module instanceof ExternalModule) return false;
+			const [variable, options] = module.getVariableForExportName(name, { onlyExplicit: true });
+			return (
+				!!variable || !!options?.missingButExportExists || module.hasInternalExport(name, seen)
+			);
+		});
+	}
+
+	private warnOnAmbiguousExternalNamespace(name: string): void {
+		const externalNamespaces = [...new Set(this.getExternalNamespaceVariablesInExportOrder())];
+		if (externalNamespaces.length < 2 || this.warnedAmbiguousExternalNamespaces.has(name)) {
+			return;
+		}
+		this.warnedAmbiguousExternalNamespaces.add(name);
+		this.options.onLog(
+			LOGLEVEL_WARN,
+			logAmbiguousExternalNamespaces(
+				unescapeExportName(name),
+				this.id,
+				externalNamespaces[0].module!.id,
+				externalNamespaces.map(variable => variable.module!.id)
+			)
 		);
 	}
 
@@ -1427,7 +1468,8 @@ export default class Module {
 		if (foundExternalDeclarations.size > 0) {
 			const foundDeclarationList = [...foundExternalDeclarations];
 			const usedDeclaration = foundDeclarationList[0];
-			if (foundDeclarationList.length > 1) {
+			if (foundDeclarationList.length > 1 && !this.warnedAmbiguousExternalNamespaces.has(name)) {
+				this.warnedAmbiguousExternalNamespaces.add(name);
 				this.options.onLog(
 					LOGLEVEL_WARN,
 					logAmbiguousExternalNamespaces(
@@ -1526,6 +1568,8 @@ export default class Module {
 	private shimMissingExport(name: string): void {
 		this.options.onLog(LOGLEVEL_WARN, logShimmedExport(this.id, name));
 		this.exportDescriptions.set(name, MISSING_EXPORT_SHIM_DESCRIPTION);
+		this.externalNamespaceMembers.delete(name);
+		this.warnedAmbiguousExternalNamespaces.delete(name);
 	}
 
 	private tryParse() {
