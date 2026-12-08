@@ -431,6 +431,12 @@ When given as a command line argument, it should be a comma-separated list of `i
 rollup -i src/main.js ... -g jquery:$,underscore:_
 ```
 
+Each pair is split at its last colon, so the module id itself may contain colons, as in `node:fs`, `virtual:math` or Windows paths such as `C:\project\file.js`:
+
+```shell
+rollup -i src/main.js ... -g node:fs:fs,virtual:math:MyMath
+```
+
 To tell Rollup that a local file should be replaced by a global variable, use an absolute id:
 
 ```js twoslash

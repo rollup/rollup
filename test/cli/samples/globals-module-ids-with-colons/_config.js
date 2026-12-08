@@ -9,8 +9,8 @@ module.exports = defineTest({
 		'--globals',
 		'virtual:mathematics:Math,https://example.com/promises.js:Promise'
 	],
-	execute: true,
 	stderr(stderr) {
 		assert.ok(!stderr.includes('(!)'));
+		return true;
 	}
 });
