@@ -2,9 +2,12 @@ import pkg from '../../package.json' with { type: 'json' };
 import type Graph from '../Graph';
 import type {
 	NormalizedInputOptions,
+	ParseOptions,
 	Plugin,
 	PluginCache,
 	PluginContext,
+	PluginParse,
+	PluginParseOptions,
 	SerializablePluginCache,
 	UniqueModuleId
 } from '../rollup/types';
@@ -16,12 +19,17 @@ import { error, logPluginError, warnDeprecation } from './logs';
 import { type NormalizedModuleId, normalizeModuleIdToObject } from './moduleId';
 import { normalizeLog } from './options/options';
 import { parseAndWalk } from './parseAndWalk';
-import { parseAst } from './parseAst';
+import { parseAst, parseAstAsync } from './parseAst';
 import { createPluginCache, getCacheForUncacheablePlugin, NO_CACHE } from './PluginCache';
 import { ANONYMOUS_OUTPUT_PLUGIN_PREFIX, ANONYMOUS_PLUGIN_PREFIX } from './pluginNames';
 import { URL_THIS_RESOLVE } from './urls';
 
 const rollupVersion = pkg.version;
+
+const parse = ((code: string, options?: PluginParseOptions) =>
+	options?.async
+		? parseAstAsync(code, options as ParseOptions)
+		: parseAst(code, options as ParseOptions)) as PluginParse;
 
 export function getNormalizedImporter(
 	importer: UniqueModuleId,
@@ -109,7 +117,7 @@ export function getPluginContext(
 			rollupVersion,
 			watchMode: graph.watchMode
 		},
-		parse: parseAst,
+		parse,
 		parseAndWalk,
 		resolve(
 			source,
