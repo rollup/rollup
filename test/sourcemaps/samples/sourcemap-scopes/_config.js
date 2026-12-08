@@ -18,7 +18,7 @@ module.exports = defineTest({
 		const moduleScope = mainScopes[0];
 		assert.equal(names[moduleScope.kind], 'module');
 		assert.equal(moduleScope.name, null);
-		assert.equal(moduleScope.isStackFrame, true);
+		assert.equal(moduleScope.isStackFrame, false);
 		assert.deepEqual(
 			moduleScope.variables.map(name => names[name]),
 			['add', 'result', 'removed', 'outer']
@@ -48,7 +48,8 @@ module.exports = defineTest({
 		);
 
 		const [mathRange, mainRange] = generatedRanges;
-		assert.equal(mathRange.stackFrameType, 'original');
+		assert.equal(mathRange.stackFrameType, 'none');
+		assert.equal(mainRange.stackFrameType, 'none');
 		const mathScope = mathScopes[0];
 		assert.equal(mathRange.definition.scope, flattenedMathScopes.indexOf(mathScope));
 		assert.deepEqual(
@@ -73,13 +74,20 @@ module.exports = defineTest({
 				child.definition && child.definition.scope === flattenedMainScopes.indexOf(functionScope)
 		);
 		assert.ok(outerRange, 'expected a generated range for the outer function');
+		assert.equal(outerRange.stackFrameType, 'original');
 		assert.deepEqual(
 			outerRange.bindings.map(index => names[index - 1] ?? null),
 			['value']
 		);
-		assert.ok(
-			outerRange.children.every(child => child.definition.scope >= 0),
-			'expected nested ranges for the block scope'
+		const blockRange = outerRange.children.find(
+			child =>
+				child.definition && child.definition.scope === flattenedMainScopes.indexOf(blockScope)
+		);
+		assert.ok(blockRange, 'expected a generated range for the block scope');
+		assert.equal(blockRange.stackFrameType, 'none');
+		assert.deepEqual(
+			blockRange.bindings.map(index => names[index - 1] ?? null),
+			['scoped']
 		);
 	}
 });

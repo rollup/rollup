@@ -68,7 +68,7 @@ export const readScope = (astBuffer: AstBuffer, scopePosition: number): ParsedSc
 const describeScope = (scope: ParsedScope, lineStarts: readonly number[]): ScopeDescription => ({
 	children: [],
 	end: getPosition(lineStarts, scope.end),
-	isStackFrame: scope.kind === 'module' || scope.kind === 'function',
+	isStackFrame: scope.kind === 'function',
 	kind: scope.kind,
 	name: scope.name,
 	start: getPosition(lineStarts, scope.start),

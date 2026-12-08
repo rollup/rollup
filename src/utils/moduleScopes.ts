@@ -19,20 +19,22 @@ import {
 
 const NON_DECLARED_VARIABLE_NAMES = new Set(['arguments', 'default', 'this']);
 
-const SCOPE_CREATING_NODE_TYPES = new Set<string>([
-	NodeType.BlockStatement,
-	NodeType.CatchClause,
-	NodeType.ClassDeclaration,
-	NodeType.ClassExpression,
-	NodeType.ForInStatement,
-	NodeType.ForOfStatement,
-	NodeType.ForStatement,
-	NodeType.FunctionDeclaration,
-	NodeType.FunctionExpression,
-	NodeType.ArrowFunctionExpression,
-	NodeType.StaticBlock,
-	NodeType.SwitchStatement
-]);
+// The kinds match the ones the parser records for the same nodes so that analysed
+// and parsed scopes agree.
+const SCOPE_KIND_BY_NODE_TYPE: Partial<Record<string, ScopeKind>> = {
+	[NodeType.ArrowFunctionExpression]: 'function',
+	[NodeType.BlockStatement]: 'block',
+	[NodeType.CatchClause]: 'catch',
+	[NodeType.ClassDeclaration]: 'class',
+	[NodeType.ClassExpression]: 'class',
+	[NodeType.ForInStatement]: 'block',
+	[NodeType.ForOfStatement]: 'block',
+	[NodeType.ForStatement]: 'block',
+	[NodeType.FunctionDeclaration]: 'function',
+	[NodeType.FunctionExpression]: 'function',
+	[NodeType.StaticBlock]: 'block',
+	[NodeType.SwitchStatement]: 'block'
+};
 
 // Rollup splits one source construct over several scope objects and elides the body
 // scopes of functions, classes and catch clauses, so a construct is described by a
@@ -59,26 +61,6 @@ const getOwnedScopes = (node: Node): ChildScope[] => {
 		}
 		default: {
 			return [scope];
-		}
-	}
-};
-
-const getKind = (node: Node): ScopeKind => {
-	switch (node.type) {
-		case NodeType.FunctionDeclaration:
-		case NodeType.FunctionExpression:
-		case NodeType.ArrowFunctionExpression: {
-			return 'function';
-		}
-		case NodeType.ClassDeclaration:
-		case NodeType.ClassExpression: {
-			return 'class';
-		}
-		case NodeType.CatchClause: {
-			return 'catch';
-		}
-		default: {
-			return 'block';
 		}
 	}
 };
@@ -150,12 +132,12 @@ const getScopeStart = (node: Node, enclosingScopeChildren: readonly Node[]): num
 
 const describeScope = (
 	node: Node,
+	kind: ScopeKind,
 	enclosing: ScopeDescription,
 	descriptionsByScope: Map<Scope, ScopeDescription>,
 	lineStarts: readonly number[],
 	enclosingScopeChildren: readonly Node[]
 ): ScopeDescription => {
-	const kind = getKind(node);
 	const description: ScopeDescription = {
 		children: [],
 		end: getPosition(lineStarts, node.end),
@@ -200,10 +182,11 @@ const describeNode = (
 		describeNode(child, enclosing, descriptionsByScope, lineStarts);
 	}
 	let description = enclosing;
-	if (SCOPE_CREATING_NODE_TYPES.has(node.type)) {
+	const kind = SCOPE_KIND_BY_NODE_TYPE[node.type];
+	if (kind) {
 		description =
 			descriptionsByScope.get(node.scope as ChildScope) ??
-			describeScope(node, enclosing, descriptionsByScope, lineStarts, enclosingScopeChildren);
+			describeScope(node, kind, enclosing, descriptionsByScope, lineStarts, enclosingScopeChildren);
 	}
 	describeChildren(
 		node,
@@ -225,7 +208,7 @@ export const getModuleScopes = (
 	const description: ScopeDescription = {
 		children: [],
 		end: getPosition(lineStarts, code.length),
-		isStackFrame: true,
+		isStackFrame: false,
 		kind: 'module',
 		name: null,
 		start: { column: 0, line: 0 },

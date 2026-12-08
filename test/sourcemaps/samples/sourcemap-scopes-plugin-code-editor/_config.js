@@ -26,7 +26,7 @@ module.exports = defineTest({
 
 		const [moduleScope] = originalScopes[0];
 		assert.equal(names[moduleScope.kind], 'module');
-		assert.equal(moduleScope.isStackFrame, true);
+		assert.equal(moduleScope.isStackFrame, false);
 		assert.deepEqual(moduleScope.variables.map(name => names[name]).sort(), ['outer', 'result']);
 
 		const [functionScope] = moduleScope.children;

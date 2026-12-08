@@ -7,6 +7,8 @@ const getSourceIndex = (map, fileName) =>
 
 // The module scope spans the whole file, the function scope spans "function double(value) {"
 // to the closing brace. Both kinds and the name "double" resolve through the plugin's names.
+// The plugin deliberately marks its module scope as a stack frame; Rollup keeps the flags
+// of plugin scopes as they are.
 const pluginScopes = 'BGAAA,BHAHEC,DG,CCB,CBA';
 const pluginNames = ['module', 'function', 'double', 'value'];
 
@@ -51,6 +53,7 @@ module.exports = defineTest({
 		assert.equal(names[moduleScope.kind], 'module');
 		assert.equal(moduleScope.name, null);
 		assert.equal(moduleScope.isStackFrame, true);
+		assert.equal(generatedRanges[0].stackFrameType, 'original');
 		assert.deepEqual(moduleScope.variables, []);
 
 		const [functionScope] = moduleScope.children;

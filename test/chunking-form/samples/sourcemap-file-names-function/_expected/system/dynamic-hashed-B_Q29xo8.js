@@ -3,9 +3,9 @@ System.register([], (function () {
 	return {
 		execute: (function () {
 
-			console.log( 42 );
+			console.log('dynamic-hashed');
 
 		})
 	};
 }));
-//# sourceMappingURL=main-BtmhluxS-system-ZFIuPNz1.js.map
+//# sourceMappingURL=dynamic-C1GQmNtKj-zO-B_Q29xo8.js.map
