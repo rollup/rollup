@@ -210,18 +210,18 @@ async function transformChunk(
 			// A renderChunk map can rename or move code, so the expressions Rollup resolved
 			// for the module variables may no longer evaluate to them.
 			const bindingsAreUpToDate = sourcemapChain.length === 0;
-			try {
-				const encodedScopes = generateSourcemapScopes(
-					code,
-					collapsed.mappings,
-					map.names,
-					collapsed.sourceOrigins.map(origin =>
-						getSourceScopes(origin, moduleScopes, bindingsAreUpToDate)
-					)
-				);
-				attachSourcemapScopes(map, encodedScopes);
-			} catch (error_) {
-				log(LOGLEVEL_WARN, logScopesBroken(chunkGraph[fileName].name, error_ as Error));
+			const sourceScopes = collapsed.sourceOrigins.map(origin =>
+				getSourceScopes(origin, moduleScopes, bindingsAreUpToDate)
+			);
+			if (sourceScopes.some(scopes => scopes !== null)) {
+				try {
+					attachSourcemapScopes(
+						map,
+						generateSourcemapScopes(code, collapsed.mappings, map.names, sourceScopes)
+					);
+				} catch (error_) {
+					log(LOGLEVEL_WARN, logScopesBroken(chunkGraph[fileName].name, error_ as Error));
+				}
 			}
 		}
 		for (let sourcesIndex = 0; sourcesIndex < map.sources.length; ++sourcesIndex) {
