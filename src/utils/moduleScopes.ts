@@ -8,6 +8,7 @@ import type { Node } from '../ast/nodes/shared/Node';
 import type ChildScope from '../ast/scopes/ChildScope';
 import type ParameterScope from '../ast/scopes/ParameterScope';
 import type Scope from '../ast/scopes/Scope';
+import { ENCLOSING_SCOPE_CHILD_KEYS, SCOPE_KIND_BY_NODE_TYPE } from './scopeConstants';
 import {
 	getLineStarts,
 	getPosition,
@@ -18,23 +19,6 @@ import {
 } from './scopeDescriptions';
 
 const NON_DECLARED_VARIABLE_NAMES = new Set(['arguments', 'default', 'this']);
-
-// The kinds match the ones the parser records for the same nodes so that analysed
-// and parsed scopes agree.
-const SCOPE_KIND_BY_NODE_TYPE: Partial<Record<string, ScopeKind>> = {
-	[NodeType.ArrowFunctionExpression]: 'function',
-	[NodeType.BlockStatement]: 'block',
-	[NodeType.CatchClause]: 'catch',
-	[NodeType.ClassDeclaration]: 'class',
-	[NodeType.ClassExpression]: 'class',
-	[NodeType.ForInStatement]: 'block',
-	[NodeType.ForOfStatement]: 'block',
-	[NodeType.ForStatement]: 'block',
-	[NodeType.FunctionDeclaration]: 'function',
-	[NodeType.FunctionExpression]: 'function',
-	[NodeType.StaticBlock]: 'block',
-	[NodeType.SwitchStatement]: 'block'
-};
 
 // Rollup splits one source construct over several scope objects and elides the body
 // scopes of functions, classes and catch clauses, so a construct is described by a
@@ -91,14 +75,6 @@ const addVariables = (target: ScopeVariable[], scopes: readonly Scope[]): void =
 			}
 		}
 	}
-};
-
-// Decorators and the discriminant of a switch statement are evaluated in the
-// enclosing scope, as in the parser's scope boundaries.
-const ENCLOSING_SCOPE_CHILD_KEYS: Partial<Record<string, readonly string[]>> = {
-	[NodeType.ClassDeclaration]: ['decorators'],
-	[NodeType.ClassExpression]: ['decorators'],
-	[NodeType.SwitchStatement]: ['discriminant']
 };
 
 const OWN_SCOPE_CHILD_KEYS: Partial<Record<string, readonly string[]>> = Object.fromEntries(

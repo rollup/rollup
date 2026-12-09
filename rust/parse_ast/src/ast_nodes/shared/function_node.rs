@@ -4,10 +4,13 @@ use crate::convert_ast::annotations::AnnotationKind;
 use crate::convert_ast::converter::ast_constants::{
   FUNCTION_DECLARATION_ANNOTATIONS_OFFSET, FUNCTION_DECLARATION_BODY_OFFSET,
   FUNCTION_DECLARATION_ID_OFFSET, FUNCTION_DECLARATION_PARAMS_OFFSET,
-  FUNCTION_DECLARATION_RESERVED_BYTES, FUNCTION_DECLARATION_SCOPE_OFFSET_OFFSET,
-  NODE_TYPE_ID_FUNCTION_DECLARATION, NODE_TYPE_ID_FUNCTION_EXPRESSION, TYPE_FUNCTION_DECLARATION,
+  FUNCTION_DECLARATION_RESERVED_BYTES, NODE_TYPE_ID_FUNCTION_DECLARATION,
+  NODE_TYPE_ID_FUNCTION_EXPRESSION, TYPE_FUNCTION_DECLARATION,
 };
-use crate::convert_ast::converter::{convert_annotation, AstConverter, DeclarationKind, ScopeType};
+use crate::convert_ast::converter::scope_constants::{
+  FUNCTION_DECLARATION_SCOPE, FUNCTION_EXPRESSION_SCOPE,
+};
+use crate::convert_ast::converter::{convert_annotation, AstConverter, DeclarationKind};
 use crate::store_function_declaration_flags;
 
 impl AstConverter<'_> {
@@ -82,15 +85,8 @@ impl AstConverter<'_> {
     // scope is pushed first.
     // The id node is converted next, in either branch.
     let name_position = identifier.map_or(0, |_| self.next_node_position());
-    let scope_start_position = self.node_start_position(end_position);
     if !is_declaration {
-      self.push_scope(
-        ScopeType::Function,
-        end_position + FUNCTION_DECLARATION_SCOPE_OFFSET_OFFSET,
-        scope_start_position,
-        end_position,
-        name_position,
-      );
+      self.push_scope(&FUNCTION_EXPRESSION_SCOPE, name_position);
     }
     if let Some(ident) = identifier {
       self.update_reference_position(end_position + FUNCTION_DECLARATION_ID_OFFSET);
@@ -99,13 +95,7 @@ impl AstConverter<'_> {
       });
     }
     if is_declaration {
-      self.push_scope(
-        ScopeType::Function,
-        end_position + FUNCTION_DECLARATION_SCOPE_OFFSET_OFFSET,
-        scope_start_position,
-        end_position,
-        name_position,
-      );
+      self.push_scope(&FUNCTION_DECLARATION_SCOPE, name_position);
     }
     // params
     self.with_declaration_kind(DeclarationKind::Lexical, |ast_converter| {

@@ -2,10 +2,11 @@ use swc_ecma_ast::ForStmt;
 
 use crate::convert_ast::converter::ast_constants::{
   FOR_STATEMENT_BODY_OFFSET, FOR_STATEMENT_INIT_OFFSET, FOR_STATEMENT_RESERVED_BYTES,
-  FOR_STATEMENT_SCOPE_OFFSET_OFFSET, FOR_STATEMENT_TEST_OFFSET, FOR_STATEMENT_UPDATE_OFFSET,
-  NODE_TYPE_ID_FOR_STATEMENT, TYPE_FOR_STATEMENT,
+  FOR_STATEMENT_TEST_OFFSET, FOR_STATEMENT_UPDATE_OFFSET, NODE_TYPE_ID_FOR_STATEMENT,
+  TYPE_FOR_STATEMENT,
 };
-use crate::convert_ast::converter::{AstConverter, ScopeType};
+use crate::convert_ast::converter::scope_constants::FOR_STATEMENT_SCOPE;
+use crate::convert_ast::converter::AstConverter;
 
 impl AstConverter<'_> {
   pub(crate) fn store_for_statement(&mut self, for_statement: &ForStmt) {
@@ -16,13 +17,7 @@ impl AstConverter<'_> {
       FOR_STATEMENT_RESERVED_BYTES,
       false,
     );
-    self.push_scope(
-      ScopeType::Block,
-      end_position + FOR_STATEMENT_SCOPE_OFFSET_OFFSET,
-      self.node_start_position(end_position),
-      end_position,
-      0,
-    );
+    self.push_scope(&FOR_STATEMENT_SCOPE, 0);
     if let Some(init) = for_statement.init.as_ref() {
       self.update_reference_position(end_position + FOR_STATEMENT_INIT_OFFSET);
       self.convert_variable_declaration_or_expression(init);

@@ -122,21 +122,40 @@ export type AstNodeName =
 	| 'WhileStatement'
 	| 'YieldExpression';
 
-const SCOPE_CREATING_NODES = new Set<AstNodeName>([
-	'ArrowFunctionExpression',
-	'BlockStatement',
-	'CatchClause',
-	'ClassDeclaration',
-	'ClassExpression',
-	'ForInStatement',
-	'ForOfStatement',
-	'ForStatement',
-	'FunctionDeclaration',
-	'FunctionExpression',
-	'Program',
-	'StaticBlock',
-	'SwitchStatement'
-]);
+// The scope kinds, in the wire order of the numeric `kind` field of a scope
+// node: the index of a kind is its wire value.
+export const SCOPE_KINDS = ['Module', 'Function', 'Block', 'Catch', 'Class'] as const;
+
+export type ScopeKindName = (typeof SCOPE_KINDS)[number];
+
+export interface ScopeCreatingNodeDescription {
+	// Children evaluated in the enclosing scope. They must be converted before
+	// the scope is pushed: a child that is not converted yet has a 0 reference
+	// and is ignored.
+	enclosingScopeChildren?: readonly string[];
+	kind: ScopeKindName;
+}
+
+export const SCOPE_CREATING_NODES = {
+	ArrowFunctionExpression: { kind: 'Function' },
+	BlockStatement: { kind: 'Block' },
+	CatchClause: { kind: 'Catch' },
+	ClassDeclaration: { enclosingScopeChildren: ['decorators'], kind: 'Class' },
+	ClassExpression: { enclosingScopeChildren: ['decorators'], kind: 'Class' },
+	ForInStatement: { kind: 'Block' },
+	ForOfStatement: { kind: 'Block' },
+	ForStatement: { kind: 'Block' },
+	FunctionDeclaration: { kind: 'Function' },
+	FunctionExpression: { kind: 'Function' },
+	Program: { kind: 'Module' },
+	StaticBlock: { kind: 'Block' },
+	SwitchStatement: { enclosingScopeChildren: ['discriminant'], kind: 'Block' }
+} satisfies Partial<Record<AstNodeName, ScopeCreatingNodeDescription>>;
+
+export type ScopeCreatingNodeName = keyof typeof SCOPE_CREATING_NODES;
+
+const isScopeCreatingNode = (name: AstNodeName): boolean =>
+	Object.hasOwn(SCOPE_CREATING_NODES, name);
 
 // Layout of a scope node as written by Rust's `pop_scope` and read by the
 // JS scope walkers.
@@ -149,11 +168,6 @@ export const SCOPE_NODE_FIELDS = [
 	{ name: 'declarationCount' },
 	{ name: 'declarations' }
 ] as const;
-
-// The scope kinds, in the order of the numeric `kind` field of a scope node.
-// Rust's `ScopeType` enum derives its discriminants from the generated
-// constants, so this order defines the wire format.
-export const SCOPE_TYPES = ['Module', 'Function', 'Block', 'Catch', 'Class'] as const;
 
 // Increase this whenever anything about the buffer layout changes, at most
 // once per pull request. Buffers written by other Rollup versions are rejected,
@@ -1132,7 +1146,7 @@ export const astNodeNamesWithFieldOrder: {
 			return override || field;
 		});
 	}
-	if (SCOPE_CREATING_NODES.has(name as AstNodeName)) {
+	if (isScopeCreatingNode(name as AstNodeName)) {
 		fields = [...fields, { name: 'scopeOffset', type: 'ScopeOffset' }];
 		node = {
 			...node,

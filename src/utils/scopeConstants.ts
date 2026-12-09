@@ -9,3 +9,25 @@ export const SCOPE_NAME_POSITION_OFFSET = 4;
 export const SCOPE_DECLARATION_COUNT_OFFSET = 5;
 export const SCOPE_DECLARATIONS_OFFSET = 6;
 export const SCOPE_KINDS = ['module', 'function', 'block', 'catch', 'class'] as const;
+
+export const SCOPE_KIND_BY_NODE_TYPE: Partial<Record<string, (typeof SCOPE_KINDS)[number]>> = {
+	ArrowFunctionExpression: 'function',
+	BlockStatement: 'block',
+	CatchClause: 'catch',
+	ClassDeclaration: 'class',
+	ClassExpression: 'class',
+	ForInStatement: 'block',
+	ForOfStatement: 'block',
+	ForStatement: 'block',
+	FunctionDeclaration: 'function',
+	FunctionExpression: 'function',
+	Program: 'module',
+	StaticBlock: 'block',
+	SwitchStatement: 'block'
+};
+
+export const ENCLOSING_SCOPE_CHILD_KEYS: Partial<Record<string, readonly string[]>> = {
+	ClassDeclaration: ['decorators'],
+	ClassExpression: ['decorators'],
+	SwitchStatement: ['discriminant']
+};

@@ -15,8 +15,7 @@ import {
 	getLineStarts,
 	getPosition,
 	type ScopeDescription,
-	type ScopeKind,
-	sortChildrenByStart
+	type ScopeKind
 } from './scopeDescriptions';
 
 export interface ParsedScope {
@@ -104,6 +103,9 @@ export const getScopes = (astBuffer: AstBuffer, code: string): ScopeDescription[
 		parent.children.push(description);
 		descriptionsByPosition.set(scopePosition, description);
 	}
-	sortChildrenByStart(rootScope);
+	// Reading the records backwards appends siblings in reverse order.
+	for (const description of descriptionsByPosition.values()) {
+		description.children.reverse();
+	}
 	return [rootScope];
 };

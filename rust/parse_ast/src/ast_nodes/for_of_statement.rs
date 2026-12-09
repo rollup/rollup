@@ -2,10 +2,10 @@ use swc_ecma_ast::ForOfStmt;
 
 use crate::convert_ast::converter::ast_constants::{
   FOR_OF_STATEMENT_BODY_OFFSET, FOR_OF_STATEMENT_LEFT_OFFSET, FOR_OF_STATEMENT_RESERVED_BYTES,
-  FOR_OF_STATEMENT_RIGHT_OFFSET, FOR_OF_STATEMENT_SCOPE_OFFSET_OFFSET,
-  NODE_TYPE_ID_FOR_OF_STATEMENT, TYPE_FOR_OF_STATEMENT,
+  FOR_OF_STATEMENT_RIGHT_OFFSET, NODE_TYPE_ID_FOR_OF_STATEMENT, TYPE_FOR_OF_STATEMENT,
 };
-use crate::convert_ast::converter::{AstConverter, ScopeType};
+use crate::convert_ast::converter::scope_constants::FOR_OF_STATEMENT_SCOPE;
+use crate::convert_ast::converter::AstConverter;
 use crate::store_for_of_statement_flags;
 
 impl AstConverter<'_> {
@@ -17,13 +17,7 @@ impl AstConverter<'_> {
       FOR_OF_STATEMENT_RESERVED_BYTES,
       false,
     );
-    self.push_scope(
-      ScopeType::Block,
-      end_position + FOR_OF_STATEMENT_SCOPE_OFFSET_OFFSET,
-      self.node_start_position(end_position),
-      end_position,
-      0,
-    );
+    self.push_scope(&FOR_OF_STATEMENT_SCOPE, 0);
     store_for_of_statement_flags!(self, end_position, await => for_of_statement.is_await);
     self.update_reference_position(end_position + FOR_OF_STATEMENT_LEFT_OFFSET);
     self.convert_for_head(&for_of_statement.left);

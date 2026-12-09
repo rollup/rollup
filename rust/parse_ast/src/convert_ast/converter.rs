@@ -18,9 +18,9 @@ use crate::convert_ast::converter::utf16_positions::{
   ConvertedAnnotation, Utf8ToUtf16ByteIndexConverterAndAnnotationHandler,
 };
 use scope_constants::{
-  SCOPE_DECLARATIONS_OFFSET, SCOPE_DECLARATION_COUNT_OFFSET, SCOPE_END_OFFSET, SCOPE_KIND_OFFSET,
-  SCOPE_NAME_POSITION_OFFSET, SCOPE_PARENT_OFFSET, SCOPE_START_OFFSET, SCOPE_TYPE_BLOCK,
-  SCOPE_TYPE_CATCH, SCOPE_TYPE_CLASS, SCOPE_TYPE_FUNCTION, SCOPE_TYPE_MODULE,
+  ScopeChildField, ScopeKind, ScopeNode, SCOPE_DECLARATIONS_OFFSET, SCOPE_DECLARATION_COUNT_OFFSET,
+  SCOPE_END_OFFSET, SCOPE_KIND_OFFSET, SCOPE_NAME_POSITION_OFFSET, SCOPE_PARENT_OFFSET,
+  SCOPE_START_OFFSET,
 };
 use sourcemap_locations::SourcemapLocations;
 use swc_common::Span;
@@ -59,23 +59,13 @@ pub(crate) struct WalkEntry {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[repr(u32)]
-pub(crate) enum ScopeType {
-  Module = SCOPE_TYPE_MODULE,
-  Function = SCOPE_TYPE_FUNCTION,
-  Block = SCOPE_TYPE_BLOCK,
-  Catch = SCOPE_TYPE_CATCH,
-  Class = SCOPE_TYPE_CLASS,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DeclarationKind {
   Lexical,
   Var,
 }
 
 pub(crate) struct ScopeRecord {
-  scope_type: ScopeType,
+  scope_kind: ScopeKind,
   declarations: Vec<u32>,
   scope_offset_position: usize,
   start_word_position: usize,
@@ -221,24 +211,27 @@ impl<'a> AstConverter<'a> {
     }
   }
 
-  /// The scope spans the words at `start_word_position` and `end_word_position`,
-  /// usually the start and end fields of the node that creates it. A node that
-  /// is converted before its scope is pushed and lies inside the node span
-  /// passes a later start, e.g. the end of a switch discriminant or decorator.
-  /// `name_position` is the buffer position of the identifier naming the scope.
-  pub(crate) fn push_scope(
-    &mut self,
-    scope_type: ScopeType,
-    scope_offset_position: usize,
-    start_word_position: usize,
-    end_word_position: usize,
-    name_position: u32,
-  ) {
+  /// The scope spans the node that is currently converted, starting after the
+  /// children in `scope.enclosing_scope_children` that are evaluated in the
+  /// enclosing scope. `name_position` is the buffer position of the identifier
+  /// naming the scope.
+  pub(crate) fn push_scope(&mut self, scope: &ScopeNode, name_position: u32) {
     if self.collect_scopes {
+      let node_position = *self
+        .node_position_stack
+        .last()
+        .expect("A scope can only be pushed while its node is converted")
+        as usize;
+      let end_word_position = (node_position + NODE_END_OFFSET) * WORD_SIZE;
+      let start_word_position = self.get_scope_start_position(
+        node_position,
+        end_word_position,
+        scope.enclosing_scope_children,
+      );
       self.scope_stack.push(ScopeRecord {
-        scope_type,
+        scope_kind: scope.kind,
         declarations: Vec::new(),
-        scope_offset_position,
+        scope_offset_position: end_word_position + scope.scope_reference_offset,
         start_word_position,
         end_word_position,
         name_position,
@@ -272,7 +265,7 @@ impl<'a> AstConverter<'a> {
     write_buffer_word(
       &mut self.buffer,
       scope_node_start + SCOPE_KIND_OFFSET,
-      record.scope_type as u32,
+      record.scope_kind as u32,
     );
     write_buffer_word(
       &mut self.buffer,
@@ -366,7 +359,7 @@ impl<'a> AstConverter<'a> {
       DeclarationKind::Var => self
         .scope_stack
         .iter()
-        .rposition(|scope| matches!(scope.scope_type, ScopeType::Module | ScopeType::Function))
+        .rposition(|scope| matches!(scope.scope_kind, ScopeKind::Module | ScopeKind::Function))
         .expect("var declaration without module/function scope"),
     };
     self.scope_stack[scope_index]
@@ -388,15 +381,9 @@ impl<'a> AstConverter<'a> {
     (self.buffer.len() / WORD_SIZE) as u32
   }
 
-  /// The byte position of the start field of the node whose end field is at
-  /// `end_position`.
-  pub(crate) fn node_start_position(&self, end_position: usize) -> usize {
-    end_position - (NODE_END_OFFSET - NODE_START_OFFSET) * WORD_SIZE
-  }
-
   /// The byte position of the end field of the last node in the list that
   /// `list_reference_position` refers to, or None for an empty list.
-  pub(crate) fn get_last_item_end_position(&self, list_reference_position: usize) -> Option<usize> {
+  fn get_last_item_end_position(&self, list_reference_position: usize) -> Option<usize> {
     let list_position = read_buffer_word(&self.buffer, list_reference_position) as usize;
     if list_position == 0 {
       return None;
@@ -408,6 +395,40 @@ impl<'a> AstConverter<'a> {
     let last_item_position =
       read_buffer_word(&self.buffer, (list_position + item_count) * WORD_SIZE) as usize;
     Some((last_item_position + NODE_END_OFFSET) * WORD_SIZE)
+  }
+
+  /// The byte position of the end field of the node that
+  /// `node_reference_position` refers to, or None if no node was converted.
+  fn get_node_end_position(&self, node_reference_position: usize) -> Option<usize> {
+    let node_position = read_buffer_word(&self.buffer, node_reference_position) as usize;
+    (node_position != 0).then(|| (node_position + NODE_END_OFFSET) * WORD_SIZE)
+  }
+
+  /// The position of the word a scope starts at: the start field of the node,
+  /// or the end field of the last enclosing scope child that was converted
+  /// after it. A child that was not converted yet has a 0 reference and does
+  /// not move the start.
+  fn get_scope_start_position(
+    &self,
+    node_position: usize,
+    end_word_position: usize,
+    enclosing_scope_children: &[ScopeChildField],
+  ) -> usize {
+    let mut scope_start_position = (node_position + NODE_START_OFFSET) * WORD_SIZE;
+    for enclosing_scope_child in enclosing_scope_children {
+      let child_end_position = match *enclosing_scope_child {
+        ScopeChildField::Node(field_offset) => {
+          self.get_node_end_position(end_word_position + field_offset)
+        }
+        ScopeChildField::NodeList(field_offset) => {
+          self.get_last_item_end_position(end_word_position + field_offset)
+        }
+      };
+      if let Some(child_end_position) = child_end_position {
+        scope_start_position = scope_start_position.max(child_end_position);
+      }
+    }
+    scope_start_position
   }
 
   pub(crate) fn add_sourcemap_location(&mut self, position: u32) {

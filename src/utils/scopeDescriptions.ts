@@ -1,7 +1,18 @@
 import type Variable from '../ast/variables/Variable';
+import type { ParseAndWalkScope } from '../rollup/types';
+import type { SCOPE_KINDS } from './scopeConstants';
 import type { Position } from './sourcemapScopes';
 
-export type ScopeKind = 'block' | 'catch' | 'class' | 'function' | 'module';
+export type ScopeKind = (typeof SCOPE_KINDS)[number];
+
+type SameUnion<First, Second> = [First] extends [Second]
+	? [Second] extends [First]
+		? true
+		: never
+	: never;
+
+// Fails to compile when the generated kinds and the public union diverge.
+export const scopeKindsMatchPublicType: SameUnion<ScopeKind, ParseAndWalkScope['kind']> = true;
 
 export interface ScopeVariable {
 	name: string;
