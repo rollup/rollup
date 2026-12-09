@@ -16,7 +16,6 @@ import { encodeScopes, tryDecodeOriginalScopes } from './sourcemapScopes';
 class Source {
 	readonly content: string | null;
 	readonly filename: string;
-	isOriginal = true;
 
 	constructor(filename: string, content: string | null) {
 		this.filename = filename;
@@ -191,14 +190,13 @@ interface CollapsedModuleSource {
 	source: Source | Link;
 }
 
-export const suppliesOriginalScopes = (
+export const isOriginalCode = (
 	originalSourcemap: ExistingDecodedSourceMap | null,
 	sourcemapChain: readonly DecodedSourceMapOrMissing[]
 ): boolean => originalSourcemap == null && sourcemapChain.length === 0;
 
 export const canBeOriginalSource = (module: Module): boolean =>
-	!module.excludeFromSourcemap &&
-	suppliesOriginalScopes(module.originalSourcemap, module.sourcemapChain);
+	!module.excludeFromSourcemap && isOriginalCode(module.originalSourcemap, module.sourcemapChain);
 
 function getCollapsedSourcemap(
 	id: string,
@@ -207,35 +205,39 @@ function getCollapsedSourcemap(
 	sourcemapChain: readonly DecodedSourceMapOrMissing[],
 	linkMap: (source: Source | Link, map: DecodedSourceMapOrMissing) => Link
 ): CollapsedModuleSource {
-	let source: Source | Link;
-	let originalSources: (Source | null)[];
-	let bottomSourcemap: ExistingDecodedSourceMap | null;
+	if (isOriginalCode(originalSourcemap, sourcemapChain)) {
+		const moduleSource = new Source(id, originalCode);
+		return {
+			bottomSourcemap: null,
+			originalSources: [moduleSource],
+			source: moduleSource
+		};
+	}
 
 	if (originalSourcemap) {
-		const sources = originalSourcemap.sources;
-		const sourcesContent = originalSourcemap.sourcesContent || [];
+		const { sources, sourcesContent, sourceRoot } = originalSourcemap;
 		const directory = dirname(id) || '.';
-		const sourceRoot = originalSourcemap.sourceRoot || '.';
+		const root = sourceRoot || '.';
 
 		// A source whose name is not known is null, and mappings to it are treated as unmapped
 		const baseSources = sources.map((source, index) =>
 			source == null
 				? null
-				: new Source(resolve(directory, sourceRoot, source), sourcesContent[index])
+				: new Source(resolve(directory, root, source), sourcesContent?.[index] ?? null)
 		);
-		source = new Link(originalSourcemap, baseSources);
-		originalSources = baseSources;
-		bottomSourcemap = originalSourcemap;
-	} else {
-		source = new Source(id, originalCode);
-		originalSources = [source];
-		const bottomChainMap = sourcemapChain[0];
-		bottomSourcemap = bottomChainMap && !bottomChainMap.missing ? bottomChainMap : null;
+		return {
+			bottomSourcemap: originalSourcemap,
+			originalSources: baseSources,
+			source: sourcemapChain.reduce(linkMap, new Link(originalSourcemap, baseSources))
+		};
 	}
+
+	const moduleSource = new Source(id, originalCode);
+	const bottomChainMap = sourcemapChain[0];
 	return {
-		bottomSourcemap,
-		originalSources,
-		source: sourcemapChain.reduce(linkMap, source)
+		bottomSourcemap: bottomChainMap && !bottomChainMap.missing ? bottomChainMap : null,
+		originalSources: [moduleSource],
+		source: sourcemapChain.reduce(linkMap, moduleSource)
 	};
 }
 
@@ -266,8 +268,11 @@ export function collapseSourcemaps(
 				linkMap
 			);
 			if (collectOrigins) {
-				if (source instanceof Source) {
-					originBySource.set(source, { module });
+				if (isOriginalCode(module.originalSourcemap, module.sourcemapChain)) {
+					const originalSource = originalSources[0];
+					if (originalSource) {
+						originBySource.set(originalSource, { module });
+					}
 				} else if (bottomSourcemap) {
 					for (const [sourceIndex, originalSource] of originalSources.entries()) {
 						if (originalSource) {
@@ -281,7 +286,8 @@ export function collapseSourcemaps(
 
 	const link = new Link(map, moduleSources);
 	const source = bundleSourcemapChain.reduce(linkMap, link);
-	let { mappings, names, sourceObjects, sources, sourcesContent } = source.traceMappings();
+	const traced = source.traceMappings();
+	let { mappings, names, sources, sourcesContent } = traced;
 
 	if (file) {
 		const directory = dirname(file);
@@ -303,7 +309,9 @@ export function collapseSourcemaps(
 		}),
 		mappings,
 		sourceOrigins: collectOrigins
-			? sourceObjects.map(source => (source === null ? null : (originBySource.get(source) ?? null)))
+			? traced.sourceObjects.map(source =>
+					source === null ? null : (originBySource.get(source) ?? null)
+				)
 			: []
 	};
 }

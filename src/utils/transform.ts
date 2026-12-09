@@ -16,7 +16,7 @@ import type {
 	TransformResult
 } from '../rollup/types';
 import { serializeAst } from './astToBuffer';
-import { collapseSourcemap, suppliesOriginalScopes } from './collapseSourcemaps';
+import { collapseSourcemap, isOriginalCode } from './collapseSourcemaps';
 import { decodedSourcemap } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import {
@@ -55,7 +55,7 @@ export default async function transform(
 
 	// Scopes only reach the bundle for the bottom-most map of a module, so only
 	// maps that can become that map pay for them by default.
-	const getScopesDefault = () => suppliesOriginalScopes(originalSourcemap, sourcemapChain);
+	const getScopesDefault = () => isOriginalCode(originalSourcemap, sourcemapChain);
 	const parse = createParse(getScopesDefault);
 	const parseAndWalk = createParseAndWalk(getScopesDefault, false);
 
