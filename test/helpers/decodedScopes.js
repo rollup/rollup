@@ -1,4 +1,7 @@
 const { decode } = require('@jridgewell/sourcemap-codec');
+const assert = require('node:assert');
+const { existsSync, readFileSync, readdirSync } = require('node:fs');
+const path = require('node:path');
 
 const BASE64_DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -402,8 +405,17 @@ const findScopeProblems = (sourcemap, code) => {
 			}
 		}
 	}
-	for (const [line, segments] of mappings.entries()) {
+	for (const [line, lineSegments] of mappings.entries()) {
+		const segments = [...lineSegments].sort(
+			([firstColumn], [secondColumn]) => firstColumn - secondColumn
+		);
+		let previousColumn = -1;
 		for (const [generatedColumn, sourceIndex, originalLine, originalColumn] of segments) {
+			// The first segment of a generated column wins, as in generateRanges.
+			if (generatedColumn === previousColumn) {
+				continue;
+			}
+			previousColumn = generatedColumn;
 			if (sourceIndex === undefined || originalLine === undefined || originalColumn === undefined) {
 				continue;
 			}
@@ -436,4 +448,52 @@ const findScopeProblems = (sourcemap, code) => {
 	return problems;
 };
 
-module.exports = { decodeScopes, findScopeProblems, flattenScopes, getContainingChain };
+/**
+ * Validates the scopes of every sourcemap in a generated output directory against its
+ * generated file.
+ * @param {string} directory
+ */
+const assertSourcemapScopesInDirectoryAreValid = directory => {
+	for (const entry of readdirSync(directory, { withFileTypes: true })) {
+		const entryPath = path.join(directory, entry.name);
+		if (entry.isDirectory()) {
+			assertSourcemapScopesInDirectoryAreValid(entryPath);
+			continue;
+		}
+		if (!entry.name.endsWith('.map')) {
+			continue;
+		}
+		const sourcemap = JSON.parse(readFileSync(entryPath, 'utf8'));
+		const generatedFilePath = findGeneratedFilePath(entryPath, sourcemap.file);
+		if (!generatedFilePath) {
+			if (sourcemap.ranges || sourcemap.scopes) {
+				assert.fail(`Cannot find the generated file of ${entryPath} that the scopes describe`);
+			}
+			continue;
+		}
+		assert.deepEqual(
+			findScopeProblems(sourcemap, readFileSync(generatedFilePath, 'utf8')),
+			[],
+			`Invalid scopes in ${entryPath}`
+		);
+	}
+};
+
+const findGeneratedFilePath = (mapPath, fileName) => {
+	if (fileName) {
+		const pathFromFile = path.resolve(path.dirname(mapPath), fileName);
+		if (existsSync(pathFromFile)) {
+			return pathFromFile;
+		}
+	}
+	const pathWithoutExtension = mapPath.slice(0, -'.map'.length);
+	return existsSync(pathWithoutExtension) ? pathWithoutExtension : null;
+};
+
+module.exports = {
+	assertSourcemapScopesInDirectoryAreValid,
+	decodeScopes,
+	findScopeProblems,
+	flattenScopes,
+	getContainingChain
+};

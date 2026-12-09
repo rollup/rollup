@@ -1,4 +1,10 @@
 /**
+ * Validates the scopes of every sourcemap in a generated output directory against its
+ * generated file.
+ * @param {string} directory
+ */
+export function assertSourcemapScopesInDirectoryAreValid(directory: string): void;
+/**
  * @param {{ names: string[], ranges?: string[], scopes?: (string | null)[] }} sourcemap
  */
 export function decodeScopes({ names, ranges, scopes }: {
