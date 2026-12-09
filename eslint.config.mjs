@@ -23,6 +23,7 @@ export default tseslint.config(
 			'rust',
 			'.opencode',
 			'test/testHelpers.d.ts',
+			'test/helpers/decodedScopes.d.ts',
 			'test/*/samples/**/*.*',
 			'!test/*/samples/**/_config.js',
 			'!test/*/samples/**/rollup.config.js',

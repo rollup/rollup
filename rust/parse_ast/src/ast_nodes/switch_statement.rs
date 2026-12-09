@@ -2,10 +2,10 @@ use swc_ecma_ast::SwitchStmt;
 
 use crate::convert_ast::converter::ast_constants::{
   NODE_TYPE_ID_SWITCH_STATEMENT, SWITCH_STATEMENT_CASES_OFFSET,
-  SWITCH_STATEMENT_DISCRIMINANT_OFFSET, SWITCH_STATEMENT_RESERVED_BYTES,
-  SWITCH_STATEMENT_SCOPE_OFFSET_OFFSET, TYPE_SWITCH_STATEMENT,
+  SWITCH_STATEMENT_DISCRIMINANT_OFFSET, SWITCH_STATEMENT_RESERVED_BYTES, TYPE_SWITCH_STATEMENT,
 };
-use crate::convert_ast::converter::{AstConverter, ScopeType};
+use crate::convert_ast::converter::scope_constants::SWITCH_STATEMENT_SCOPE;
+use crate::convert_ast::converter::AstConverter;
 
 impl AstConverter<'_> {
   pub(crate) fn store_switch_statement(&mut self, switch_statement: &SwitchStmt) {
@@ -18,10 +18,7 @@ impl AstConverter<'_> {
     );
     self.update_reference_position(end_position + SWITCH_STATEMENT_DISCRIMINANT_OFFSET);
     self.convert_expression(&switch_statement.discriminant);
-    self.push_scope(
-      ScopeType::Block,
-      end_position + SWITCH_STATEMENT_SCOPE_OFFSET_OFFSET,
-    );
+    self.push_scope(&SWITCH_STATEMENT_SCOPE, 0);
     self.convert_item_list(
       &switch_statement.cases,
       end_position + SWITCH_STATEMENT_CASES_OFFSET,

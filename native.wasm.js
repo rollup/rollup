@@ -18,10 +18,20 @@ const toHostByteOrder = result => {
 	return result;
 };
 
-exports.parse = (code, allowReturnOutsideFunction, jsx, collectSourcemapLocations) =>
-	toHostByteOrder(parse(code, allowReturnOutsideFunction, jsx, collectSourcemapLocations));
-exports.parseAsync = async (code, allowReturnOutsideFunction, jsx, collectSourcemapLocations) =>
-	toHostByteOrder(parse(code, allowReturnOutsideFunction, jsx, collectSourcemapLocations));
+exports.parse = (code, allowReturnOutsideFunction, jsx, collectScopes, collectSourcemapLocations) =>
+	toHostByteOrder(
+		parse(code, allowReturnOutsideFunction, jsx, collectScopes, collectSourcemapLocations)
+	);
+exports.parseAsync = async (
+	code,
+	allowReturnOutsideFunction,
+	jsx,
+	collectScopes,
+	collectSourcemapLocations
+) =>
+	toHostByteOrder(
+		parse(code, allowReturnOutsideFunction, jsx, collectScopes, collectSourcemapLocations)
+	);
 exports.parseAndWalk = async (
 	code,
 	allowReturnOutsideFunction,

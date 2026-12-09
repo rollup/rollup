@@ -10,6 +10,7 @@ const {
 	deserializeLazyAst
 } = require('../../dist/parseAst');
 const { rollup } = require('../../dist/rollup');
+const native = require('../../dist/native.js');
 const { assertAstEqual, hasEsBuild, loader } = require('../testHelpers');
 
 describe('parseAst', () => {
@@ -592,6 +593,33 @@ describe('lazy AST parents', () => {
 const AST_REFERENCE_WORD = 1;
 const SOURCEMAP_LOCATIONS_REFERENCE_WORD = 2;
 
+// mirrors BUFFER_SCOPE_POSITIONS_WORD_INDEX in src/utils/bufferInventory.ts
+const SCOPE_POSITIONS_WORD = 4;
+// mirrors SCOPE_PARENT_OFFSET in src/utils/scopeConstants.ts
+const SCOPE_PARENT_OFFSET = 0;
+// mirrors SCOPE_KIND_OFFSET in src/utils/scopeConstants.ts
+const SCOPE_KIND_OFFSET = 1;
+
+const SCOPED_CODE = 'function outer(first) { const inner = () => first; return inner; }';
+
+async function generateScopesWithCorruptedBuffer(code, corruptWords) {
+	const originalParseAndWalk = native.parseAndWalk;
+	let usedStub = false;
+	native.parseAndWalk = async (...parseArguments) => {
+		const buffer = Buffer.from(await originalParseAndWalk(...parseArguments));
+		usedStub = true;
+		corruptWords(new Uint32Array(buffer.buffer, buffer.byteOffset, buffer.byteLength >> 2));
+		return buffer;
+	};
+	try {
+		const { codeEditor } = await parseAndWalk(code, {}, { codeEditor: { scopes: true } });
+		assert.ok(usedStub, 'the parseAndWalk stub was not used');
+		return codeEditor.generateMap();
+	} finally {
+		native.parseAndWalk = originalParseAndWalk;
+	}
+}
+
 async function assertRejectsCorruptedCachedBuffer(corruptWords) {
 	const files = { 'main.js': 'export const main = 2;' };
 	const firstBundle = await rollup({ input: 'main.js', plugins: [loader(files)] });
@@ -725,6 +753,50 @@ describe('AST buffer validation', () => {
 			words[SOURCEMAP_LOCATIONS_REFERENCE_WORD] = 0;
 			return 'the sourcemap locations section is missing';
 		});
+	});
+
+	it('decodes the scopes of a buffer that is not corrupted', async () => {
+		const map = await generateScopesWithCorruptedBuffer(SCOPED_CODE, () => {});
+		assert.equal(map.scopes.length, 1);
+		assert.ok(map.scopes[0]);
+	});
+
+	it('rejects a buffer whose scope positions section reference is missing', async () => {
+		await assert.rejects(
+			generateScopesWithCorruptedBuffer(SCOPED_CODE, words => {
+				words[SCOPE_POSITIONS_WORD] = 0;
+			}),
+			/the scope positions section is missing/u
+		);
+	});
+
+	it('rejects a buffer with an empty scope positions section', async () => {
+		await assert.rejects(
+			generateScopesWithCorruptedBuffer(SCOPED_CODE, words => {
+				words[words[SCOPE_POSITIONS_WORD]] = 0;
+			}),
+			/the scope positions section is empty/u
+		);
+	});
+
+	it('rejects a buffer whose innermost scope record has an unknown kind', async () => {
+		await assert.rejects(
+			generateScopesWithCorruptedBuffer(SCOPED_CODE, words => {
+				const innermostScopePosition = words[words[SCOPE_POSITIONS_WORD] + 1];
+				words[innermostScopePosition + SCOPE_KIND_OFFSET] = 0xffff_ffff;
+			}),
+			/unknown scope kind 4294967295/u
+		);
+	});
+
+	it('rejects a buffer whose innermost scope record names a parent that is not recorded', async () => {
+		await assert.rejects(
+			generateScopesWithCorruptedBuffer(SCOPED_CODE, words => {
+				const innermostScopePosition = words[words[SCOPE_POSITIONS_WORD] + 1];
+				words[innermostScopePosition + SCOPE_PARENT_OFFSET] = 0;
+			}),
+			/is not recorded before its parent 0/u
+		);
 	});
 });
 

@@ -1,32 +1,30 @@
 {
-  "extends": "./tsconfig.base.json",
-  "compilerOptions": {
-    "checkJs": true
-  },
-  "include": [
-    "./testHelpers.js"
-  ],
-  "references": [
-    {
-      "path": "./browser"
-    },
-    {
-      "path": "./chunking-form"
-    },
-    {
-      "path": "./file-hashes"
-    },
-    {
-      "path": "./form"
-    },
-    {
-      "path": "./function"
-    },
-    {
-      "path": "./parse-and-walk"
-    },
-    {
-      "path": "./sourcemaps"
-    }
-  ]
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"checkJs": true
+	},
+	"include": ["./testHelpers.js", "./helpers/decodedScopes.js"],
+	"references": [
+		{
+			"path": "./browser"
+		},
+		{
+			"path": "./chunking-form"
+		},
+		{
+			"path": "./file-hashes"
+		},
+		{
+			"path": "./form"
+		},
+		{
+			"path": "./function"
+		},
+		{
+			"path": "./parse-and-walk"
+		},
+		{
+			"path": "./sourcemaps"
+		}
+	]
 }

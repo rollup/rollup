@@ -78,6 +78,7 @@ pub fn parse<'env>(
   code: String,
   allow_return_outside_function: bool,
   jsx: bool,
+  collect_scopes: bool,
   collect_sourcemap_locations: bool,
 ) -> Result<BufferSlice<'env>> {
   BufferSlice::from_data(
@@ -87,7 +88,7 @@ pub fn parse<'env>(
       allow_return_outside_function,
       jsx,
       None,
-      false,
+      collect_scopes,
       collect_sourcemap_locations,
     ),
   )
@@ -98,13 +99,14 @@ pub fn parse_async(
   code: String,
   allow_return_outside_function: bool,
   jsx: bool,
+  collect_scopes: bool,
   collect_sourcemap_locations: bool,
 ) -> AsyncTask<ParseTask> {
   AsyncTask::new(ParseTask {
     code,
     allow_return_outside_function,
     jsx,
-    collect_scopes: false,
+    collect_scopes,
     collect_sourcemap_locations,
   })
 }

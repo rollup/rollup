@@ -4,10 +4,10 @@ use crate::convert_ast::annotations::AnnotationKind;
 use crate::convert_ast::converter::ast_constants::{
   ARROW_FUNCTION_EXPRESSION_ANNOTATIONS_OFFSET, ARROW_FUNCTION_EXPRESSION_BODY_OFFSET,
   ARROW_FUNCTION_EXPRESSION_PARAMS_OFFSET, ARROW_FUNCTION_EXPRESSION_RESERVED_BYTES,
-  ARROW_FUNCTION_EXPRESSION_SCOPE_OFFSET_OFFSET, NODE_TYPE_ID_ARROW_FUNCTION_EXPRESSION,
-  TYPE_ARROW_FUNCTION_EXPRESSION,
+  NODE_TYPE_ID_ARROW_FUNCTION_EXPRESSION, TYPE_ARROW_FUNCTION_EXPRESSION,
 };
-use crate::convert_ast::converter::{convert_annotation, AstConverter, DeclarationKind, ScopeType};
+use crate::convert_ast::converter::scope_constants::ARROW_FUNCTION_EXPRESSION_SCOPE;
+use crate::convert_ast::converter::{convert_annotation, AstConverter, DeclarationKind};
 use crate::store_arrow_function_expression_flags;
 
 impl AstConverter<'_> {
@@ -19,10 +19,7 @@ impl AstConverter<'_> {
       ARROW_FUNCTION_EXPRESSION_RESERVED_BYTES,
       false,
     );
-    self.push_scope(
-      ScopeType::Function,
-      end_position + ARROW_FUNCTION_EXPRESSION_SCOPE_OFFSET_OFFSET,
-    );
+    self.push_scope(&ARROW_FUNCTION_EXPRESSION_SCOPE, 0);
     // annotations
     let annotations = self
       .index_converter

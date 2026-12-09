@@ -50,6 +50,7 @@ import {
 } from './utils/moduleId';
 import { deserializeLazyAst } from './utils/parseAst';
 import { isAbsolute, isRelative, resolve } from './utils/path';
+import { replaceLoadContext } from './utils/PluginContext';
 import type { PluginDriver } from './utils/PluginDriver';
 import relativeId from './utils/relativeId';
 import { resolveId, withDefaultResolvedBy } from './utils/resolveId';
@@ -832,10 +833,11 @@ export class ModuleLoader {
 	): Promise<SourceDescription> {
 		let source: LoadResult;
 		try {
-			source = await this.pluginDriver.hookFirst('load', [
-				id,
-				{ attributes: module.info.attributes, rawId: module.info.rawId }
-			]);
+			source = await this.pluginDriver.hookFirst(
+				'load',
+				[id, { attributes: module.info.attributes, rawId: module.info.rawId }],
+				replaceLoadContext
+			);
 			if (source === null) {
 				this.graph.watchFiles[module.info.rawId] = true;
 				source = await this.options.fs.readFile(module.info.rawId, { encoding: 'utf8' });

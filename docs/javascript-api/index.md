@@ -242,6 +242,7 @@ const outputOptions = {
 	sourcemapFileNames,
 	sourcemapIgnoreList,
 	sourcemapPathTransform,
+	sourcemapScopes,
 	validate,
 
 	// danger zone
@@ -505,6 +506,8 @@ assert.deepEqual(map.sources, ['main.js']);
 
 All editing methods such as `overwrite`, `remove`, `appendLeft` or `prependRight` refer to positions in the original code and return the editor for chaining. The generated map contains mappings for the start and end of the nodes in unedited code, so the unedited parts of the code are mapped at the granularity of AST nodes.
 
+Unlike [`this.parse`](../plugin-development/index.md#this-parse), which adds sourcemap scopes whenever its map can become the bottom-most map of a module, editors created by the standalone parsers do not include them by default: a standalone parse cannot know whether its map will be consumed by a bundle. Pass `{ codeEditor: { scopes: true } }` to add them. When they contain scopes, they also contain `ranges` derived from the edited code; Rollup ignores those `ranges` if the map is returned from a plugin hook.
+
 See [Working with ASTs](../plugin-development/index.md#working-with-asts) in the plugin development documentation for details about lazy ASTs and parent links.
 
 ## Walking the AST efficiently
@@ -528,7 +531,7 @@ await parseAndWalk('const x = 1; function foo() { return x + 1; }', {
 // Found identifier: x
 ```
 
-The function is asynchronous and parses and prepares walking information in a different thread in non-WASM builds of Rollup. It accepts the same options as `parseAst` (`allowReturnOutsideFunction`, `codeEditor`, `jsx`), plus an additional `collectScopes` option: when set to `true`, each visitor receives a `scope` object on its `api` argument that can determine whether a name is declared in the current scope chain. When `codeEditor` is `true`, each visitor can edit the code via `api.codeEditor`, and the promise resolves to an object containing the same `codeEditor`. When using TypeScript, you get full type support for each AST node type based on the visitor key.
+The function is asynchronous and parses and prepares walking information in a different thread in non-WASM builds of Rollup. It accepts the same options as `parseAst` (`allowReturnOutsideFunction`, `codeEditor`, `jsx`), plus an additional `collectScopes` option: when set to `true`, each visitor receives a `scope` object on its `api` argument that describes the scope the node lives in, including its kind, name, position and declared names, and that can determine whether a name is declared in the current scope chain. When `codeEditor` is `true` or a `CodeEditorOptions` object, each visitor can edit the code via `api.codeEditor`, and the promise resolves to an object containing the same `codeEditor`. When using TypeScript, you get full type support for each AST node type based on the visitor key.
 
 For detailed information about visitor handlers, controlling child node traversal, scope collection, and usage within plugins, see [`this.parseAndWalk`](../plugin-development/index.md#this-parseandwalk) in the plugin development documentation.
 

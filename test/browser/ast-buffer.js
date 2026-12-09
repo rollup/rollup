@@ -23,7 +23,13 @@ const FORMAT_VERSION_WORD = 0;
 const AST_WORD = 1;
 const SOURCEMAP_LOCATIONS_WORD = 2;
 const WALKING_INFO_WORD = 3;
-const INVENTORY_WORD_COUNT = 4;
+const SCOPE_POSITIONS_WORD = 4;
+const INVENTORY_WORD_COUNT = 5;
+
+// mirrors SCOPE_NODE_FIELDS in scripts/ast-types.ts
+const SCOPE_PARENT_OFFSET = 0;
+const SCOPE_START_OFFSET = 2;
+const SCOPE_END_OFFSET = 3;
 
 describe('ast buffer', () => {
 	// Node type codes are positional in scripts/ast-types.ts, where Program is
@@ -36,6 +42,19 @@ describe('ast buffer', () => {
 		'const string = "héllo, wörld", template = `${string} ✓`;',
 		'const regexp = /[a-z]+/giu;',
 		'export default /* @__PURE__ */ Object.freeze({ value, string, regexp });'
+	].join('\n');
+
+	// Scope records are part of the buffer, so the code covers the constructs that
+	// record or clip a scope.
+	const scopedCode = [
+		'class Example { static { const value = 1; } method(parameter) { return () => parameter; } }',
+		'function outer(first) { { const block = first; } try { throw first; } catch (error) { return error; } }',
+		'for (const item of []) { console.log(item); }',
+		'switch (outer(1)) { case 1: { break; } default: break; }',
+		'@decorate class Decorated { static field = 1; }',
+		'const expression = function named(parameter) { var hoisted; return () => parameter + hoisted; };',
+		'for (const key in {}) { console.log(key); }',
+		'for (let index = 0; index < 1; index++) { console.log(index); }'
 	].join('\n');
 
 	let wasm;
@@ -56,18 +75,24 @@ describe('ast buffer', () => {
 			);
 		};
 		assertBuffersMatch(
-			parse(parsedCode, false, false, false),
-			native.parse(parsedCode, false, false, false),
+			parse(parsedCode, false, false, false, false),
+			native.parse(parsedCode, false, false, false, false),
 			'a parse without sourcemap locations'
 		);
 		assertBuffersMatch(
-			parse(parsedCode, false, false, true),
-			native.parse(parsedCode, false, false, true),
+			parse(parsedCode, false, false, false, true),
+			native.parse(parsedCode, false, false, false, true),
 			'a parse with sourcemap locations'
 		);
+
 		assertBuffersMatch(
-			parse('const x = ;', false, false, false),
-			native.parse('const x = ;', false, false, false),
+			parse(scopedCode, false, false, true, true),
+			native.parse(scopedCode, false, false, true, true),
+			'a parse with scopes'
+		);
+		assertBuffersMatch(
+			parse('const x = ;', false, false, false, false),
+			native.parse('const x = ;', false, false, false, false),
 			'a parse error'
 		);
 		assertBuffersMatch(
@@ -92,10 +117,16 @@ describe('ast buffer', () => {
 			await native.parseAndWalk(parsedCode, false, false, WALKED_NODES_BITSET, true, true),
 			'a walk with sourcemap locations'
 		);
+
+		assertBuffersMatch(
+			parseAndWalkSync(scopedCode, false, false, WALKED_NODES_BITSET, true, true),
+			await native.parseAndWalk(scopedCode, false, false, WALKED_NODES_BITSET, true, true),
+			'a walk with scopes'
+		);
 	});
 
 	it('writes the buffer inventory and its sections', async () => {
-		const plainWords = toWords(native.parse(parsedCode, false, false, false));
+		const plainWords = toWords(native.parse(parsedCode, false, false, false, false));
 		assert.strictEqual(
 			plainWords[AST_WORD],
 			INVENTORY_WORD_COUNT,
@@ -107,8 +138,9 @@ describe('ast buffer', () => {
 			'sourcemap locations are only referenced when they are collected'
 		);
 		assert.strictEqual(plainWords[WALKING_INFO_WORD], 0, 'a parse buffer has no walking info');
+		assert.strictEqual(plainWords[SCOPE_POSITIONS_WORD], 0, 'a parse buffer has no scopes');
 
-		const locationWords = toWords(native.parse(parsedCode, false, false, true));
+		const locationWords = toWords(native.parse(parsedCode, false, false, false, true));
 		const sourcemapLocationsPosition = locationWords[SOURCEMAP_LOCATIONS_WORD];
 		assert.notStrictEqual(
 			sourcemapLocationsPosition,
@@ -138,6 +170,25 @@ describe('ast buffer', () => {
 			walkWords[SOURCEMAP_LOCATIONS_WORD],
 			0,
 			'a walk without collected locations has no sourcemap section'
+		);
+		const scopeSection = walkWords[SCOPE_POSITIONS_WORD];
+		assert.notStrictEqual(scopeSection, 0, 'a walk can also collect scopes');
+		assert.strictEqual(walkWords[scopeSection], 1, 'the module scope is the only scope');
+		const scopePosition = walkWords[scopeSection + 1];
+		assert.strictEqual(
+			walkWords[scopePosition + SCOPE_PARENT_OFFSET],
+			0,
+			'the module scope has no parent'
+		);
+		assert.strictEqual(
+			walkWords[scopePosition + SCOPE_START_OFFSET],
+			0,
+			'the module scope starts at the start of the code'
+		);
+		assert.strictEqual(
+			walkWords[scopePosition + SCOPE_END_OFFSET],
+			parsedCode.length,
+			'the module scope ends at the end of the code'
 		);
 		const walkingInfoPosition = walkWords[WALKING_INFO_WORD];
 		assert.notStrictEqual(
@@ -172,6 +223,11 @@ describe('ast buffer', () => {
 			0,
 			'the walking info section is empty when no node type is selected'
 		);
+		assert.strictEqual(
+			emptyWalkWords[SCOPE_POSITIONS_WORD],
+			0,
+			'a walk without collected scopes has no scope section'
+		);
 
 		const walkLocationWords = toWords(
 			await native.parseAndWalk(parsedCode, false, false, WALKED_NODES_BITSET, true, true)
@@ -200,8 +256,13 @@ describe('ast buffer', () => {
 			WALKING_ENTRY_WORDS,
 			'the walking info section keeps its entry'
 		);
+		const walkLocationScopeSection = walkLocationWords[SCOPE_POSITIONS_WORD];
+		assert.ok(
+			walkInfoSection < walkLocationScopeSection,
+			'sections are appended in inventory order'
+		);
 
-		const errorWords = toWords(native.parse('const x = ;', false, false, false));
+		const errorWords = toWords(native.parse('const x = ;', false, false, false, false));
 		assert.strictEqual(
 			errorWords[AST_WORD],
 			INVENTORY_WORD_COUNT,
@@ -213,6 +274,7 @@ describe('ast buffer', () => {
 			'an error buffer has no sourcemap locations'
 		);
 		assert.strictEqual(errorWords[WALKING_INFO_WORD], 0, 'an error buffer has no walking info');
+		assert.strictEqual(errorWords[SCOPE_POSITIONS_WORD], 0, 'an error buffer has no scopes');
 	});
 
 	it('passes matching identifiers to walk visitors', async () => {
@@ -282,7 +344,7 @@ describe('ast buffer', () => {
 				type: 'Program'
 			})
 		);
-		const nativeWords = toWords(native.parse('x;', false, false, false));
+		const nativeWords = toWords(native.parse('x;', false, false, false, false));
 		const rootPosition = words[AST_WORD];
 		assert.strictEqual(
 			rootPosition,

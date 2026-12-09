@@ -59,6 +59,7 @@ module.exports = defineTest({
 						sourcemap: false,
 						sourcemapDebugIds: false,
 						sourcemapExcludeSources: false,
+						sourcemapScopes: true,
 						strict: true,
 						systemNullSetters: true,
 						validate: false,

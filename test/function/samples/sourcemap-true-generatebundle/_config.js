@@ -24,7 +24,7 @@ module.exports = main;
 						needsCodeReference: false,
 						originalFileNames: [],
 						source:
-							'{"version":3,"file":"main.js","sources":["main.js"],"sourcesContent":["export default 42;\\n"],"names":[],"mappings":";;AAAA,WAAe,EAAE;;"}',
+							'{"version":3,"file":"main.js","sources":["main.js"],"sourcesContent":["export default 42;\\n"],"names":["module"],"mappings":";;AAAA,WAAe,EAAE;;","ranges":["EDCAAA,FO"],"scopes":["BCAAA,CBA"]}',
 						type: 'asset'
 					});
 				}

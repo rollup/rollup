@@ -2,9 +2,10 @@ use swc_ecma_ast::CatchClause;
 
 use crate::convert_ast::converter::ast_constants::{
   CATCH_CLAUSE_BODY_OFFSET, CATCH_CLAUSE_PARAM_OFFSET, CATCH_CLAUSE_RESERVED_BYTES,
-  CATCH_CLAUSE_SCOPE_OFFSET_OFFSET, NODE_TYPE_ID_CATCH_CLAUSE, TYPE_CATCH_CLAUSE,
+  NODE_TYPE_ID_CATCH_CLAUSE, TYPE_CATCH_CLAUSE,
 };
-use crate::convert_ast::converter::{AstConverter, DeclarationKind, ScopeType};
+use crate::convert_ast::converter::scope_constants::CATCH_CLAUSE_SCOPE;
+use crate::convert_ast::converter::{AstConverter, DeclarationKind};
 
 impl AstConverter<'_> {
   pub(crate) fn store_catch_clause(&mut self, catch_clause: &CatchClause) {
@@ -15,10 +16,7 @@ impl AstConverter<'_> {
       CATCH_CLAUSE_RESERVED_BYTES,
       false,
     );
-    self.push_scope(
-      ScopeType::Catch,
-      end_position + CATCH_CLAUSE_SCOPE_OFFSET_OFFSET,
-    );
+    self.push_scope(&CATCH_CLAUSE_SCOPE, 0);
     // param
     if let Some(pattern) = catch_clause.param.as_ref() {
       self.update_reference_position(end_position + CATCH_CLAUSE_PARAM_OFFSET);

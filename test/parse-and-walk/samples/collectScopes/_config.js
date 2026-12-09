@@ -128,7 +128,15 @@ module.exports = defineTest({
 			['hoistingHost', 1888, true],
 			['hoistingHost', 1888, true],
 			['outer', 1902, true],
-			['outer', 1902, true]
+			['outer', 1902, true],
+			// a class static block is a var scope: its var is visible inside the
+			// static block, but neither in a sibling method nor at module level.
+			['StaticBlockVarScope', 2058, true],
+			['staticBlockVar', 2096, true],
+			['staticBlockVar', 2114, true],
+			['method', 2135, false],
+			['staticBlockVar', 2148, false],
+			['staticBlockVar', 2170, false]
 		]);
 	}
 });
