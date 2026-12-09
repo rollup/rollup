@@ -1,5 +1,5 @@
 import type MagicString from 'magic-string';
-import type { RenderOptions } from '../../utils/renderHelpers';
+import { findFirstOccurrenceOutsideComment, type RenderOptions } from '../../utils/renderHelpers';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import { type HasEffectsContext, type InclusionContext } from '../ExecutionContext';
 import TrackingScope from '../scopes/TrackingScope';
@@ -91,8 +91,21 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 		const includesIfElse = this.test.included;
 		const noTreeshake = !this.scope.context.options.treeshake;
 		if (!noTreeshake && includesIfElse && testValue === false && this.alternate === null) {
-			code.remove(this.start, this.test.start);
-			code.overwrite(this.test.end, this.end, ';');
+			const openingParen = findFirstOccurrenceOutsideComment(code.original, '(', this.start);
+			const testSuffix = code.original.slice(this.test.end, this.consequent.start);
+			let closingParen = findFirstOccurrenceOutsideComment(testSuffix, ')');
+			let nextClosingParen: number;
+			while (
+				(nextClosingParen = findFirstOccurrenceOutsideComment(
+					testSuffix,
+					')',
+					closingParen + 1
+				)) !== -1
+			) {
+				closingParen = nextClosingParen;
+			}
+			code.remove(this.start, openingParen + 1);
+			code.overwrite(this.test.end + closingParen, this.end, ';');
 			this.test.render(code, options, {
 				renderedParentType: NodeType.ExpressionStatement,
 				renderedSurroundingElement: NodeType.ExpressionStatement

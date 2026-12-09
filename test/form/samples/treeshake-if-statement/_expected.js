@@ -8,6 +8,6 @@ if (typeof parseInt === 'function' ?? 'a' === 'a') {
 
 !(unknownGlobal ? 'asdf' : true);
 
-unknownGlobal ? 0 : false;
+unknownGlobal;
 
 !(unknownGlobal ? 'a' === 'a' : true);
