@@ -10,7 +10,14 @@ const decodeValues = text => {
 		let shift = 0;
 		let digit;
 		do {
-			digit = BASE64_DIGITS.indexOf(text[position++]);
+			if (position === text.length) {
+				throw new Error(`Cannot decode the incomplete base64 VLQ "${text}".`);
+			}
+			const character = text[position++];
+			digit = BASE64_DIGITS.indexOf(character);
+			if (digit === -1) {
+				throw new Error(`Cannot decode the value "${character}" from the base64 VLQ "${text}".`);
+			}
 			result += (digit & 31) * 2 ** shift;
 			shift += 5;
 		} while (digit & 32);
@@ -27,6 +34,14 @@ const advancePosition = (state, values, hasLine) => {
 	const columnIncrement = values.shift();
 	state.column = lineIncrement === 0 ? state.column + columnIncrement : columnIncrement;
 	return { column: state.column, line: state.line };
+};
+
+const getOpenScope = (openScopes, item) => {
+	const scope = openScopes[openScopes.length - 1];
+	if (!scope) {
+		throw new Error(`Cannot decode the original scope item "${item}" without a scope start.`);
+	}
+	return scope;
 };
 
 const decodeOriginalScopes = scopesString => {
@@ -67,27 +82,44 @@ const decodeOriginalScopes = scopesString => {
 			}
 			openScopes.push(scope);
 		} else if (tag === 'C') {
-			openScopes.pop().end = advancePosition(positionState, values, true);
+			const scope = getOpenScope(openScopes, item);
+			openScopes.pop();
+			scope.end = advancePosition(positionState, values, true);
 		} else if (tag === 'D') {
 			const variables = [];
 			for (const value of values) {
 				indexes.variables += toSigned(value);
 				variables.push(indexes.variables);
 			}
-			openScopes[openScopes.length - 1].variables = variables;
+			getOpenScope(openScopes, item).variables = variables;
 		} else {
 			throw new Error(`Unknown original scope item "${tag}".`);
 		}
 	}
+	if (openScopes.length > 0) {
+		throw new Error(
+			`Cannot decode the original scopes: a scope is not closed in "${scopesString}".`
+		);
+	}
 	return rootScopes;
 };
 
+const getOpenRange = (openRanges, item) => {
+	const range = openRanges[openRanges.length - 1];
+	if (!range) {
+		throw new Error(`Cannot decode the generated range item "${item}" without a range start.`);
+	}
+	return range;
+};
+
 const decodeGeneratedRanges = rangesStrings => {
-	const positionState = { column: 0, line: 0 };
-	const definition = { scope: 0, source: 0 };
 	const rootRanges = [];
-	const openRanges = [];
+	// Every string of the ranges array is decoded on its own: the position state restarts at
+	// its beginning, as pinned by the sibling-ranges-2 conformance fixture.
 	for (const rangesString of rangesStrings) {
+		const positionState = { column: 0, line: 0 };
+		const definition = { scope: 0, source: 0 };
+		const openRanges = [];
 		for (const item of rangesString.split(',')) {
 			const tag = item[0];
 			const values = decodeValues(item.slice(1));
@@ -117,12 +149,19 @@ const decodeGeneratedRanges = rangesStrings => {
 				}
 				openRanges.push(range);
 			} else if (tag === 'F') {
-				openRanges.pop().end = advancePosition(positionState, values, values.length === 2);
+				const range = getOpenRange(openRanges, item);
+				openRanges.pop();
+				range.end = advancePosition(positionState, values, values.length === 2);
 			} else if (tag === 'G') {
-				openRanges[openRanges.length - 1].bindings = values;
+				getOpenRange(openRanges, item).bindings = values;
 			} else {
 				throw new Error(`Unknown generated range item "${tag}".`);
 			}
+		}
+		if (openRanges.length > 0) {
+			throw new Error(
+				`Cannot decode the generated ranges: a range is not closed in "${rangesString}".`
+			);
 		}
 	}
 	return rootRanges;
@@ -179,6 +218,14 @@ const formatPosition = ({ column, line }) => `${line + 1}:${column}`;
 const isBeforeOrEqual = (position, other) =>
 	position.line < other.line || (position.line === other.line && position.column <= other.column);
 
+const isNameIndex = (index, names) =>
+	Number.isSafeInteger(index) && index >= 0 && index < names.length;
+
+const matchesIdentifier = (code, name) =>
+	new RegExp(`(?<![\\w$])${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\w$])`, 'u').test(
+		code
+	);
+
 const startsWithChain = (chain, prefix) =>
 	prefix.length <= chain.length && prefix.every((node, index) => chain[index] === node);
 
@@ -225,77 +272,119 @@ const getBindings = (sourcemap, range) =>
 	(range.bindings ?? []).map(index => sourcemap.names[index - 1] ?? null);
 
 const findScopeProblems = (sourcemap, code) => {
-	const decoded = decodeScopes(sourcemap);
+	let decoded;
+	try {
+		decoded = decodeScopes(sourcemap);
+	} catch (error) {
+		return [`the scopes of the sourcemap cannot be decoded: ${error.message}`];
+	}
 	if (!decoded) {
 		return [];
 	}
 	const problems = [];
+	const names = sourcemap.names ?? [];
 	const flattenedScopes = decoded.originalScopes.map(flattenScopes);
-	for (const [sourceIndex, rootScopes] of decoded.originalScopes.entries()) {
-		checkStructure(rootScopes, `original scope of ${sourcemap.sources[sourceIndex]}`, problems);
+	const mappings = decode(sourcemap.mappings);
+	const mappedLines = [];
+	for (const [line, segments] of mappings.entries()) {
+		if (segments.length > 0) {
+			mappedLines.push(line);
+		}
 	}
-	checkStructure(decoded.generatedRanges, 'generated range', problems);
-	for (const range of flattenScopes(decoded.generatedRanges)) {
-		const definitionSource = range.definition && flattenedScopes[range.definition.source];
-		const definition = definitionSource?.[range.definition.scope];
-		const stackFrameType = range.stackFrameType ?? 'none';
-		if (!definition) {
-			if (range.definition) {
-				problems.push(
-					`generated range at ${formatPosition(range.start)} references a scope that does not exist`
-				);
-			} else if (stackFrameType !== 'none') {
-				problems.push(
-					`generated range at ${formatPosition(range.start)} is a "${stackFrameType}" stack frame without a definition`
-				);
-			}
-			continue;
-		}
-		if (stackFrameType === 'hidden') {
-			problems.push(
-				`generated range at ${formatPosition(range.start)} is hidden although Rollup never outlines code`
-			);
-		} else if ((stackFrameType === 'original') !== definition.isStackFrame) {
-			problems.push(
-				`generated range at ${formatPosition(range.start)} has stack frame type "${stackFrameType}" but its original scope ${definition.isStackFrame ? 'is' : 'is not'} a stack frame`
-			);
-		}
-		for (const index of range.bindings ?? []) {
-			if (index > sourcemap.names.length) {
-				problems.push(
-					`generated range at ${formatPosition(range.start)} has the binding index ${index} outside the names array`
-				);
-			}
-		}
-		const bindings = getBindings(sourcemap, range);
-		if (bindings.length !== definition.variables.length) {
-			problems.push(
-				`generated range at ${formatPosition(range.start)} has ${bindings.length} bindings for ${definition.variables.length} variables`
-			);
-		}
-		if (code) {
-			for (const binding of bindings) {
-				if (binding !== null && !code.includes(binding)) {
+	const rangesCount = sourcemap.ranges?.length ?? 0;
+	if (rangesCount > 1) {
+		problems.push(`Rollup encodes all generated ranges in one string but found ${rangesCount}`);
+	}
+	for (const [sourceIndex, rootScopes] of decoded.originalScopes.entries()) {
+		const label = `original scope of ${sourcemap.sources[sourceIndex]}`;
+		checkStructure(rootScopes, label, problems);
+		for (const scope of flattenedScopes[sourceIndex]) {
+			const description = `${label} at ${formatPosition(scope.start)}`;
+			for (const [indexKind, index] of [
+				['name', scope.name],
+				['kind', scope.kind],
+				...scope.variables.map(variableIndex => ['variable', variableIndex])
+			]) {
+				if (index !== null && !isNameIndex(index, names)) {
 					problems.push(
-						`generated range at ${formatPosition(range.start)} binds "${binding}" which does not occur in the code`
+						`${description} has the ${indexKind} index ${index} outside the names array`
 					);
 				}
 			}
 		}
 	}
-	const mappings = decode(sourcemap.mappings);
-	if (code) {
+	checkStructure(decoded.generatedRanges, 'generated range', problems);
+	const codeLines = code ? code.split('\n') : null;
+	const lastMappedLine = mappedLines[mappedLines.length - 1];
+	const lastMappedColumn =
+		lastMappedLine === undefined
+			? 0
+			: Math.max(...mappings[lastMappedLine].map(([column]) => column));
+	for (const range of flattenScopes(decoded.generatedRanges)) {
+		const description = `generated range at ${formatPosition(range.start)}`;
+		if (codeLines) {
+			const lineLength = codeLines[range.end.line]?.length;
+			if (lineLength === undefined) {
+				problems.push(
+					`${description} ends at ${formatPosition(range.end)} beyond the last line of the code`
+				);
+			} else {
+				// The last ranges are closed at the end of the last mapped line or after its last
+				// segment when that segment points beyond the end of the line.
+				const allowedEnd =
+					range.end.line === lastMappedLine
+						? Math.max(lineLength, lastMappedColumn + 1)
+						: lineLength;
+				if (range.end.column > allowedEnd) {
+					problems.push(
+						`${description} ends at ${formatPosition(range.end)} beyond the end of its generated line, which has ${lineLength} characters`
+					);
+				}
+			}
+		}
+		const definitionSource = range.definition && flattenedScopes[range.definition.source];
+		const definition = definitionSource?.[range.definition.scope];
+		const stackFrameType = range.stackFrameType ?? 'none';
+		if (!definition) {
+			if (range.definition) {
+				problems.push(`${description} references a scope that does not exist`);
+			} else if (stackFrameType !== 'none') {
+				problems.push(`${description} is a "${stackFrameType}" stack frame without a definition`);
+			}
+			continue;
+		}
+		if (stackFrameType === 'hidden') {
+			problems.push(`${description} is hidden although Rollup never outlines code`);
+		} else if ((stackFrameType === 'original') !== definition.isStackFrame) {
+			problems.push(
+				`${description} has stack frame type "${stackFrameType}" but its original scope ${definition.isStackFrame ? 'is' : 'is not'} a stack frame`
+			);
+		}
+		for (const index of range.bindings ?? []) {
+			if (index > names.length) {
+				problems.push(`${description} has the binding index ${index} outside the names array`);
+			}
+		}
+		const bindings = getBindings(sourcemap, range);
+		if (bindings.length !== definition.variables.length) {
+			problems.push(
+				`${description} has ${bindings.length} bindings for ${definition.variables.length} variables`
+			);
+		}
+		if (code) {
+			for (const binding of bindings) {
+				if (binding !== null && !matchesIdentifier(code, binding)) {
+					problems.push(`${description} binds "${binding}" which does not occur in the code`);
+				}
+			}
+		}
+	}
+	if (codeLines) {
 		// Code without any segment has no original position, so a generated range may only cover
 		// it when the mapped code around it belongs to the same scopes, which is the case for
 		// lines a plugin inserted inside a function. Blank lines are allowed to stay covered so
 		// that ranges are not fragmented.
-		const mappedLines = [];
-		for (const [line, segments] of mappings.entries()) {
-			if (segments.length > 0) {
-				mappedLines.push(line);
-			}
-		}
-		for (const [line, text] of code.split('\n').entries()) {
+		for (const [line, text] of codeLines.entries()) {
 			if (text.trim() === '' || (mappings[line] ?? []).length > 0) {
 				continue;
 			}
