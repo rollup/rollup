@@ -85,7 +85,7 @@ import {
 	logSyntheticNamedExportsNeedNamespaceExport
 } from './utils/logs';
 import { generateIdByRawIdAndAttributes } from './utils/moduleId';
-import { getModuleScopes } from './utils/moduleScopes';
+import { getModuleScopes, type PositionedScopeVariable } from './utils/moduleScopes';
 import { deserializeLazyAst } from './utils/parseAst';
 import {
 	doAttributesDiffer,
@@ -95,7 +95,7 @@ import {
 import { basename, extname } from './utils/path';
 import type { PureFunctions } from './utils/pureFunctions';
 import type { RenderOptions } from './utils/renderHelpers';
-import type { ScopeDescription, ScopeVariable } from './utils/scopeDescriptions';
+import type { ScopeDescription } from './utils/scopeDescriptions';
 import { timeEnd, timeStart } from './utils/timers';
 import { markModuleAndImpureDependenciesAsExecuted } from './utils/traverseStaticDependencies';
 import { MISSING_EXPORT_SHIM_VARIABLE } from './utils/variableNames';
@@ -882,11 +882,15 @@ export default class Module {
 		return this.scopeDescription;
 	}
 
-	private getImportedScopeVariables(): ScopeVariable[] {
-		return Array.from(this.importDescriptions, ([name, { module, name: importedName }]) => ({
-			name,
-			variable: module.getVariableForExportName(importedName, { importChain: [this.id] })[0]
-		}));
+	private getImportedScopeVariables(): PositionedScopeVariable[] {
+		return Array.from(
+			this.importDescriptions,
+			([name, { module, name: importedName, start: position }]) => ({
+				name,
+				position,
+				variable: module.getVariableForExportName(importedName, { importChain: [this.id] })[0]
+			})
+		);
 	}
 
 	render(options: RenderOptions): {

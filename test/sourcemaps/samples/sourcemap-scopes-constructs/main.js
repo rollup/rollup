@@ -1,3 +1,7 @@
+import { externalValue } from 'external-value';
+
+var moduleVar = 'module';
+
 const counters = { value: 0 };
 
 class Counter {
@@ -79,5 +83,46 @@ export class StaticBlockSeparateVars {
 		this.second = separate;
 	}
 }
+
+export const arrowWithDefault = (first = 1) => {
+	const inBody = first + 1;
+	return inBody;
+};
+
+export const factorial = function multiply(value) {
+	return value > 1 ? value * multiply(value - 1) : 1;
+};
+
+function decorate(value) {
+	return value;
+}
+
+@decorate
+export class Decorated {
+	@decorate
+	method() {
+		return externalValue + moduleVar;
+	}
+}
+
+export function readModuleVars() {
+	return moduleVar + lateModuleVar;
+}
+
+var lateModuleVar = 'late';
+
+export const shadowedName = function shadow(parameter, shadow) {
+	return parameter + shadow;
+};
+
+export const hoistedName = function hoisted(parameter) {
+	var hoisted = parameter;
+	return hoisted;
+};
+
+export const lexicalName = function lexical(parameter) {
+	let lexical = parameter;
+	return lexical;
+};
 
 export default Counter;

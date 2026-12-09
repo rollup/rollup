@@ -12,7 +12,8 @@ const code = readFileSync(
 const getVirtualPlugin = () => ({
 	load: id => (id === 'main.js' ? code : null),
 	name: 'virtual',
-	resolveId: id => (id === 'main.js' ? id : null)
+	// Anything but the fixture is external, so the fixture's import needs no resolution.
+	resolveId: id => (id === 'main.js' ? id : false)
 });
 
 const formatScope = (
@@ -22,12 +23,7 @@ const formatScope = (
 ) =>
 	[
 		`${'  '.repeat(depth)}${names[kind]}${name === null ? '' : ` ${names[name]}`} ${start.line}:${start.column}-${end.line}:${end.column}${isStackFrame ? ' frame' : ''}${
-			variables.length === 0
-				? ''
-				: ` [${variables
-						.map(index => names[index])
-						.sort()
-						.join(', ')}]`
+			variables.length === 0 ? '' : ` [${variables.map(index => names[index]).join(', ')}]`
 		}`,
 		...children.flatMap(child => formatScope(child, names, depth + 1))
 	].join('\n');

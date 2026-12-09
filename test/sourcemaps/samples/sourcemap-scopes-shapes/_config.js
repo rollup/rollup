@@ -16,15 +16,15 @@ module.exports = defineTest({
 
 		const namedFunction = scopes.find(scope => names[scope.name] === 'inner');
 		assert.equal(names[namedFunction.kind], 'function');
-		// The name of a named function expression is declared in the function, and the
+		// The name of a named function expression is declared before its parameter, and the
 		// parameter is listed once even though Rollup stores it in two scopes.
-		assert.deepEqual(getVariableNames(map, namedFunction), ['value', 'inner']);
+		assert.deepEqual(getVariableNames(map, namedFunction), ['inner', 'value']);
 		// Neither the function name nor the braceless if statements may create scopes.
 		assert.deepEqual(namedFunction.children, []);
 
 		const arrowFunction = scopes.find(scope => getVariableNames(map, scope).includes('inArrow'));
 		assert.ok(arrowFunction, 'expected a scope for the arrow function in the switch discriminant');
 		assert.equal(names[arrowFunction.kind], 'function');
-		assert.deepEqual(getVariableNames(map, arrowFunction), ['inArrow', 'innerValue']);
+		assert.deepEqual(getVariableNames(map, arrowFunction), ['innerValue', 'inArrow']);
 	}
 });

@@ -8,6 +8,8 @@ import type { Node } from '../ast/nodes/shared/Node';
 import type ChildScope from '../ast/scopes/ChildScope';
 import type ParameterScope from '../ast/scopes/ParameterScope';
 import type Scope from '../ast/scopes/Scope';
+import LocalVariable from '../ast/variables/LocalVariable';
+import type Variable from '../ast/variables/Variable';
 import { ENCLOSING_SCOPE_CHILD_KEYS, SCOPE_KIND_BY_NODE_TYPE } from './scopeConstants';
 import {
 	getLineStarts,
@@ -20,10 +22,16 @@ import {
 
 const NON_DECLARED_VARIABLE_NAMES = new Set(['arguments', 'default', 'this']);
 
+// Imported variables are declared in the source of the importing module rather than in
+// the module that declares the variable, so they need their position passed in.
+export interface PositionedScopeVariable extends ScopeVariable {
+	position: number;
+}
+
 // Rollup splits one source construct over several scope objects and elides the body
 // scopes of functions, classes and catch clauses, so a construct is described by a
 // single scope owning the variables of all scope objects belonging to it. Scopes are
-// ordered from the innermost to the outermost one so that a name declared in several
+// visited from the innermost to the outermost one so that a name declared in several
 // of them is listed once with the innermost declaration.
 const getOwnedScopes = (node: Node): ChildScope[] => {
 	const scope = node.scope as ChildScope;
@@ -65,16 +73,35 @@ const getScopeName = (node: Node): string | null => {
 	}
 };
 
-const addVariables = (target: ScopeVariable[], scopes: readonly Scope[]): void => {
-	const knownNames = new Set(target.map(({ name }) => name));
+const getDeclarationPosition = (variable: Variable): number =>
+	variable instanceof LocalVariable && variable.declarations.length > 0
+		? Math.min(...variable.declarations.map(({ start }) => start))
+		: Number.POSITIVE_INFINITY;
+
+const collectVariables = (
+	scopes: readonly Scope[],
+	importedVariables: readonly PositionedScopeVariable[] = []
+): ScopeVariable[] => {
+	const variablesByName = new Map<string, PositionedScopeVariable>(
+		importedVariables.map(variable => [variable.name, { ...variable }])
+	);
 	for (const scope of scopes) {
 		for (const [name, variable] of scope.variables) {
-			if (!NON_DECLARED_VARIABLE_NAMES.has(name) && !knownNames.has(name)) {
-				knownNames.add(name);
-				target.push({ name, variable });
+			if (NON_DECLARED_VARIABLE_NAMES.has(name)) {
+				continue;
+			}
+			const position = getDeclarationPosition(variable);
+			const namedVariable = variablesByName.get(name);
+			if (namedVariable) {
+				namedVariable.position = Math.min(namedVariable.position, position);
+			} else {
+				variablesByName.set(name, { name, position, variable });
 			}
 		}
 	}
+	return [...variablesByName.values()]
+		.sort((first, second) => first.position - second.position)
+		.map(({ name, variable }) => ({ name, variable }));
 };
 
 const OWN_SCOPE_CHILD_KEYS: Partial<Record<string, readonly string[]>> = Object.fromEntries(
@@ -114,6 +141,7 @@ const describeScope = (
 	lineStarts: readonly number[],
 	enclosingScopeChildren: readonly Node[]
 ): ScopeDescription => {
+	const ownedScopes = getOwnedScopes(node);
 	const description: ScopeDescription = {
 		children: [],
 		end: getPosition(lineStarts, node.end),
@@ -121,13 +149,11 @@ const describeScope = (
 		kind,
 		name: getScopeName(node),
 		start: getPosition(lineStarts, getScopeStart(node, enclosingScopeChildren)),
-		variables: []
+		variables: collectVariables(ownedScopes)
 	};
-	const ownedScopes = getOwnedScopes(node);
 	for (const scope of ownedScopes) {
 		descriptionsByScope.set(scope, description);
 	}
-	addVariables(description.variables, ownedScopes);
 	enclosing.children.push(description);
 	return description;
 };
@@ -176,7 +202,7 @@ const describeNode = (
 export const getModuleScopes = (
 	program: Program,
 	code: string,
-	importedVariables: readonly ScopeVariable[]
+	importedVariables: readonly PositionedScopeVariable[]
 ): ScopeDescription => {
 	const lineStarts = getLineStarts(code);
 	const descriptionsByScope = new Map<Scope, ScopeDescription>();
@@ -188,11 +214,9 @@ export const getModuleScopes = (
 		kind: 'module',
 		name: null,
 		start: { column: 0, line: 0 },
-		variables: []
+		variables: collectVariables([moduleScope], importedVariables)
 	};
 	descriptionsByScope.set(moduleScope, description);
-	description.variables.push(...importedVariables);
-	addVariables(description.variables, [moduleScope]);
 	describeChildren(
 		program,
 		description,

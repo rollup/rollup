@@ -10,6 +10,9 @@ const formatScope = (scope, names) =>
 module.exports = defineTest({
 	description: 'describes the scopes of all constructs that create a scope',
 	formats: ['es'],
+	options: {
+		external: ['external-value']
+	},
 	test(code, map) {
 		const { names, originalScopes } = decodeScopes(map);
 		const mainScopes = originalScopes[getSourceIndex(map, 'main.js')];
@@ -49,20 +52,40 @@ module.exports = defineTest({
 				'function shared',
 				'class StaticBlockSeparateVars',
 				'block',
-				'block'
+				'block',
+				'function',
+				'function multiply',
+				'function decorate',
+				'class Decorated',
+				'function',
+				'function readModuleVars',
+				'function shadow',
+				'function hoisted',
+				'function lexical'
 			]
 		);
 		const moduleScope = mainScopes[0];
 		assert.deepEqual(
 			moduleScope.variables.map(name => names[name]),
 			[
+				'externalValue',
+				'moduleVar',
 				'counters',
 				'Counter',
 				'exercise',
 				'inCaseHelper',
 				'StaticBlockHoisting',
 				'StaticBlockRedeclaration',
-				'StaticBlockSeparateVars'
+				'StaticBlockSeparateVars',
+				'arrowWithDefault',
+				'factorial',
+				'decorate',
+				'Decorated',
+				'readModuleVars',
+				'lateModuleVar',
+				'shadowedName',
+				'hoistedName',
+				'lexicalName'
 			]
 		);
 		const catchScope = flattenedScopes.find(scope => names[scope.kind] === 'catch');
@@ -73,11 +96,23 @@ module.exports = defineTest({
 		const exerciseScope = flattenedScopes.find(
 			scope => names[scope.kind] === 'function' && names[scope.name] === 'exercise'
 		);
-		assert.deepEqual(exerciseScope.variables.map(name => names[name]).sort(), [
-			'classExpression',
-			'iterable',
-			'status'
-		]);
+		assert.deepEqual(
+			exerciseScope.variables.map(name => names[name]),
+			['iterable', 'classExpression', 'status']
+		);
+		// A name declared in several owned scopes is bound to the innermost declaration
+		// but ordered by the position of its first declaration.
+		for (const [scopeName, variableNames] of [
+			['shadow', ['shadow', 'parameter']],
+			['hoisted', ['hoisted', 'parameter']],
+			['lexical', ['lexical', 'parameter']]
+		]) {
+			const scope = flattenedScopes.find(({ name }) => names[name] === scopeName);
+			assert.deepEqual(
+				scope.variables.map(name => names[name]),
+				variableNames
+			);
+		}
 		// A static block is a var scope: its var is bound in the static block and not
 		// in the class scope, so separate static blocks keep separate bindings.
 		const hoistingClassScope = flattenedScopes.find(
@@ -87,13 +122,13 @@ module.exports = defineTest({
 			hoistingClassScope.variables.map(name => names[name]),
 			[]
 		);
-		const hoistingStaticBlockScope = flattenedScopes.find(scope => scope.start.line === 54);
+		const hoistingStaticBlockScope = flattenedScopes.find(scope => scope.start.line === 58);
 		assert.equal(names[hoistingStaticBlockScope.kind], 'block');
 		assert.deepEqual(
 			hoistingStaticBlockScope.variables.map(name => names[name]),
 			['hoistedInStaticBlock']
 		);
-		const redeclarationStaticBlockScope = flattenedScopes.find(scope => scope.start.line === 63);
+		const redeclarationStaticBlockScope = flattenedScopes.find(scope => scope.start.line === 67);
 		assert.equal(names[redeclarationStaticBlockScope.kind], 'block');
 		assert.deepEqual(
 			redeclarationStaticBlockScope.variables.map(name => names[name]),
@@ -120,9 +155,9 @@ module.exports = defineTest({
 		);
 		// The scope of a switch statement starts after its discriminant, which is evaluated
 		// in the surrounding scope.
-		const switchScope = flattenedScopes.find(scope => scope.start.line === 40);
+		const switchScope = flattenedScopes.find(scope => scope.start.line === 44);
 		assert.equal(names[switchScope.kind], 'block');
 		assert.equal(switchScope.start.column, 15);
-		assert.equal(switchScope.end.line, 45);
+		assert.equal(switchScope.end.line, 49);
 	}
 });
