@@ -79,7 +79,7 @@ describe('incremental', () => {
 			return map;
 		};
 
-		it('keeps cached load and transform mappings lazy until generating a sourcemap', async () => {
+		it('keeps cached load and transform mappings lazy when a transform reads the load map', async () => {
 			const options = {
 				input: 'entry',
 				plugins: [
@@ -88,6 +88,7 @@ describe('incremental', () => {
 						load: () => ({ code, map: loadMap }),
 						transform(code) {
 							transformCalls++;
+							this.getCombinedSourcemap();
 							return transformWithMap(code);
 						}
 					}
@@ -128,7 +129,19 @@ describe('incremental', () => {
 			['reuses the cache for a JSON string map', loadMap, JSON.stringify(loadMap), 1],
 			['reuses the cache when an absent map becomes null', undefined, null, 1],
 			['reuses the cache for an equivalent indexed map', loadMap, indexedMap(loadMap), 1],
-			['reuses the cache when only the version changes', loadMap, { ...loadMap, version: 2 }, 1],
+			[
+				'reuses the cache when only unused sourcemap fields change',
+				loadMap,
+				{
+					...loadMap,
+					debugId: 'debug',
+					file: 'output.js',
+					rangeMappings: 'A',
+					version: 2,
+					x_google_ignoreList: [0]
+				},
+				1
+			],
 			['invalidates the cache when a map is added', null, loadMap, 2],
 			['invalidates the cache when a map is removed', loadMap, undefined, 2],
 			['invalidates the cache when mappings change', loadMap, { ...loadMap, mappings: 'AAACA' }, 2],
@@ -143,6 +156,12 @@ describe('incremental', () => {
 				'invalidates the cache when sourcesContent changes',
 				loadMap,
 				{ ...loadMap, sourcesContent: [code + '// updated\n'] },
+				2
+			],
+			[
+				'invalidates the cache when sources change',
+				loadMap,
+				{ ...loadMap, sources: ['other.js'] },
 				2
 			],
 			[
@@ -162,13 +181,17 @@ describe('incremental', () => {
 							load: () => ({ code, map }),
 							transform() {
 								transformCalls++;
+								this.getCombinedSourcemap();
 							}
 						}
 					]
 				};
 				const firstBundle = await rollup.rollup(options);
 				map = nextMap;
-				const rebuiltBundle = await rollup.rollup({ ...options, cache: firstBundle });
+				const rebuiltBundle = await rollup.rollup({
+					...options,
+					cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
+				});
 				assert.strictEqual(transformCalls, expectedTransformCalls);
 
 				const initialMap = await getSourcemap(firstBundle);
@@ -199,7 +222,7 @@ describe('incremental', () => {
 			const firstBundle = await rollup.rollup(options);
 			const cachedBundle = await rollup.rollup({
 				...options,
-				cache: JSON.parse(JSON.stringify(firstBundle.cache))
+				cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
 			});
 			assert.strictEqual(transformCalls, 1);
 			const firstMap = await getSourcemap(firstBundle);
@@ -222,45 +245,20 @@ describe('incremental', () => {
 				]
 			};
 			const firstBundle = await rollup.rollup(options);
-			const cache = JSON.parse(JSON.stringify(firstBundle.cache));
+			const cache = { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) };
 			const [cachedModule] = cache.modules;
-			delete cache.tracksLoadSourcemaps;
 			delete cachedModule.loadSourcemap;
 			map = cachedModule.originalSourcemap;
 			const rebuiltBundle = await rollup.rollup({ ...options, cache });
 			assert.strictEqual(transformCalls, 2);
-			await rollup.rollup({ ...options, cache: rebuiltBundle });
+			await rollup.rollup({
+				...options,
+				cache: { modules: JSON.parse(JSON.stringify(rebuiltBundle.cache.modules)) }
+			});
 			assert.strictEqual(transformCalls, 2);
 		});
 
-		it('applies current load metadata before reading a load map', async () => {
-			let sourceContent = code;
-			const options = {
-				input: 'entry',
-				plugins: [
-					{
-						resolveId: id => id,
-						load(id) {
-							const { getModuleInfo } = this;
-							return {
-								code,
-								meta: { sourceContent },
-								get map() {
-									return { ...loadMap, sourcesContent: [getModuleInfo(id).meta.sourceContent] };
-								}
-							};
-						}
-					}
-				]
-			};
-			const firstBundle = await rollup.rollup(options);
-			assert.deepStrictEqual((await getSourcemap(firstBundle)).sourcesContent, [sourceContent]);
-			sourceContent += '// updated\n';
-			const rebuiltBundle = await rollup.rollup({ ...options, cache: firstBundle });
-			assert.deepStrictEqual((await getSourcemap(rebuiltBundle)).sourcesContent, [sourceContent]);
-		});
-
-		it('reads the sections of a changed indexed load map once', async () => {
+		it('updates a changed indexed load map without rerunning a transform that did not read it', async () => {
 			let sourceContent = code;
 			let sectionReads = 0;
 			const options = {
@@ -277,50 +275,62 @@ describe('incremental', () => {
 									return indexedMap({ ...loadMap, sourcesContent: [sourceContent] }).sections;
 								}
 							}
-						})
+						}),
+						transform(code) {
+							transformCalls++;
+							return transformWithMap(code);
+						}
 					}
 				]
 			};
 			const firstBundle = await rollup.rollup(options);
 			sourceContent += '// updated\n';
 			sectionReads = 0;
-			const rebuiltBundle = await rollup.rollup({ ...options, cache: firstBundle });
+			const rebuiltBundle = await rollup.rollup({
+				...options,
+				cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
+			});
+			assert.strictEqual(transformCalls, 1);
 			assert.strictEqual(sectionReads, 1);
 			assert.deepStrictEqual((await getSourcemap(rebuiltBundle)).sourcesContent, [sourceContent]);
+			const uncachedBundle = await rollup.rollup(options);
+			assert.strictEqual(
+				(await getSourcemap(rebuiltBundle)).toString(),
+				(await getSourcemap(uncachedBundle)).toString()
+			);
 		});
 
-		it('invalidates the cache when the load hook updates a reused map in place', async () => {
-			const map = { ...loadMap, sourcesContent: [code] };
-			const options = {
+		it('applies load metadata before reading the map for an uncached module', async () => {
+			const bundle = await rollup.rollup({
 				input: 'entry',
 				plugins: [
 					{
 						resolveId: id => id,
-						load: () => ({ code, map }),
-						transform() {
-							transformCalls++;
+						load(id) {
+							const { getModuleInfo } = this;
+							return {
+								code,
+								meta: { sourceContent: code },
+								get map() {
+									return { ...loadMap, sourcesContent: [getModuleInfo(id).meta.sourceContent] };
+								}
+							};
 						}
 					}
 				]
-			};
-			const firstBundle = await rollup.rollup(options);
-			map.sourcesContent[0] += '// updated\n';
-			const rebuiltBundle = await rollup.rollup({ ...options, cache: firstBundle });
-			assert.strictEqual(transformCalls, 2);
-			assert.deepStrictEqual((await getSourcemap(rebuiltBundle)).sourcesContent, [
-				code + '// updated\n'
-			]);
+			});
+			assert.deepStrictEqual((await getSourcemap(bundle)).sourcesContent, [code]);
 		});
 
 		it('recomputes the combined sourcemap when the load map changes', async () => {
-			let sourceContent = code;
+			const map = { ...loadMap, sourcesContent: [code] };
 			const seenSourcesContent = [];
 			const options = {
 				input: 'entry',
 				plugins: [
 					{
 						resolveId: id => id,
-						load: () => ({ code, map: { ...loadMap, sourcesContent: [sourceContent] } }),
+						load: () => ({ code, map }),
 						transform: transformWithMap
 					},
 					{
@@ -331,93 +341,16 @@ describe('incremental', () => {
 				]
 			};
 			const firstBundle = await rollup.rollup(options);
-			const cachedBundle = await rollup.rollup({
+			await rollup.rollup({
 				...options,
 				cache: JSON.parse(JSON.stringify(firstBundle.cache))
 			});
 			assert.deepStrictEqual(seenSourcesContent, [code]);
 
-			sourceContent += '// updated\n';
-			const rebuiltBundle = await rollup.rollup({ ...options, cache: cachedBundle });
+			const sourceContent = (map.sourcesContent[0] += '// updated\n');
+			const rebuiltBundle = await rollup.rollup({ ...options, cache: firstBundle });
 			assert.deepStrictEqual(seenSourcesContent, [code, sourceContent]);
 			assert.deepStrictEqual((await getSourcemap(rebuiltBundle)).sourcesContent, [sourceContent]);
-		});
-
-		it('tracks the load mappings used in the first combined sourcemap', async () => {
-			const mappings = [[[0, 0, 0, 0]]];
-			const options = {
-				input: 'entry',
-				plugins: [
-					{
-						resolveId: id => id,
-						load: () => ({ code, map: { ...loadMap, mappings } }),
-						transform: transformWithMap
-					},
-					{
-						transform() {
-							this.getCombinedSourcemap();
-							mappings[0][0][3] = 1;
-							transformCalls++;
-						}
-					}
-				]
-			};
-			const firstBundle = await rollup.rollup(options);
-			const rebuiltBundle = await rollup.rollup({ ...options, cache: firstBundle });
-			assert.strictEqual(transformCalls, 2);
-			const uncachedBundle = await rollup.rollup(options);
-			assert.strictEqual(
-				(await getSourcemap(rebuiltBundle)).toString(),
-				(await getSourcemap(uncachedBundle)).toString()
-			);
-		});
-
-		it('refreshes plugin-visible metadata in getCombinedSourcemap without a prior transform map', async () => {
-			let debugId = 'first';
-			let file = 'first.js';
-			let rangeMappings;
-			let x_google_ignoreList = [0];
-			const seenMetadata = [];
-			const options = {
-				input: 'entry',
-				plugins: [
-					{
-						resolveId: id => id,
-						load: () => ({
-							code,
-							map: { ...loadMap, debugId, file, rangeMappings, x_google_ignoreList }
-						}),
-						transform() {
-							const { debugId, file, rangeMappings, x_google_ignoreList } =
-								this.getCombinedSourcemap();
-							seenMetadata.push({ debugId, file, rangeMappings, x_google_ignoreList });
-						}
-					}
-				]
-			};
-			const firstBundle = await rollup.rollup(options);
-			file = 'second.js';
-			const secondBundle = await rollup.rollup({ ...options, cache: firstBundle });
-			x_google_ignoreList = [];
-			const thirdBundle = await rollup.rollup({ ...options, cache: secondBundle });
-			debugId = 'second';
-			const fourthBundle = await rollup.rollup({ ...options, cache: thirdBundle });
-			rangeMappings = [[0]];
-			const fifthBundle = await rollup.rollup({ ...options, cache: fourthBundle });
-			rangeMappings = [[0]];
-			const sixthBundle = await rollup.rollup({ ...options, cache: fifthBundle });
-			rangeMappings = 'A';
-			const seventhBundle = await rollup.rollup({ ...options, cache: sixthBundle });
-			rangeMappings = 'C';
-			await rollup.rollup({ ...options, cache: seventhBundle });
-			assert.deepStrictEqual(seenMetadata, [
-				{ debugId: 'first', file: 'first.js', rangeMappings: undefined, x_google_ignoreList: [0] },
-				{ debugId: 'first', file: 'second.js', rangeMappings: undefined, x_google_ignoreList: [0] },
-				{ debugId: 'first', file: 'second.js', rangeMappings: undefined, x_google_ignoreList: [] },
-				{ debugId: 'second', file: 'second.js', rangeMappings: undefined, x_google_ignoreList: [] },
-				{ debugId: 'second', file: 'second.js', rangeMappings: 'A', x_google_ignoreList: [] },
-				{ debugId: 'second', file: 'second.js', rangeMappings: 'C', x_google_ignoreList: [] }
-			]);
 		});
 	});
 

@@ -1,11 +1,12 @@
-import { decode, encode, encodeRangeMappings } from '@jridgewell/sourcemap-codec';
+import { decode, encode } from '@jridgewell/sourcemap-codec';
 import type {
 	DecodedSourceMapOrMissing,
 	ExistingDecodedSourceMap,
 	ExistingRawSourceMap,
 	IndexSourceMap,
 	SourceMapInput,
-	SourceMapSegment
+	SourceMapSegment,
+	TransformModuleJSON
 } from '../rollup/types';
 import { isAbsolute } from './path';
 
@@ -17,14 +18,14 @@ interface UnexpectedInput {
 }
 
 type Input = SourceMapInput | UnexpectedInput | ExistingDecodedSourceMap | undefined;
-type FlatSourceMap = ExistingDecodedSourceMap | ExistingRawSourceMap;
+type TrackedLoadSourcemap = Exclude<TransformModuleJSON['loadSourcemap'], false | null | undefined>;
 
 interface CachedSourcemapData {
 	encodedMappings: string | undefined;
 	decodedMappings: ExistingDecodedSourceMap['mappings'] | undefined;
 }
 
-const sourceMapCache = new WeakMap<FlatSourceMap, CachedSourcemapData>();
+const sourceMapCache = new WeakMap<ExistingDecodedSourceMap, CachedSourcemapData>();
 
 /**
  * This clears the decoded array and falls back to the encoded string form.
@@ -118,28 +119,22 @@ export function decodedSourcemap(map: Input): ExistingDecodedSourceMap | null {
 	return decodedMap;
 }
 
-export function encodeSourcemap(map: ExistingDecodedSourceMap): ExistingRawSourceMap {
+export function getLoadSourcemapForCache(map: ExistingDecodedSourceMap): TrackedLoadSourcemap {
 	return {
-		debugId: map.debugId,
-		file: map.file,
 		mappings: getEncodedMappings(map),
 		names: map.names?.slice(),
-		rangeMappings: getEncodedRangeMappings(map.rangeMappings),
 		sourceRoot: map.sourceRoot,
 		sources: map.sources?.slice(),
-		sourcesContent: map.sourcesContent?.slice(),
-		version: map.version,
-		x_google_ignoreList: map.x_google_ignoreList?.slice()
+		sourcesContent: map.sourcesContent?.slice()
 	};
 }
 
-function getEncodedMappings(map: FlatSourceMap): string {
+function getEncodedMappings(map: ExistingDecodedSourceMap): string {
 	const cache = sourceMapCache.get(map);
 	if (cache) {
 		return cache.encodedMappings ?? encode(cache.decodedMappings!);
 	}
-	const { mappings } = map;
-	return typeof mappings === 'string' ? mappings : encode(mappings);
+	return encode(map.mappings);
 }
 
 function areArraysEqual<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
@@ -151,28 +146,18 @@ function areArraysEqual<T>(a: readonly T[] | undefined, b: readonly T[] | undefi
 	return true;
 }
 
-function getEncodedRangeMappings(
-	rangeMappings: FlatSourceMap['rangeMappings']
-): string | undefined {
-	return Array.isArray(rangeMappings) ? encodeRangeMappings(rangeMappings) : rangeMappings;
-}
-
+// Compare only the fields that Rollup uses to combine sourcemaps.
 export function areSourcemapsEqual(
-	cachedMap: FlatSourceMap | null | undefined,
+	cachedMap: TrackedLoadSourcemap | null,
 	loadMap: ExistingDecodedSourceMap | null
 ): boolean {
-	if ((cachedMap ?? null) === loadMap) return true;
+	if (cachedMap === loadMap) return true;
 	if (!cachedMap || !loadMap) return false;
 	return (
-		cachedMap.debugId === loadMap.debugId &&
-		cachedMap.file === loadMap.file &&
 		(cachedMap.sourceRoot || '.') === (loadMap.sourceRoot || '.') &&
-		getEncodedMappings(cachedMap) === getEncodedMappings(loadMap) &&
+		cachedMap.mappings === getEncodedMappings(loadMap) &&
 		areArraysEqual(cachedMap.sources, loadMap.sources) &&
 		areArraysEqual(cachedMap.names, loadMap.names) &&
-		getEncodedRangeMappings(cachedMap.rangeMappings) ===
-			getEncodedRangeMappings(loadMap.rangeMappings) &&
-		areArraysEqual(cachedMap.x_google_ignoreList, loadMap.x_google_ignoreList) &&
 		areArraysEqual(cachedMap.sourcesContent, loadMap.sourcesContent)
 	);
 }

@@ -38,7 +38,6 @@ import type {
 	DecodedSourceMapOrMissing,
 	EmittedFile,
 	ExistingDecodedSourceMap,
-	ExistingRawSourceMap,
 	LogLevel,
 	ModuleInfo,
 	ModuleJSON,
@@ -282,7 +281,7 @@ export default class Module {
 	private exportNamesByVariable: Map<Variable, string[]> | null = null;
 	private readonly exportShimVariable = new ExportShimVariable(this);
 	private indentExclusionRanges: ExclusionRange[] = [];
-	declare private loadSourcemap: ExistingRawSourceMap | null | undefined;
+	declare private loadSourcemap: TransformModuleJSON['loadSourcemap'];
 	private readonly namespaceReexportsByName = new Map<
 		string,
 		| [null]

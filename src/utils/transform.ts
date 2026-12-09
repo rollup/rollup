@@ -1,11 +1,9 @@
-import { decodeRangeMappings } from '@jridgewell/sourcemap-codec';
 import MagicString, { SourceMap } from 'magic-string';
 import type Module from '../Module';
 import type {
 	DecodedSourceMapOrMissing,
 	EmittedFile,
 	ExistingDecodedSourceMap,
-	ExistingRawSourceMap,
 	LoggingFunctionWithPosition,
 	NormalizedInputOptions,
 	Plugin,
@@ -18,7 +16,7 @@ import type {
 	TransformResult
 } from '../rollup/types';
 import { collapseSourcemap } from './collapseSourcemaps';
-import { decodedSourcemap, encodeSourcemap } from './decodedSourcemap';
+import { decodedSourcemap, getLoadSourcemapForCache } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import {
 	augmentCodeLocation,
@@ -44,7 +42,7 @@ export default async function transform(
 	const sourcemapChain: DecodedSourceMapOrMissing[] = [];
 
 	let originalSourcemap = loadSourcemap;
-	let cachedLoadSourcemap: ExistingRawSourceMap | null | undefined;
+	let cachedLoadSourcemap: TransformModuleJSON['loadSourcemap'] = false;
 	const originalCode = source.code;
 	let ast = source.ast;
 	const transformDependencies: string[] = [];
@@ -151,6 +149,9 @@ export default async function transform(
 						return pluginContext.error(error_);
 					},
 					getCombinedSourcemap() {
+						if (cachedLoadSourcemap === false && options.cache !== false && !customTransformCache) {
+							cachedLoadSourcemap = loadSourcemap && getLoadSourcemapForCache(loadSourcemap);
+						}
 						const combinedMap = collapseSourcemap(
 							id,
 							originalCode,
@@ -163,22 +164,11 @@ export default async function transform(
 							return magicString.generateMap({ hires: true, includeContent: true, source: id });
 						}
 						if (originalSourcemap !== combinedMap) {
-							if (
-								originalSourcemap === loadSourcemap &&
-								options.cache !== false &&
-								!customTransformCache
-							) {
-								cachedLoadSourcemap = loadSourcemap && encodeSourcemap(loadSourcemap);
-							}
 							originalSourcemap = combinedMap;
 							sourcemapChain.length = 0;
 						}
 						return new SourceMap({
 							...combinedMap,
-							rangeMappings:
-								typeof combinedMap.rangeMappings === 'string'
-									? decodeRangeMappings(combinedMap.rangeMappings)
-									: combinedMap.rangeMappings,
 							sourcesContent: combinedMap.sourcesContent!
 						});
 					},
@@ -200,23 +190,11 @@ export default async function transform(
 	)
 		module.transformFiles = emittedFiles;
 
-	const canCacheTransform = options.cache !== false && !customTransformCache;
-	if (canCacheTransform && loadSourcemap && originalSourcemap === loadSourcemap) {
-		// The plugin may reuse and update its map arrays on the next load.
-		loadSourcemap.names = loadSourcemap.names?.slice();
-		if (Array.isArray(loadSourcemap.rangeMappings)) {
-			loadSourcemap.rangeMappings = loadSourcemap.rangeMappings.map(line => line.slice());
-		}
-		loadSourcemap.sources = loadSourcemap.sources?.slice();
-		loadSourcemap.sourcesContent = loadSourcemap.sourcesContent?.slice();
-		loadSourcemap.x_google_ignoreList = loadSourcemap.x_google_ignoreList?.slice();
-	}
-
 	return {
 		ast,
 		code,
 		customTransformCache,
-		loadSourcemap: canCacheTransform ? cachedLoadSourcemap : undefined,
+		loadSourcemap: customTransformCache ? undefined : cachedLoadSourcemap,
 		originalCode,
 		originalSourcemap,
 		safeVariableNames: null,

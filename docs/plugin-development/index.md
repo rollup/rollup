@@ -340,7 +340,7 @@ Notifies a plugin when the watcher process will close so that all open resources
 | Type: | `(id: string, options: Options) => LoadResult` |
 | Kind: | async, first |
 | Previous: | [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport) where the loaded id was resolved. Additionally, this hook can be triggered at any time from plugin hooks by calling [`this.load`](#this-load) to preload the module corresponding to an id |
-| Next: | [`transform`](#transform) if there is no cached copy with the same loaded code and sourcemap, otherwise [`shouldTransformCachedModule`](#shouldtransformcachedmodule) |
+| Next: | [`shouldTransformCachedModule`](#shouldtransformcachedmodule) if Rollup can reuse a cached transform, otherwise [`transform`](#transform) |
 
 ```typescript
 type Options = {
@@ -670,7 +670,7 @@ In watch mode or when using the cache explicitly, the resolved imports of a cach
 | --: | :-- |
 | Type: | `ShouldTransformCachedModuleHook` |
 | Kind: | async, first |
-| Previous: | [`load`](#load) where the file was loaded to compare its code and sourcemap with the cached version |
+| Previous: | [`load`](#load) where Rollup loads the current code and sourcemap |
 | Next: | [`moduleParsed`](#moduleparsed) if no plugin returns `true`, otherwise [`transform`](#transform) |
 
 ```typescript
@@ -685,7 +685,9 @@ type ShouldTransformCachedModuleHook = (options: {
 }) => boolean | NullValue;
 ```
 
-If Rollup has a cached copy of a module (e.g. in watch mode or via the JavaScript API), it can reuse that copy when the code and sourcemap returned by [`load`](#load) match the cached values. Plugins can return `true` from this hook to discard the cached copy and run [`transform`](#transform) again.
+If Rollup has a cached copy of a module (e.g. in watch mode or via the JavaScript API), it can reuse the transform when the loaded code matches. If a transform called [`this.getCombinedSourcemap()`](#this-getcombinedsourcemap), changes to the load sourcemap's mappings, sources, source contents, source root, or names also cause Rollup to run the transform again. Otherwise, Rollup can reuse the transform with the latest load sourcemap. Plugins can return `true` from this hook to discard the cached copy and run [`transform`](#transform) again.
+
+If a transform depends on other sourcemap fields such as `file` or `debugId`, use this hook to invalidate the cache when those fields change.
 
 This hook can also be used to find out which modules were cached and access their cached meta information.
 
@@ -719,7 +721,7 @@ interface SourceDescription {
 
 Can be used to transform individual modules. `options.attributes` contain the import attributes that were used when this module was imported, which is determined by the first `resolveId` hook that resolved this module or the attributes present in the first import. To prevent additional parsing overhead in case e.g. this hook already used [`this.parse`](#this-parse) to generate an AST for some reason, this hook can optionally return a `{ code, ast, map }` object. The `ast` must be a standard ESTree AST with `start` and `end` properties for each node. If the transformation does not move code, you can preserve existing sourcemaps by setting `map` to `null`. Otherwise, you might need to generate the source map. See [the section on source code transformations](#source-code-transformations).
 
-Note that in watch mode or when using the cache explicitly, the result of this hook is cached when rebuilding and the hook is only triggered again for a module `id` if either the `code` of the module has changed or a file has changed that was added via `this.addWatchFile` or `this.emitFile` the last time the hook was triggered for this module.
+In watch mode or when using the cache explicitly, Rollup caches the result of this hook. Rollup can run the hook again when the loaded code changes, the load sourcemap changes as described in [`shouldTransformCachedModule`](#shouldtransformcachedmodule), or a file tracked with `this.addWatchFile` or `this.emitFile` changes.
 
 In all other cases, the [`shouldTransformCachedModule`](#shouldtransformcachedmodule) hook is triggered instead, which gives access to the cached module. Returning `true` from `shouldTransformCachedModule` will remove the module from cache and instead call `transform` again.
 

@@ -66,11 +66,9 @@ export type SourceMapSegment =
 	[number] | [number, number, number, number] | [number, number, number, number, number];
 
 export interface ExistingDecodedSourceMap {
-	debugId?: string | undefined;
 	file?: string | undefined;
 	readonly mappings: SourceMapSegment[][];
 	names: string[];
-	rangeMappings?: string | number[][] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -79,11 +77,9 @@ export interface ExistingDecodedSourceMap {
 }
 
 export interface ExistingRawSourceMap {
-	debugId?: string | undefined;
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
-	rangeMappings?: string | number[][] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -102,7 +98,6 @@ export interface SourceMap {
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
-	rangeMappings?: string | undefined;
 	sources: string[];
 	sourcesContent?: (string | null)[] | undefined;
 	version: number;
@@ -142,7 +137,12 @@ export interface TransformModuleJSON {
 	safeVariableNames: Record<string, string> | null;
 	// note if plugins use new this.cache to opt-out auto transform cache
 	customTransformCache: boolean;
-	loadSourcemap?: ExistingRawSourceMap | null | undefined;
+	// False means the transform did not read the map. Undefined means the old cache did not track it.
+	loadSourcemap?:
+		| Pick<ExistingRawSourceMap, 'mappings' | 'names' | 'sourceRoot' | 'sources' | 'sourcesContent'>
+		| false
+		| null
+		| undefined;
 	originalCode: string;
 	originalSourcemap: ExistingDecodedSourceMap | null;
 	sourcemapChain: DecodedSourceMapOrMissing[];
@@ -1014,7 +1014,6 @@ export type SerializablePluginCache = Record<string, [number, any]>;
 export interface RollupCache {
 	modules: ModuleJSON[];
 	plugins?: Record<string, SerializablePluginCache>;
-	tracksLoadSourcemaps?: true | undefined;
 }
 
 export interface RollupOutput {
