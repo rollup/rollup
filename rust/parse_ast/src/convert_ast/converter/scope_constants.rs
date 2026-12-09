@@ -41,24 +41,28 @@ pub(crate) struct ScopeNode {
   pub(crate) enclosing_scope_children: &'static [ScopeChildField],
   pub(crate) kind: ScopeKind,
   pub(crate) scope_reference_offset: usize,
+  pub(crate) var_scope: bool,
 }
 
 pub(crate) const ARROW_FUNCTION_EXPRESSION_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Function,
   scope_reference_offset: ARROW_FUNCTION_EXPRESSION_SCOPE_OFFSET_OFFSET,
+  var_scope: true,
 };
 
 pub(crate) const BLOCK_STATEMENT_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Block,
   scope_reference_offset: BLOCK_STATEMENT_SCOPE_OFFSET_OFFSET,
+  var_scope: false,
 };
 
 pub(crate) const CATCH_CLAUSE_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Catch,
   scope_reference_offset: CATCH_CLAUSE_SCOPE_OFFSET_OFFSET,
+  var_scope: false,
 };
 
 pub(crate) const CLASS_DECLARATION_SCOPE: ScopeNode = ScopeNode {
@@ -67,6 +71,7 @@ pub(crate) const CLASS_DECLARATION_SCOPE: ScopeNode = ScopeNode {
   )],
   kind: ScopeKind::Class,
   scope_reference_offset: CLASS_DECLARATION_SCOPE_OFFSET_OFFSET,
+  var_scope: false,
 };
 
 pub(crate) const CLASS_EXPRESSION_SCOPE: ScopeNode = ScopeNode {
@@ -75,52 +80,61 @@ pub(crate) const CLASS_EXPRESSION_SCOPE: ScopeNode = ScopeNode {
   )],
   kind: ScopeKind::Class,
   scope_reference_offset: CLASS_DECLARATION_SCOPE_OFFSET_OFFSET,
+  var_scope: false,
 };
 
 pub(crate) const FOR_IN_STATEMENT_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Block,
   scope_reference_offset: FOR_IN_STATEMENT_SCOPE_OFFSET_OFFSET,
+  var_scope: false,
 };
 
 pub(crate) const FOR_OF_STATEMENT_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Block,
   scope_reference_offset: FOR_OF_STATEMENT_SCOPE_OFFSET_OFFSET,
+  var_scope: false,
 };
 
 pub(crate) const FOR_STATEMENT_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Block,
   scope_reference_offset: FOR_STATEMENT_SCOPE_OFFSET_OFFSET,
+  var_scope: false,
 };
 
 pub(crate) const FUNCTION_DECLARATION_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Function,
   scope_reference_offset: FUNCTION_DECLARATION_SCOPE_OFFSET_OFFSET,
+  var_scope: true,
 };
 
 pub(crate) const FUNCTION_EXPRESSION_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Function,
   scope_reference_offset: FUNCTION_DECLARATION_SCOPE_OFFSET_OFFSET,
+  var_scope: true,
 };
 
 pub(crate) const PROGRAM_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Module,
   scope_reference_offset: PROGRAM_SCOPE_OFFSET_OFFSET,
+  var_scope: true,
 };
 
 pub(crate) const STATIC_BLOCK_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[],
   kind: ScopeKind::Block,
   scope_reference_offset: STATIC_BLOCK_SCOPE_OFFSET_OFFSET,
+  var_scope: true,
 };
 
 pub(crate) const SWITCH_STATEMENT_SCOPE: ScopeNode = ScopeNode {
   enclosing_scope_children: &[ScopeChildField::Node(SWITCH_STATEMENT_DISCRIMINANT_OFFSET)],
   kind: ScopeKind::Block,
   scope_reference_offset: SWITCH_STATEMENT_SCOPE_OFFSET_OFFSET,
+  var_scope: false,
 };

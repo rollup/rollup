@@ -51,4 +51,33 @@ function inCaseHelper() {
 	return 'case';
 }
 
+export class StaticBlockHoisting {
+	static {
+		{
+			var hoistedInStaticBlock = 1;
+		}
+		counters.value += hoistedInStaticBlock;
+	}
+}
+
+export class StaticBlockRedeclaration {
+	static {
+		var shared = (counters.value += 1);
+		function shared() {}
+		counters.value += shared;
+	}
+}
+
+export class StaticBlockSeparateVars {
+	static {
+		var separate = 'first';
+		this.first = separate;
+	}
+
+	static {
+		var separate = 'second';
+		this.second = separate;
+	}
+}
+
 export default Counter;

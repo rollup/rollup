@@ -2246,7 +2246,7 @@ this.parseAndWalk(
 );
 ```
 
-Scope collection implements JavaScript's standard lexical scoping rules, including `var` hoisting: a `var` declaration is recorded in the nearest enclosing function or module scope, not the block it appears in. Because scope information is collected during AST construction in Rust, `scope.contains` returns the correct answer even for `var` declarations that appear later in the source than the reference being checked.
+Scope collection implements JavaScript's standard lexical scoping rules, including `var` hoisting: a `var` declaration is recorded in the nearest enclosing function, class static block or module scope, not the block it appears in. A class static block is a var scope but still reports the kind `"block"`. Because scope information is collected during AST construction in Rust, `scope.contains` returns the correct answer even for `var` declarations that appear later in the source than the reference being checked.
 
 To use this functionality outside a plugin context, import the standalone [`parseAndWalk`](../javascript-api/index.md#walking-the-ast-efficiently) helper from `rollup/parseAst`.
 

@@ -18,7 +18,7 @@ use crate::convert_ast::converter::utf16_positions::{
   ConvertedAnnotation, Utf8ToUtf16ByteIndexConverterAndAnnotationHandler,
 };
 use scope_constants::{
-  ScopeChildField, ScopeKind, ScopeNode, SCOPE_DECLARATIONS_OFFSET, SCOPE_DECLARATION_COUNT_OFFSET,
+  ScopeChildField, ScopeNode, SCOPE_DECLARATIONS_OFFSET, SCOPE_DECLARATION_COUNT_OFFSET,
   SCOPE_END_OFFSET, SCOPE_KIND_OFFSET, SCOPE_NAME_POSITION_OFFSET, SCOPE_PARENT_OFFSET,
   SCOPE_START_OFFSET,
 };
@@ -65,7 +65,7 @@ pub(crate) enum DeclarationKind {
 }
 
 pub(crate) struct ScopeRecord {
-  scope_kind: ScopeKind,
+  scope: &'static ScopeNode,
   declarations: Vec<u32>,
   scope_offset_position: usize,
   start_word_position: usize,
@@ -215,7 +215,7 @@ impl<'a> AstConverter<'a> {
   /// children in `scope.enclosing_scope_children` that are evaluated in the
   /// enclosing scope. `name_position` is the buffer position of the identifier
   /// naming the scope.
-  pub(crate) fn push_scope(&mut self, scope: &ScopeNode, name_position: u32) {
+  pub(crate) fn push_scope(&mut self, scope: &'static ScopeNode, name_position: u32) {
     if self.collect_scopes {
       let node_position = *self
         .node_position_stack
@@ -229,7 +229,7 @@ impl<'a> AstConverter<'a> {
         scope.enclosing_scope_children,
       );
       self.scope_stack.push(ScopeRecord {
-        scope_kind: scope.kind,
+        scope,
         declarations: Vec::new(),
         scope_offset_position: end_word_position + scope.scope_reference_offset,
         start_word_position,
@@ -265,7 +265,7 @@ impl<'a> AstConverter<'a> {
     write_buffer_word(
       &mut self.buffer,
       scope_node_start + SCOPE_KIND_OFFSET,
-      record.scope_kind as u32,
+      record.scope.kind as u32,
     );
     write_buffer_word(
       &mut self.buffer,
@@ -359,8 +359,8 @@ impl<'a> AstConverter<'a> {
       DeclarationKind::Var => self
         .scope_stack
         .iter()
-        .rposition(|scope| matches!(scope.scope_kind, ScopeKind::Module | ScopeKind::Function))
-        .expect("var declaration without module/function scope"),
+        .rposition(|scope| scope.scope.var_scope)
+        .expect("var declaration without an enclosing var scope"),
     };
     self.scope_stack[scope_index]
       .declarations

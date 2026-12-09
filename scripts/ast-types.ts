@@ -133,11 +133,12 @@ export interface ScopeCreatingNodeDescription {
 	// the scope is pushed: a child that is not converted yet has a 0 reference
 	// and is ignored.
 	enclosingScopeChildren?: readonly string[];
+	isVarScope?: boolean;
 	kind: ScopeKindName;
 }
 
 export const SCOPE_CREATING_NODES = {
-	ArrowFunctionExpression: { kind: 'Function' },
+	ArrowFunctionExpression: { isVarScope: true, kind: 'Function' },
 	BlockStatement: { kind: 'Block' },
 	CatchClause: { kind: 'Catch' },
 	ClassDeclaration: { enclosingScopeChildren: ['decorators'], kind: 'Class' },
@@ -145,10 +146,11 @@ export const SCOPE_CREATING_NODES = {
 	ForInStatement: { kind: 'Block' },
 	ForOfStatement: { kind: 'Block' },
 	ForStatement: { kind: 'Block' },
-	FunctionDeclaration: { kind: 'Function' },
-	FunctionExpression: { kind: 'Function' },
-	Program: { kind: 'Module' },
-	StaticBlock: { kind: 'Block' },
+	FunctionDeclaration: { isVarScope: true, kind: 'Function' },
+	FunctionExpression: { isVarScope: true, kind: 'Function' },
+	Program: { isVarScope: true, kind: 'Module' },
+	// A static block body is a FunctionBody, so var is scoped to it
+	StaticBlock: { isVarScope: true, kind: 'Block' },
 	SwitchStatement: { enclosingScopeChildren: ['discriminant'], kind: 'Block' }
 } satisfies Partial<Record<AstNodeName, ScopeCreatingNodeDescription>>;
 

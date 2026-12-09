@@ -51,8 +51,11 @@ const getScopeChildFieldType = (nodeName: AstNodeName, fieldName: string): 'Node
 };
 
 const scopeNodes = (Object.keys(SCOPE_CREATING_NODES) as ScopeCreatingNodeName[]).map(nodeName => {
-	const { enclosingScopeChildren = [], kind }: ScopeCreatingNodeDescription =
-		SCOPE_CREATING_NODES[nodeName];
+	const {
+		enclosingScopeChildren = [],
+		isVarScope: isVariableScope = false,
+		kind
+	}: ScopeCreatingNodeDescription = SCOPE_CREATING_NODES[nodeName];
 	return {
 		constantName: `${toScreamingSnakeCase(nodeName)}_SCOPE`,
 		enclosingScopeChildren: enclosingScopeChildren.map(fieldName => ({
@@ -60,6 +63,7 @@ const scopeNodes = (Object.keys(SCOPE_CREATING_NODES) as ScopeCreatingNodeName[]
 			fieldType: getScopeChildFieldType(nodeName, fieldName),
 			offsetConstantName: getFieldOffsetConstantName(nodeName, fieldName)
 		})),
+		isVariableScope,
 		kind,
 		nodeName,
 		scopeOffsetConstantName: getFieldOffsetConstantName(nodeName, 'scopeOffset')
@@ -98,11 +102,12 @@ pub(crate) struct ScopeNode {
   pub(crate) enclosing_scope_children: &'static [ScopeChildField],
   pub(crate) kind: ScopeKind,
   pub(crate) scope_reference_offset: usize,
+  pub(crate) var_scope: bool,
 }
 
 ${scopeNodes
 	.map(
-		({ constantName, enclosingScopeChildren, kind, scopeOffsetConstantName }) =>
+		({ constantName, enclosingScopeChildren, isVariableScope, kind, scopeOffsetConstantName }) =>
 			`pub(crate) const ${constantName}: ScopeNode = ScopeNode {
   enclosing_scope_children: &[${enclosingScopeChildren
 		.map(
@@ -111,6 +116,7 @@ ${scopeNodes
 		.join(', ')}],
   kind: ScopeKind::${kind},
   scope_reference_offset: ${scopeOffsetConstantName},
+  var_scope: ${isVariableScope},
 };`
 	)
 	.join('\n\n')}

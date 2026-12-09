@@ -40,13 +40,30 @@ module.exports = defineTest({
 				'block',
 				'block',
 				'block',
-				'function inCaseHelper'
+				'function inCaseHelper',
+				'class StaticBlockHoisting',
+				'block',
+				'block',
+				'class StaticBlockRedeclaration',
+				'block',
+				'function shared',
+				'class StaticBlockSeparateVars',
+				'block',
+				'block'
 			]
 		);
 		const moduleScope = mainScopes[0];
 		assert.deepEqual(
 			moduleScope.variables.map(name => names[name]),
-			['counters', 'Counter', 'exercise', 'inCaseHelper']
+			[
+				'counters',
+				'Counter',
+				'exercise',
+				'inCaseHelper',
+				'StaticBlockHoisting',
+				'StaticBlockRedeclaration',
+				'StaticBlockSeparateVars'
+			]
 		);
 		const catchScope = flattenedScopes.find(scope => names[scope.kind] === 'catch');
 		assert.deepEqual(
@@ -61,6 +78,46 @@ module.exports = defineTest({
 			'iterable',
 			'status'
 		]);
+		// A static block is a var scope: its var is bound in the static block and not
+		// in the class scope, so separate static blocks keep separate bindings.
+		const hoistingClassScope = flattenedScopes.find(
+			scope => names[scope.name] === 'StaticBlockHoisting'
+		);
+		assert.deepEqual(
+			hoistingClassScope.variables.map(name => names[name]),
+			[]
+		);
+		const hoistingStaticBlockScope = flattenedScopes.find(scope => scope.start.line === 54);
+		assert.equal(names[hoistingStaticBlockScope.kind], 'block');
+		assert.deepEqual(
+			hoistingStaticBlockScope.variables.map(name => names[name]),
+			['hoistedInStaticBlock']
+		);
+		const redeclarationStaticBlockScope = flattenedScopes.find(scope => scope.start.line === 63);
+		assert.equal(names[redeclarationStaticBlockScope.kind], 'block');
+		assert.deepEqual(
+			redeclarationStaticBlockScope.variables.map(name => names[name]),
+			['shared']
+		);
+		// Two static blocks of one class each own their var of the same name, so
+		// both static block scopes declare it and the class scope stays empty.
+		const separateVariablesClassScope = flattenedScopes.find(
+			scope => names[scope.name] === 'StaticBlockSeparateVars'
+		);
+		assert.deepEqual(
+			separateVariablesClassScope.variables.map(name => names[name]),
+			[]
+		);
+		assert.deepEqual(
+			separateVariablesClassScope.children.map(scope => [
+				names[scope.kind],
+				scope.variables.map(name => names[name])
+			]),
+			[
+				['block', ['separate']],
+				['block', ['separate']]
+			]
+		);
 		// The scope of a switch statement starts after its discriminant, which is evaluated
 		// in the surrounding scope.
 		const switchScope = flattenedScopes.find(scope => scope.start.line === 40);
