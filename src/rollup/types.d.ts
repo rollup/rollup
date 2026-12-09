@@ -656,6 +656,7 @@ export interface NormalizedTreeshakingOptions {
 	correctVarValueBeforeDeclaration: boolean;
 	manualPureFunctions: readonly string[];
 	moduleSideEffects: HasModuleSideEffects;
+	preset?: TreeshakingPreset | undefined;
 	propertyReadSideEffects: boolean | 'always';
 	tryCatchDeoptimization: boolean;
 	unknownGlobalSideEffects: boolean;
@@ -665,7 +666,6 @@ export interface TreeshakingOptions extends Partial<
 	Omit<NormalizedTreeshakingOptions, 'moduleSideEffects'>
 > {
 	moduleSideEffects?: ModuleSideEffectsOption | undefined;
-	preset?: TreeshakingPreset | undefined;
 }
 
 interface ManualChunkMeta {

@@ -1,6 +1,5 @@
 import type MagicString from 'magic-string';
 import type { RenderOptions } from '../../utils/renderHelpers';
-import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
 import { INTERACTION_ACCESSED, INTERACTION_CALLED } from '../NodeInteractions';
@@ -13,18 +12,21 @@ import {
 } from '../values';
 import type * as NodeType from './NodeType';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
-import { UNKNOWN_RETURN_EXPRESSION, UnknownValue } from './shared/Expression';
+import {
+	KnownSymbolValue,
+	SYMBOL_VALUE_QUERY,
+	UNKNOWN_RETURN_EXPRESSION,
+	UnknownValue
+} from './shared/Expression';
 import { type ExpressionNode, NodeBase } from './shared/Node';
 import type TemplateElement from './TemplateElement';
 
-export default class TemplateLiteral extends NodeBase implements DeoptimizableEntity {
+export default class TemplateLiteral extends NodeBase {
 	declare expressions: ExpressionNode[];
 	declare quasis: TemplateElement[];
 	declare type: NodeType.tTemplateLiteral;
 
 	deoptimizeArgumentsOnInteractionAtPath(): void {}
-
-	deoptimizeCache(): void {}
 
 	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
 		if (path.length > 0 || this.quasis.length !== 1) {
@@ -43,17 +45,20 @@ export default class TemplateLiteral extends NodeBase implements DeoptimizableEn
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
-		if (!this.deoptimized) this.applyDeoptimizations();
-		for (const expression of this.expressions) {
-			if (
-				expression.hasEffects(context) ||
-				typeof expression.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this) ===
-					'symbol'
-			) {
-				return true;
-			}
-		}
-		return false;
+		if (super.hasEffects(context)) return true;
+		const { treeshake } = this.scope.context.options;
+		return (
+			treeshake !== false &&
+			treeshake.preset === 'safest' &&
+			this.expressions.some(expression => {
+				const value = expression.getLiteralValueAtPath(
+					EMPTY_PATH,
+					SHARED_RECURSION_TRACKER,
+					SYMBOL_VALUE_QUERY
+				);
+				return value === KnownSymbolValue;
+			})
+		);
 	}
 
 	hasEffectsOnInteractionAtPath(

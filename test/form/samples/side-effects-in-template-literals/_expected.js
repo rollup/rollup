@@ -6,8 +6,6 @@ function modifyX () {
 	return x++;
 }
 
-`${noEffects()}is removed`;
-
 `${globalThis.unknown()}has effects`;
 
 `${modifyX()}has effects`;
