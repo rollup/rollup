@@ -37,7 +37,7 @@ export interface NodeRenderOptions {
 
 export const NO_SEMICOLON: NodeRenderOptions = { isNoStatement: true };
 
-const LINE_TERMINATOR = /[\n\r\u2028\u2029]/g;
+const LINE_COMMENT_END = /[\n\r\u2028\u2029]|$/g;
 
 // This assumes there are only white-space and comments between start and the string we are looking for
 export function findFirstOccurrenceOutsideComment(
@@ -54,8 +54,8 @@ export function findFirstOccurrenceOutsideComment(
 
 		// With our assumption, '/' always starts a comment. Determine comment type:
 		if (characterAfterSlash === '/') {
-			LINE_TERMINATOR.lastIndex = start;
-			start = LINE_TERMINATOR.test(code) ? LINE_TERMINATOR.lastIndex : code.length;
+			LINE_COMMENT_END.lastIndex = start;
+			start = LINE_COMMENT_END.exec(code)!.index;
 		} else {
 			start = code.indexOf('*/', start) + 2;
 		}

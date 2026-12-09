@@ -16,6 +16,12 @@ condition;
 
 condition ? (observe()) : (report());
 
+(observe());
+
+(report()) ;
+
+coin() && (observe());
+
 coin() // keep the line break
 ; observe();
 
