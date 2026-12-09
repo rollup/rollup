@@ -17,14 +17,6 @@ module.exports = defineTest({
 	},
 	warnings: [
 		{
-			code: 'UNUSED_EXTERNAL_IMPORT',
-			exporter: 'external',
-			ids: [ID_REEXPORT],
-			message:
-				'"known" is imported from external module "external" but never used in "reexport.js".',
-			names: ['known']
-		},
-		{
 			binding: 'known',
 			code: 'NAMESPACE_CONFLICT',
 			ids: [ID_INTERNAL1, ID_INTERNAL2],

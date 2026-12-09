@@ -659,11 +659,8 @@ function resolveNamespaceVariables(
 	const namespaceVariable = baseVariable as NamespaceVariable;
 	const { context } = namespaceVariable;
 	const exportName = path[0].key;
-	if (exportName !== 'default' && context.isExternalNamespaceMember(exportName)) {
-		// The external export set is unknown, so the member must stay a dynamic access.
-		return null;
-	}
-	const [variable, options] = context.traceExport(exportName);
+	const [variable, options] = context.traceExport(exportName, { probe: true, probeRoot: true });
+	// The external export set is unknown, so the member must stay a dynamic access.
 	if (variable && options?.indirectExternal) return null;
 	if (!variable) {
 		if (path.length === 1) {

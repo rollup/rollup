@@ -142,7 +142,6 @@ export interface AstContext {
 		path: ObjectPath,
 		context: InclusionContext
 	) => void;
-	isExternalNamespaceMember: (name: string) => boolean;
 	log: (level: LogLevel, properties: RollupLog, pos: number) => void;
 	magicString: MagicString;
 	manualPureFunctions: PureFunctions;
@@ -151,7 +150,10 @@ export interface AstContext {
 	newlyIncludedVariableInits: Set<ExpressionEntity>;
 	options: NormalizedInputOptions;
 	requestTreeshakingPass: () => void;
-	traceExport: (name: string) => [variable: Variable | null, options?: VariableOptions];
+	traceExport: (
+		name: string,
+		options?: { probe?: boolean; probeRoot?: boolean }
+	) => [variable: Variable | null, options?: VariableOptions];
 	traceVariable: (name: string) => Variable | null;
 	usesTopLevelAwait: boolean;
 }
@@ -175,7 +177,8 @@ function getVariableForExportNameRecursive(
 	searchedNamesAndModules = new Map<string, Set<Module | ExternalModule>>(),
 	importChain: string[],
 	sideEffectModules?: Set<Module>,
-	exportOrReexportModules?: Set<Module>
+	exportOrReexportModules?: Set<Module>,
+	probe?: boolean
 ): [variable: Variable | null, options?: VariableOptions] {
 	const searchedModules = searchedNamesAndModules.get(name);
 	if (searchedModules) {
@@ -191,6 +194,7 @@ function getVariableForExportNameRecursive(
 		importChain,
 		importerForSideEffects,
 		isExportAllSearch,
+		probe,
 		searchedNamesAndModules,
 		sideEffectModules
 	});
@@ -278,7 +282,18 @@ export default class Module {
 	private readonly exportAllModules: (Module | ExternalModule)[] = [];
 	private readonly exportAllSources = new Set<string>();
 	private readonly exportDescriptions = new Map<string, ExportDescription>();
-	private readonly externalNamespaceMembers = new Map<string, boolean>();
+	private readonly probedNamespaceReexportsByName = new Map<
+		string,
+		| [null]
+		| [
+				variable: Variable,
+				options: PartialRequired<VariableOptions, 'exportOrReexportModules' | 'sideEffectModules'>
+		  ]
+	>();
+	private readonly probedSuppressedAmbiguities = new Map<
+		string,
+		{ ids: string[]; usedModule: string }
+	>();
 	private readonly warnedAmbiguousExternalNamespaces = new Set<string>();
 	private exportedVariablesByName: Map<string, Variable> | null = null;
 	private exportNamesByVariable: Map<Variable, string[]> | null = null;
@@ -508,49 +523,10 @@ export default class Module {
 		return this.relevantDependencies;
 	}
 
-	isExternalNamespaceMember(name: string): boolean {
-		if (!this.hasExternalExportAllModules()) return false;
-		const escapedName = escapeExportName(name);
-		let isExternalMember = this.externalNamespaceMembers.get(escapedName);
-		if (isExternalMember === undefined) {
-			const [explicitVariable, options] = this.getVariableForExportName(escapedName, {
-				onlyExplicit: true
-			});
-			isExternalMember =
-				!explicitVariable &&
-				!options?.missingButExportExists &&
-				!this.hasInternalExport(escapedName);
-			this.externalNamespaceMembers.set(escapedName, isExternalMember);
-			if (isExternalMember) this.warnOnAmbiguousExternalNamespace(escapedName);
-		}
-		return isExternalMember;
-	}
-
-	private hasExternalExportAllModules(seen = new Set<Module>()): boolean {
-		if (seen.has(this)) return false;
-		seen.add(this);
-		return this.exportAllModules.some(
-			module => module instanceof ExternalModule || module.hasExternalExportAllModules(seen)
-		);
-	}
-
-	private hasInternalExport(name: string, seen = new Set<Module>()): boolean {
-		if (seen.has(this)) return false;
-		seen.add(this);
-		return this.exportAllModules.some(module => {
-			if (module instanceof ExternalModule) return false;
-			const [variable, options] = module.getVariableForExportName(name, { onlyExplicit: true });
-			return (
-				!!variable || !!options?.missingButExportExists || module.hasInternalExport(name, seen)
-			);
-		});
-	}
-
 	private warnOnAmbiguousExternalNamespace(name: string): void {
+		if (this.warnedAmbiguousExternalNamespaces.has(name)) return;
 		const externalNamespaces = [...new Set(this.getExternalNamespaceVariablesInExportOrder())];
-		if (externalNamespaces.length < 2 || this.warnedAmbiguousExternalNamespaces.has(name)) {
-			return;
-		}
+		if (externalNamespaces.length < 2) return;
 		this.warnedAmbiguousExternalNamespaces.add(name);
 		this.options.onLog(
 			LOGLEVEL_WARN,
@@ -686,6 +662,8 @@ export default class Module {
 			importChain = [],
 			isExportAllSearch,
 			onlyExplicit,
+			probe,
+			probeRoot,
 			searchedNamesAndModules,
 			sideEffectModules,
 			exportOrReexportModules
@@ -694,6 +672,8 @@ export default class Module {
 			importChain?: string[];
 			isExportAllSearch?: boolean;
 			onlyExplicit?: boolean;
+			probe?: boolean;
+			probeRoot?: boolean;
 			searchedNamesAndModules?: Map<string, Set<Module | ExternalModule>>;
 			sideEffectModules?: Set<Module>;
 			exportOrReexportModules?: Set<Module>;
@@ -707,7 +687,8 @@ export default class Module {
 			// export * from 'external'
 			const module = this.graph.modulesById.get(getExternalNamespaceId(name)) as ExternalModule;
 			return module.getVariableForExportName('*', {
-				importChain: [...importChain, this.id]
+				importChain: [...importChain, this.id],
+				probe
 			});
 		}
 
@@ -722,7 +703,8 @@ export default class Module {
 				searchedNamesAndModules,
 				[...importChain, this.id],
 				sideEffectModules,
-				exportOrReexportModules
+				exportOrReexportModules,
+				probe
 			);
 			if (!variable) {
 				return this.error(
@@ -787,18 +769,38 @@ export default class Module {
 		}
 
 		if (name !== 'default') {
+			const namespaceReexports = probe
+				? this.probedNamespaceReexportsByName
+				: this.namespaceReexportsByName;
 			const foundNamespaceReexport =
-				this.namespaceReexportsByName.get(name) ??
+				namespaceReexports.get(name) ??
 				this.getVariableFromNamespaceReexports(
 					name,
 					importerForSideEffects,
 					searchedNamesAndModules,
-					[...importChain, this.id]
+					[...importChain, this.id],
+					!!probe,
+					isExportAllSearch,
+					probeRoot
 				);
-			this.namespaceReexportsByName.set(name, foundNamespaceReexport);
+			namespaceReexports.set(name, foundNamespaceReexport);
+			if (probe && !(foundNamespaceReexport[0] instanceof ExternalVariable)) {
+				this.namespaceReexportsByName.set(name, foundNamespaceReexport);
+			}
+			if (probe && !probeRoot && !isExportAllSearch) {
+				const suppressed = this.probedSuppressedAmbiguities.get(name);
+				if (suppressed && !this.warnedAmbiguousExternalNamespaces.has(name)) {
+					this.warnedAmbiguousExternalNamespaces.add(name);
+					this.options.onLog(
+						LOGLEVEL_WARN,
+						logAmbiguousExternalNamespaces(name, this.id, suppressed.usedModule, suppressed.ids)
+					);
+				}
+				this.probedSuppressedAmbiguities.delete(name);
+			}
 			if (foundNamespaceReexport[0]) {
 				const [namespaceReexportVariable, namespaceReexportOptions] = foundNamespaceReexport;
-				if (importerForSideEffects) {
+				if (!probe && importerForSideEffects) {
 					const { exportOrReexportModules, sideEffectModules } = namespaceReexportOptions;
 					for (const module of exportOrReexportModules) {
 						if (importerForSideEffects.alternativeReexportModules.has(namespaceReexportVariable)) {
@@ -817,6 +819,9 @@ export default class Module {
 							getNewSet<Module>
 						).add(module);
 					}
+				}
+				if (probe && probeRoot && namespaceReexportOptions.indirectExternal) {
+					this.warnOnAmbiguousExternalNamespace(name);
 				}
 				return foundNamespaceReexport;
 			}
@@ -1005,7 +1010,6 @@ export default class Module {
 			importDescriptions: this.importDescriptions,
 			includeDynamicImport: this.includeDynamicImport.bind(this),
 			includeVariableInModule: this.includeVariableInModule.bind(this),
-			isExternalNamespaceMember: this.isExternalNamespaceMember.bind(this),
 			log: this.log.bind(this),
 			magicString: this.magicString,
 			manualPureFunctions: this.graph.pureFunctions,
@@ -1014,7 +1018,8 @@ export default class Module {
 			newlyIncludedVariableInits: this.graph.newlyIncludedVariableInits,
 			options: this.options,
 			requestTreeshakingPass: () => (this.graph.needsTreeshakingPass = true),
-			traceExport: (name: string) => this.getVariableForExportName(escapeExportName(name)),
+			traceExport: (name: string, options?: { probe?: boolean; probeRoot?: boolean }) =>
+				this.getVariableForExportName(escapeExportName(name), options),
 			traceVariable: this.traceVariable.bind(this),
 			usesTopLevelAwait: false
 		};
@@ -1407,7 +1412,10 @@ export default class Module {
 		name: string,
 		importerForSideEffects: Module | undefined,
 		searchedNamesAndModules: Map<string, Set<Module | ExternalModule>> | undefined,
-		importChain: string[]
+		importChain: string[],
+		probe: boolean,
+		isExportAllSearch: boolean | undefined,
+		probeRoot: boolean | undefined
 	):
 		| [null]
 		| [
@@ -1434,7 +1442,8 @@ export default class Module {
 				copyNameToModulesMap(searchedNamesAndModules),
 				importChain,
 				sideEffectModules,
-				exportOrReexportModules
+				exportOrReexportModules,
+				probe
 			);
 
 			if (module instanceof ExternalModule || options?.indirectExternal) {
@@ -1468,16 +1477,19 @@ export default class Module {
 			const foundDeclarationList = [...foundExternalDeclarations];
 			const usedDeclaration = foundDeclarationList[0];
 			if (foundDeclarationList.length > 1 && !this.warnedAmbiguousExternalNamespaces.has(name)) {
-				this.warnedAmbiguousExternalNamespaces.add(name);
-				this.options.onLog(
-					LOGLEVEL_WARN,
-					logAmbiguousExternalNamespaces(
-						name,
-						this.id,
-						usedDeclaration.module.id,
-						foundDeclarationList.map(declaration => declaration.module.id)
-					)
-				);
+				const ids = foundDeclarationList.map(declaration => declaration.module.id);
+				if (!probe || (!probeRoot && !isExportAllSearch)) {
+					this.warnedAmbiguousExternalNamespaces.add(name);
+					this.options.onLog(
+						LOGLEVEL_WARN,
+						logAmbiguousExternalNamespaces(name, this.id, usedDeclaration.module.id, ids)
+					);
+				} else {
+					this.probedSuppressedAmbiguities.set(name, {
+						ids,
+						usedModule: usedDeclaration.module.id
+					});
+				}
 			}
 			return [
 				usedDeclaration,

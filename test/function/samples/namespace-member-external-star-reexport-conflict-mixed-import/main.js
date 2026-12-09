@@ -1,5 +1,5 @@
-import { shared } from './reexport.js';
 import * as ns from './reexport.js';
+import { shared } from './reexport.js';
 
-assert.strictEqual(shared, 'first');
 assert.strictEqual(ns.shared, 'first');
+assert.strictEqual(shared, 'first');

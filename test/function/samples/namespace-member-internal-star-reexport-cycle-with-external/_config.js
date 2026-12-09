@@ -15,13 +15,6 @@ module.exports = defineTest({
 	},
 	warnings: [
 		{
-			code: 'UNUSED_EXTERNAL_IMPORT',
-			exporter: 'external',
-			ids: [ID_A],
-			message: '"known" is imported from external module "external" but never used in "a.js".',
-			names: ['known']
-		},
-		{
 			code: 'CIRCULAR_DEPENDENCY',
 			ids: [ID_A, ID_B, ID_A],
 			message: 'Circular dependency: a.js -> b.js -> a.js'
