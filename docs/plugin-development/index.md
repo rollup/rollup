@@ -2075,9 +2075,9 @@ The editor is a [`magic-string`](https://github.com/Rich-Harris/magic-string) in
 
 |  |  |
 | --: | :-- |
-| Type: | `(code: string, visitors: Visitors, options?: ParseAndWalkOptions) => Promise<void>` |
-|  | `(code: string, visitors: Visitors, options: ParseAndWalkOptions & { codeEditor: true \| CodeEditorOptions }) => Promise<{ codeEditor: CodeEditor }>` |
-|  | `(code: string, visitors: Visitors, options?: ParseAndWalkOptions) => Promise<void \| { codeEditor: CodeEditor }>` |
+| Type: | `(code: string, visitors: ParseAndWalkVisitors<ParseAndWalkApi & { codeEditor: CodeEditor }>, options: ParseAndWalkOptions & { codeEditor: true \| CodeEditorOptions }) => Promise<{ codeEditor: CodeEditor }>` |
+|  | `(code: string, visitors: ParseAndWalkVisitors, options?: ParseAndWalkOptions & { codeEditor?: false }) => Promise<void>` |
+|  | `(code: string, visitors: ParseAndWalkVisitors, options?: ParseAndWalkOptions) => Promise<void \| { codeEditor: CodeEditor }>` |
 
 ```typescript
 interface ParseAndWalkOptions extends ParseOptions {
@@ -2094,10 +2094,11 @@ interface ParseAndWalkApi {
 // NodeType is any ESTree-compatible node type name known to Rollup,
 // e.g. "Identifier", "CallExpression", etc.
 // `node` will be typed accordingly based on the visitor key
-// When codeEditor is true or a CodeEditorOptions object, Api is
-// ParseAndWalkApi & { codeEditor: CodeEditor }
-type Visitors<Api extends ParseAndWalkApi = ParseAndWalkApi> = {
-	[NodeType: string]: (node: ast.LazyNode, api: Api) => void;
+type ParseAndWalkVisitors<Api extends ParseAndWalkApi = ParseAndWalkApi> = {
+	[NodeType in keyof ast.AstNodeTypeMap]?: (
+		node: ast.LazyNode<ast.AstNodeTypeMap[NodeType]>,
+		api: Api
+	) => void;
 };
 
 interface ParseAndWalkScope {
@@ -2144,7 +2145,7 @@ this.parseAndWalk(code, {
 });
 ```
 
-When you pass `{ codeEditor: true }`, the visitor api provides a `codeEditor`, and the promise resolves to an object `{ codeEditor }` that contains the same editor, also when no node was visited. This allows rewriting the code while walking it. The following plugin replaces every `console.log(...)` call with `undefined`:
+When you pass `{ codeEditor: true }` or a `CodeEditorOptions` object, the visitor api provides a `codeEditor`, and the promise resolves to an object `{ codeEditor }` that contains the same editor, also when no node was visited. This allows rewriting the code while walking it. The following plugin replaces every `console.log(...)` call with `undefined`:
 
 ```js twoslash
 // ---cut-start---
