@@ -1449,6 +1449,16 @@ export default class Chunk {
 		return true;
 	}
 
+	// Bindings may only name variables this chunk declares or imports: an unused import
+	// can resolve to a variable of another chunk.
+	private containsVariableName(variable: Variable): boolean {
+		const renderedVariable = getRenderedVariable(variable);
+		return (
+			this.chunkByModule.get(renderedVariable.module as Module) === this ||
+			this.imports.has(renderedVariable)
+		);
+	}
+
 	// This method changes properties on the AST before rendering and must not be async
 	private renderModules(fileName: string) {
 		const {
@@ -1562,7 +1572,11 @@ export default class Chunk {
 		// need their own.
 		const moduleScopes =
 			outputOptions.sourcemap && outputOptions.sourcemapScopes
-				? collectModuleScopes(usedModules.filter(canBeOriginalSource), snippets.getPropertyAccess)
+				? collectModuleScopes(
+						usedModules.filter(canBeOriginalSource),
+						snippets.getPropertyAccess,
+						variable => this.containsVariableName(variable)
+					)
 				: null;
 
 		return {

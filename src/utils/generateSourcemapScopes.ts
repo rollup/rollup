@@ -19,7 +19,8 @@ export interface SourceScopes {
 const collectBindings = (
 	scope: ScopeDescription,
 	bindings: Map<Variable, string | null>,
-	getPropertyAccess: (name: string) => string
+	getPropertyAccess: (name: string) => string,
+	isAvailable: (variable: Variable) => boolean
 ): void => {
 	for (const { variable } of scope.variables) {
 		if (variable === null || bindings.has(variable)) {
@@ -27,23 +28,29 @@ const collectBindings = (
 		}
 		// This must not be deferred: rendering other chunks can still change the
 		// rendered name of these variables.
-		bindings.set(variable, variable.included ? variable.getName(getPropertyAccess) || null : null);
+		bindings.set(
+			variable,
+			variable.included && isAvailable(variable)
+				? variable.getName(getPropertyAccess) || null
+				: null
+		);
 	}
 	for (const child of scope.children) {
-		collectBindings(child, bindings, getPropertyAccess);
+		collectBindings(child, bindings, getPropertyAccess, isAvailable);
 	}
 };
 
 export const collectModuleScopes = (
 	modules: readonly Module[],
-	getPropertyAccess: (name: string) => string
+	getPropertyAccess: (name: string) => string,
+	isAvailable: (variable: Variable) => boolean
 ): Map<Module, SourceScopes> => {
 	const moduleScopes = new Map<Module, SourceScopes>();
 	for (const module of modules) {
 		const root = module.getScopeDescription();
 		if (root) {
 			const bindings = new Map<Variable, string | null>();
-			collectBindings(root, bindings, getPropertyAccess);
+			collectBindings(root, bindings, getPropertyAccess, isAvailable);
 			moduleScopes.set(module, { bindings, roots: [root] });
 		}
 	}

@@ -456,10 +456,14 @@ describe('sourcemap chunk hashes', () => {
 });
 
 describe('in-memory sourcemap scopes', () => {
-	const getModuleBindings = chunk => {
+	const getModuleBindings = (chunk, moduleId = chunk.facadeModuleId) => {
 		const { generatedRanges, names, originalScopes } = decodeScopes(chunk.map);
-		const moduleScope = originalScopes[0][0];
-		const moduleRange = generatedRanges.find(range => range.definition?.source === 0);
+		const sourceIndex = chunk.map.sources.findIndex(
+			source => source === moduleId || source.endsWith(`/${moduleId}`)
+		);
+		assert.notEqual(sourceIndex, -1, `The map does not contain the source "${moduleId}".`);
+		const moduleScope = originalScopes[sourceIndex][0];
+		const moduleRange = generatedRanges.find(range => range.definition?.source === sourceIndex);
 		return Object.fromEntries(
 			moduleScope.variables.map((variable, index) => [
 				names[variable],
@@ -531,6 +535,81 @@ describe('in-memory sourcemap scopes', () => {
 				assert.deepEqual(getModuleBindings(chunk), expectedBindings[chunk.facadeModuleId]);
 				assert.deepEqual(findScopeProblems(chunk.map, chunk.code), []);
 			}
+		} finally {
+			await bundle.close();
+		}
+	});
+
+	const modulesWithUnusedImport = {
+		dep: `export const value = 42;\nconsole.log(value);`,
+		main: `import { value } from 'dep';\nconsole.log('entry');`
+	};
+
+	it('does not bind an import that the module does not use', async () => {
+		const bundle = await rollup.rollup({
+			input: 'main',
+			plugins: [loader(modulesWithUnusedImport)]
+		});
+		try {
+			const { output } = await bundle.generate({
+				format: 'es',
+				preserveModules: true,
+				sourcemap: true
+			});
+			const chunks = output.filter(file => file.type === 'chunk');
+			const chunkByFacadeModule = new Map(chunks.map(chunk => [chunk.facadeModuleId, chunk]));
+			const mainChunk = chunkByFacadeModule.get('main');
+			// "dep" includes its export for its own use, but the import of "main" is not
+			// rendered, so the scope keeps the name without binding an expression.
+			assert.ok(!mainChunk.code.includes('value'));
+			assert.deepEqual(getModuleBindings(mainChunk), { value: null });
+			assert.deepEqual(getModuleBindings(chunkByFacadeModule.get('dep')), { value: 'value' });
+			for (const chunk of chunks) {
+				assert.deepEqual(findScopeProblems(chunk.map, chunk.code), []);
+			}
+		} finally {
+			await bundle.close();
+		}
+	});
+
+	it('binds an import that the chunk renders even when the module does not use it', async () => {
+		const bundle = await rollup.rollup({
+			input: 'main',
+			plugins: [loader(modulesWithUnusedImport)]
+		});
+		try {
+			const {
+				output: [chunk]
+			} = await bundle.generate({ format: 'es', sourcemap: true });
+			// The module is bundled into the same chunk, which therefore declares "value".
+			assert.ok(chunk.code.includes('const value = 42;'));
+			assert.deepEqual(getModuleBindings(chunk, 'main'), { value: 'value' });
+			assert.deepEqual(findScopeProblems(chunk.map, chunk.code), []);
+		} finally {
+			await bundle.close();
+		}
+	});
+
+	it('binds an unused import that another module of the chunk renders', async () => {
+		const bundle = await rollup.rollup({
+			input: 'main',
+			external: ['external'],
+			plugins: [
+				loader({
+					main: `import 'other';\nimport { ext } from 'external';\nconsole.log('entry');`,
+					other: `import { ext } from 'external';\nconsole.log(ext);`
+				})
+			]
+		});
+		try {
+			const {
+				output: [chunk]
+			} = await bundle.generate({ format: 'es', sourcemap: true });
+			// "other" imports "ext" into the same chunk, which therefore renders the name.
+			assert.ok(chunk.code.includes(`import { ext } from 'external';`));
+			assert.deepEqual(getModuleBindings(chunk, 'main'), { ext: 'ext' });
+			assert.deepEqual(getModuleBindings(chunk, 'other'), { ext: 'ext' });
+			assert.deepEqual(findScopeProblems(chunk.map, chunk.code), []);
 		} finally {
 			await bundle.close();
 		}
