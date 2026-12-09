@@ -38,7 +38,7 @@ var d; {
 }
 console.log(d);
 
-if (console.log('effect'), false) ;
+console.log('effect'), false;
 
 if (console.log('effect'), false) ; else {
 	console.log('kept');

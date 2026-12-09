@@ -24,6 +24,7 @@ import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import {
 	type ExpressionEntity,
+	type InclusionOptions,
 	type LiteralValueOrUnknown,
 	UnknownFalsyValue,
 	UnknownTruthyValue,
@@ -196,9 +197,22 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 		);
 	}
 
-	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
+	include(
+		context: InclusionContext,
+		includeChildrenRecursively: IncludeChildren,
+		{ valueIsUnused }: InclusionOptions = BLANK
+	): void {
 		this.included = true;
 		const usedBranch = this.getUsedBranch();
+		if (
+			valueIsUnused &&
+			!includeChildrenRecursively &&
+			usedBranch !== this.left &&
+			!this.right.shouldBeIncluded(context)
+		) {
+			this.left.include(context, false);
+			return;
+		}
 		if (
 			includeChildrenRecursively ||
 			!usedBranch ||
@@ -252,7 +266,7 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 			} else {
 				code.remove(findLastWhiteSpaceReverse(code.original, this.left.end, operatorPos), this.end);
 			}
-			this.getUsedBranch()!.render(code, options, {
+			(this.right.included ? this.right : this.left).render(code, options, {
 				isCalleeOfRenderedParent,
 				preventASI,
 				renderedParentType: renderedParentType || this.parent.type,

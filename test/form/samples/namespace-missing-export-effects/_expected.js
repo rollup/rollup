@@ -1,5 +1,5 @@
 console.log(1);
-if (undefined()) ;
+undefined();
 const foo = undefined;
 foo.bar;
 (0, undefined)();

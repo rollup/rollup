@@ -88,9 +88,23 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 		} = options;
 		// Note that unknown test values are always included
 		const testValue = this.getTestValue();
-		const hoistedDeclarations: Identifier[] = [];
 		const includesIfElse = this.test.included;
 		const noTreeshake = !this.scope.context.options.treeshake;
+		if (!noTreeshake && includesIfElse && testValue === false && this.alternate === null) {
+			code.remove(this.start, this.test.start);
+			code.overwrite(this.test.end, this.end, ';');
+			this.test.render(code, options, {
+				renderedParentType: NodeType.ExpressionStatement,
+				renderedSurroundingElement: NodeType.ExpressionStatement
+			});
+			this.renderHoistedDeclarations(
+				this.consequentScope.hoistedDeclarations,
+				code,
+				getPropertyAccess
+			);
+			return;
+		}
+		const hoistedDeclarations: Identifier[] = [];
 		if (includesIfElse) {
 			this.test.render(code, options);
 		} else {
@@ -135,7 +149,9 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 
 	private includeKnownTest(context: InclusionContext, testValue: LiteralValueOrUnknown) {
 		if (this.test.shouldBeIncluded(context)) {
-			this.test.include(context, false);
+			this.test.include(context, false, {
+				valueIsUnused: testValue === false && this.alternate === null
+			});
 		}
 		if (testValue && this.consequent.shouldBeIncluded(context)) {
 			this.consequent.include(context, false, { asSingleStatement: true });
