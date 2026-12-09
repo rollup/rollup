@@ -89,6 +89,10 @@ The cache now stores the AST of each module as a binary buffer in `astBuffer` in
 
 If you type caches, the `ModuleJSON` type has been replaced by `CachedModule`, and `TransformModuleJSON` has been replaced by `ModuleSource`.
 
+### Account for sourcemap scope information
+
+Sourcemaps now contain the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://tc39.es/ecma426/branch/proposal-scopes/), which debuggers use to show the original scope tree and the variables of each scope. This is enabled by default via [`output.sourcemapScopes`](../configuration-options/index.md#output-sourcemapscopes), so sourcemaps grow by roughly a tenth, or up to a quarter when [`output.sourcemapExcludeSources`](../configuration-options/index.md#output-sourcemapexcludesources) is enabled, and generating them adds to the build time. Set `sourcemapScopes: false` if that matters more than debugging. The map content becomes part of the chunk hash only for inline sourcemaps or when [`output.sourcemapFileNames`](../configuration-options/index.md#output-sourcemapfilenames) contains `[hash]`; in those cases, toggling the option also changes file names that contain a hash.
+
 ## Changes to the Plugin Interface
 
 ### Match module ids by `rawId`

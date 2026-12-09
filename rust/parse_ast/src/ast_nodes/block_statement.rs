@@ -2,10 +2,11 @@ use swc_common::Span;
 use swc_ecma_ast::{BlockStmt, Expr, FunctionBody, Lit, Stmt};
 
 use crate::convert_ast::converter::ast_constants::{
-  BLOCK_STATEMENT_BODY_OFFSET, BLOCK_STATEMENT_RESERVED_BYTES, BLOCK_STATEMENT_SCOPE_OFFSET_OFFSET,
-  NODE_TYPE_ID_BLOCK_STATEMENT, TYPE_BLOCK_STATEMENT,
+  BLOCK_STATEMENT_BODY_OFFSET, BLOCK_STATEMENT_RESERVED_BYTES, NODE_TYPE_ID_BLOCK_STATEMENT,
+  TYPE_BLOCK_STATEMENT,
 };
-use crate::convert_ast::converter::{AstConverter, ScopeType};
+use crate::convert_ast::converter::scope_constants::BLOCK_STATEMENT_SCOPE;
+use crate::convert_ast::converter::AstConverter;
 
 /// Provides the parts shared by the SWC types that rollup represents as a
 /// single ESTree `BlockStatement` node: real block statements (`BlockStmt`)
@@ -51,10 +52,7 @@ impl AstConverter<'_> {
       false,
     );
     if !prevent_child_block_scope {
-      self.push_scope(
-        ScopeType::Block,
-        end_position + BLOCK_STATEMENT_SCOPE_OFFSET_OFFSET,
-      );
+      self.push_scope(&BLOCK_STATEMENT_SCOPE, 0);
     }
     // body
     let mut keep_checking_directives = check_directive;

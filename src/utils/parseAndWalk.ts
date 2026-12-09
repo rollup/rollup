@@ -10,47 +10,57 @@ import type {
 } from '../rollup/types';
 import { getAstPosition, getWalkingInfo } from './bufferInventory';
 import { convertNode, deserializeLazyAstBuffer, IDENTIFIER_NAME_OFFSET } from './bufferToLazyAst';
-import { createCodeEditor } from './codeEditor';
+import { createCodeEditor, shouldIncludeEditorScopes } from './codeEditor';
 import type { AstBuffer } from './getAstBuffer';
 import { getAstBuffer } from './getAstBuffer';
+import { type ParsedScope, readScope } from './parseScopes';
 import {
 	SCOPE_DECLARATION_COUNT_OFFSET,
 	SCOPE_DECLARATIONS_OFFSET,
 	SCOPE_PARENT_OFFSET
 } from './scopeConstants';
+import { type ScopeKind } from './scopeDescriptions';
 
-export const parseAndWalk = (async (
-	input: string,
-	visitors: ParseAndWalkVisitors,
-	options: ParseAndWalkOptions = {}
-) => {
-	const {
-		allowReturnOutsideFunction = false,
-		codeEditor = false,
-		collectScopes = false,
-		jsx = false
-	} = options;
-	const selectedNodesBuffer = getSelectedNodesBitsetBuffer(visitors);
+export const createParseAndWalk = (
+	getScopesDefault: () => boolean,
+	includeRanges: boolean
+): ParseAndWalk =>
+	(async (input: string, visitors: ParseAndWalkVisitors, options: ParseAndWalkOptions = {}) => {
+		const {
+			allowReturnOutsideFunction = false,
+			codeEditor = false,
+			collectScopes = false,
+			jsx = false
+		} = options;
+		const withCodeEditor = Boolean(codeEditor);
+		const includeScopes = shouldIncludeEditorScopes(codeEditor, getScopesDefault);
+		const selectedNodesBuffer = getSelectedNodesBitsetBuffer(visitors);
 
-	const astBuffer = getAstBuffer(
-		await parseAndWalkNative(
-			input,
-			allowReturnOutsideFunction,
-			jsx,
-			selectedNodesBuffer,
-			collectScopes,
-			codeEditor
-		)
-	);
-	const walkingInfo = getWalkingInfo(astBuffer);
-	if (!walkingInfo) {
-		// Without walking info, the buffer contains a parse error
-		return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer)) as never;
-	}
-	const codeEditorInstance = codeEditor ? createCodeEditor(input, astBuffer) : undefined;
-	walkAstBuffer(astBuffer, walkingInfo, visitors, collectScopes, codeEditorInstance);
-	return codeEditorInstance ? { codeEditor: codeEditorInstance } : undefined;
-}) as ParseAndWalk;
+		const astBuffer = getAstBuffer(
+			await parseAndWalkNative(
+				input,
+				allowReturnOutsideFunction,
+				jsx,
+				selectedNodesBuffer,
+				// The editor needs the scope tree only when its maps include scopes,
+				// while `api.scope` additionally needs `collectScopes`.
+				collectScopes || includeScopes,
+				withCodeEditor
+			)
+		);
+		const walkingInfo = getWalkingInfo(astBuffer);
+		if (!walkingInfo) {
+			// Without walking info, the buffer contains a parse error
+			return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer)) as never;
+		}
+		const codeEditorInstance = withCodeEditor
+			? createCodeEditor(input, astBuffer, includeScopes, includeRanges)
+			: undefined;
+		walkAstBuffer(astBuffer, walkingInfo, visitors, collectScopes, codeEditorInstance);
+		return codeEditorInstance ? { codeEditor: codeEditorInstance } : undefined;
+	}) as ParseAndWalk;
+
+export const parseAndWalk = createParseAndWalk(() => false, true);
 
 function getSelectedNodesBitsetBuffer(visitors: Record<string, unknown>): BigUint64Array {
 	let selectedNodesBitset = 0n;
@@ -119,13 +129,15 @@ function walkAstBuffer(
 		}
 	}
 
-	function getScope(scopePosition: number) {
+	function getScope(scopePosition: number): NonNullable<ParseAndWalkApi['scope']> {
 		/* istanbul ignore next */
 		if (scopePosition === 0) {
 			throw new Error('Internal Error: Missing scope information in parseAndWalk.');
 		}
 		let scope = scopeCache.get(scopePosition);
 		if (!scope) {
+			let parsedScope: ParsedScope | undefined;
+			const getParsedScope = () => (parsedScope ??= readScope(astBuffer, scopePosition));
 			scope = {
 				contains(name: string): boolean {
 					for (let currentScopePosition = scopePosition; currentScopePosition;) {
@@ -144,6 +156,25 @@ function walkAstBuffer(
 						currentScopePosition = astBuffer[currentScopePosition + SCOPE_PARENT_OFFSET];
 					}
 					return false;
+				},
+				get end(): number {
+					return getParsedScope().end;
+				},
+				get kind(): ScopeKind {
+					return getParsedScope().kind;
+				},
+				get name(): string | null {
+					return getParsedScope().name;
+				},
+				get parent(): NonNullable<ParseAndWalkApi['scope']> | null {
+					const { parentPosition } = getParsedScope();
+					return parentPosition === 0 ? null : getScope(parentPosition);
+				},
+				get start(): number {
+					return getParsedScope().start;
+				},
+				get variables(): readonly string[] {
+					return getParsedScope().variables;
 				}
 			};
 			scopeCache.set(scopePosition, scope);

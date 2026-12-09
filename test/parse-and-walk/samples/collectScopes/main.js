@@ -85,3 +85,18 @@ switch (discriminant) {
 }
 
 export { Declaration, expression, fnExpression, hoistingHost, outer };
+
+// A class static block is a var scope: its var is visible inside the static
+// block, but neither in a sibling method nor at module level.
+class StaticBlockVarScope {
+	static {
+		var staticBlockVar;
+		staticBlockVar;
+	}
+
+	method() {
+		staticBlockVar;
+	}
+}
+
+staticBlockVar;

@@ -33,17 +33,21 @@ npx vue-tsc --noEmit --skipLibCheck -p docs
 echo -e "${GREEN}✓ Docs passed${NC}"
 echo ""
 
-echo -e "${BLUE}Checking test/testHelpers.js...${NC}"
+echo -e "${BLUE}Checking the shared test helpers...${NC}"
 npx tsc -p test
-echo -e "${GREEN}✓ test/testHelpers.js passed${NC}"
+echo -e "${GREEN}✓ shared test helpers passed${NC}"
 echo ""
 
-echo -e "${BLUE}Checking for uncommitted changes in test/testHelpers.d.ts...${NC}"
-if ! git diff --exit-code test/testHelpers.d.ts > /dev/null 2>&1; then
-  echo -e "${RED}ERROR: test/testHelpers.d.ts has uncommitted changes. Please commit this file.${NC}"
+# The shared helpers are imported from projects that do not list them, so their
+# committed declarations are what those projects type-check against.
+SHARED_HELPER_DECLARATIONS="test/testHelpers.d.ts test/helpers/decodedScopes.d.ts"
+echo -e "${BLUE}Checking for uncommitted changes in the shared helper declarations...${NC}"
+if ! git diff --exit-code $SHARED_HELPER_DECLARATIONS > /dev/null 2>&1; then
+  echo -e "${RED}ERROR: these shared helper declarations have uncommitted changes, please commit them:${NC}"
+  git diff --name-only $SHARED_HELPER_DECLARATIONS
   exit 1
 fi
-echo -e "${GREEN}✓ test/testHelpers.d.ts is up to date${NC}"
+echo -e "${GREEN}✓ the shared helper declarations are up to date${NC}"
 echo ""
 
 echo -e "${BLUE}Checking nested test directories...${NC}"

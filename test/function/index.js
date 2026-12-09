@@ -11,6 +11,7 @@ const {
 	runTestSuiteWithSamples,
 	verifyAstPlugin
 } = require('../testHelpers.js');
+const { findScopeProblems } = require('../helpers/decodedScopes.js');
 
 function requireWithContext(code, context, exports) {
 	const module = { exports };
@@ -126,6 +127,11 @@ runTestSuiteWithSamples(
 							.then(() => {
 								if (unintendedError) throw unintendedError;
 								if (config.error || config.generateError) return;
+								for (const chunk of result) {
+									if (chunk.map) {
+										assert.deepEqual(findScopeProblems(chunk.map, chunk.code), [], chunk.fileName);
+									}
+								}
 
 								const codeMap = result.reduce((codeMap, chunk) => {
 									codeMap[chunk.fileName] = chunk.code;

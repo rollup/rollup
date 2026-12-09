@@ -7,6 +7,7 @@ pub fn parse(
   code: String,
   allow_return_outside_function: bool,
   jsx: bool,
+  collect_scopes: bool,
   collect_sourcemap_locations: bool,
 ) -> Vec<u8> {
   console_error_panic_hook::set_once();
@@ -15,7 +16,7 @@ pub fn parse(
     allow_return_outside_function,
     jsx,
     None,
-    false,
+    collect_scopes,
     collect_sourcemap_locations,
   )
 }

@@ -5,8 +5,8 @@ import {
 	renderStatementList
 } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
-import BlockScope from '../scopes/BlockScope';
 import type ChildScope from '../scopes/ChildScope';
+import FunctionBodyScope from '../scopes/FunctionBodyScope';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import {
@@ -22,7 +22,7 @@ export default class StaticBlock extends NodeBase {
 	declare type: NodeType.tStaticBlock;
 
 	createScope(parentScope: ChildScope): void {
-		this.scope = new BlockScope(parentScope);
+		this.scope = new FunctionBodyScope(parentScope);
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
