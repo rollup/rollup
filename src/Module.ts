@@ -1499,14 +1499,8 @@ export default class Module {
 			externalNamespaces.add(variable);
 		}
 		for (const module of [this, ...this.exportAllModules]) {
-			if (module instanceof ExternalModule) {
-				const [externalVariable] = module.getVariableForExportName('*', {
-					importChain: [this.id]
-				});
-				externalVariable.includePath(UNKNOWN_PATH, createInclusionContext());
-				this.includedImports.add(externalVariable);
-				externalNamespaces.add(externalVariable);
-			} else if (module.info.syntheticNamedExports) {
+			if (module instanceof ExternalModule) continue;
+			if (module.info.syntheticNamedExports) {
 				const syntheticNamespace = module.getSyntheticNamespace();
 				syntheticNamespace.includePath(UNKNOWN_PATH, createInclusionContext());
 				this.includedImports.add(syntheticNamespace);
@@ -1567,8 +1561,6 @@ export default class Module {
 	private shimMissingExport(name: string): void {
 		this.options.onLog(LOGLEVEL_WARN, logShimmedExport(this.id, name));
 		this.exportDescriptions.set(name, MISSING_EXPORT_SHIM_DESCRIPTION);
-		this.externalNamespaceMembers.delete(name);
-		this.warnedAmbiguousExternalNamespaces.delete(name);
 	}
 
 	private tryParse() {
