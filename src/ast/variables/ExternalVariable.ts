@@ -13,6 +13,7 @@ export default class ExternalVariable extends Variable {
 	readonly isNamespace: boolean;
 	readonly isSourcePhase: boolean;
 	readonly module: ExternalModule;
+	probed = false;
 	referenced = false;
 
 	constructor(module: ExternalModule, name: string) {
