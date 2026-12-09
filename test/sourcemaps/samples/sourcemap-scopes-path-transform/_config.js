@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { decodeScopes } = require('../../../helpers/decodedScopes.js');
 
 module.exports = defineTest({
@@ -8,7 +9,7 @@ module.exports = defineTest({
 		output: {
 			sourcemapIgnoreList: relativeSourcePath => relativeSourcePath.endsWith('other.js'),
 			sourcemapPathTransform: relativeSourcePath =>
-				`src/${relativeSourcePath.replace(/^\.\.\//, '')}`
+				`src/${relativeSourcePath.replace(`..${path.sep}`, '')}`
 		}
 	},
 	test(code, map) {
