@@ -23,10 +23,11 @@ export function parse(
 	code: string,
 	allowReturnOutsideFunction: boolean,
 	jsx: boolean,
+	collectScopes: boolean,
 	collectSourcemapLocations: boolean
 ) {
 	return toHostByteOrder(
-		parseWasm(code, allowReturnOutsideFunction, jsx, collectSourcemapLocations)
+		parseWasm(code, allowReturnOutsideFunction, jsx, collectScopes, collectSourcemapLocations)
 	);
 }
 
@@ -34,10 +35,11 @@ export async function parseAsync(
 	code: string,
 	allowReturnOutsideFunction: boolean,
 	jsx: boolean,
+	collectScopes: boolean,
 	collectSourcemapLocations: boolean
 ) {
 	return toHostByteOrder(
-		parseWasm(code, allowReturnOutsideFunction, jsx, collectSourcemapLocations)
+		parseWasm(code, allowReturnOutsideFunction, jsx, collectScopes, collectSourcemapLocations)
 	);
 }
 

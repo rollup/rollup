@@ -4,6 +4,8 @@ import {
 	astNodeNamesWithFieldOrder,
 	BUFFER_FORMAT_VERSION,
 	BUFFER_INVENTORY_FIELDS,
+	SCOPE_CREATING_NODES,
+	SCOPE_KINDS,
 	SCOPE_NODE_FIELDS
 } from './ast-types.ts';
 import {
@@ -48,6 +50,8 @@ const layoutData = {
 		NODE_TYPE_OFFSET,
 		WORD_SIZE
 	},
+	scopeCreatingNodes: SCOPE_CREATING_NODES,
+	scopeKinds: SCOPE_KINDS,
 	scopeNodes: SCOPE_NODE_FIELDS,
 	stringConstants: STRING_CONSTANTS
 };

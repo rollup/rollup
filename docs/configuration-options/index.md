@@ -2067,6 +2067,22 @@ export default {
 };
 ```
 
+### output.sourcemapScopes
+
+|          |                                            |
+| -------: | :----------------------------------------- |
+|    Type: | `boolean`                                  |
+|     CLI: | `--sourcemapScopes`/`--no-sourcemapScopes` |
+| Default: | `true`                                     |
+
+If `true`, the sourcemaps will contain the `scopes` and `ranges` fields of the [TC39 sourcemap scopes proposal](https://tc39.es/ecma426/branch/proposal-scopes/), which debuggers use to show the original scope tree, variable bindings and stack frame names of bundled code. The fields are only added when `output.sourcemap` is enabled.
+
+Storing the scope information increases the size of sourcemaps by roughly a tenth, or roughly a quarter when [`sourcemapExcludeSources`](#output-sourcemapexcludesources) is enabled. It also adds to the time spent generating the maps, though the scopes of a module without a plugin source map are analysed only once per build, no matter how many outputs are generated. Use `sourcemapScopes: false` if either matters more than debugging.
+
+Scopes are derived from the code Rollup parsed, which is the code after all `transform` hooks. If the bottom-most map of a module comes from a `load` or `transform` hook, its `scopes` field is used instead; source maps further up the chain, index maps and plugin-provided `ranges` are ignored. As this includes maps that describe unchanged code, return `map: null` for unchanged code to keep the scopes Rollup derives itself, while maps from the `codeEditor` of [`this.parse`](../plugin-development/index.md#this-parse) already contain scopes. If that map is missing or has no decodable scopes, the module is emitted without scopes; the ranges of the chunk are still generated as long as another source provides scopes, but they do not cover that module.
+
+The variables of plugin-provided scopes are not bound to expressions, so a debugger can list them without their values. Variables whose names the chunk does not contain, including tree-shaken declarations and imports that are not rendered, keep their name but are marked as unavailable, and any [`renderChunk`](../plugin-development/index.md#renderchunk) map disables bindings, as it may rename or move code. Generated code without an original position is covered only when the surrounding mappings belong to the same scopes, and the code of virtual modules is not covered. If the scopes of a chunk cannot be generated, Rollup emits a warning and omits them for that chunk.
+
 ### output.validate
 
 |          |                              |

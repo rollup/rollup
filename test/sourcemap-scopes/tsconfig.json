@@ -1,0 +1,9 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		// The suite type-checks the src modules it imports, so it uses the options of the root project.
+		"allowImportingTsExtensions": true,
+		"noEmit": true
+	},
+	"include": ["./index.ts"]
+}

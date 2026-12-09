@@ -6,10 +6,9 @@ import type { VariableKind } from '../nodes/shared/VariableKinds';
 import type { ObjectPath } from '../utils/PathTracker';
 import LocalVariable from '../variables/LocalVariable';
 import ChildScope from './ChildScope';
-import type ParameterScope from './ParameterScope';
 
 export default class FunctionBodyScope extends ChildScope {
-	constructor(parent: ParameterScope) {
+	constructor(parent: ChildScope) {
 		super(parent, parent.context);
 	}
 

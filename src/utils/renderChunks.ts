@@ -7,16 +7,23 @@ import type {
 	NormalizedOutputOptions,
 	RenderedChunk
 } from '../rollup/types';
-import { collapseSourcemaps } from './collapseSourcemaps';
+import { collapseSourcemaps, type SourceOrigin } from './collapseSourcemaps';
 import type { GetHash } from './crypto';
 import { hasherByType } from './crypto';
 import { decodedSourcemap } from './decodedSourcemap';
+import {
+	attachSourcemapScopes,
+	generateSourcemapScopes,
+	getPluginSourceScopes,
+	type SourceScopes
+} from './generateSourcemapScopes';
 import {
 	replacePlaceholders,
 	replacePlaceholdersWithDefaultAndGetContainedPlaceholders,
 	replaceSinglePlaceholder
 } from './hashPlaceholders';
-import { error, logFailedValidation } from './logs';
+import { LOGLEVEL_WARN } from './logging';
+import { error, logFailedValidation, logSourcemapScopesBroken } from './logs';
 import type { OutputBundleWithPlaceholders } from './outputBundle';
 import { FILE_PLACEHOLDER, lowercaseBundleKeys } from './outputBundle';
 import { basename, normalize, resolve } from './path';
@@ -109,12 +116,38 @@ function getChunkGraph(chunks: Chunk[]) {
 	);
 }
 
+const getModuleSourceScopes = (
+	moduleScopes: Map<Module, SourceScopes>,
+	module: Module,
+	bindingsAreUpToDate: boolean
+): SourceScopes | null => {
+	const scopes = moduleScopes.get(module);
+	if (!scopes) {
+		return null;
+	}
+	return bindingsAreUpToDate ? scopes : { bindings: null, roots: scopes.roots };
+};
+
+const getSourceScopes = (
+	origin: SourceOrigin | null,
+	moduleScopes: Map<Module, SourceScopes>,
+	bindingsAreUpToDate: boolean
+): SourceScopes | null => {
+	if (!origin) {
+		return null;
+	}
+	return 'module' in origin
+		? getModuleSourceScopes(moduleScopes, origin.module, bindingsAreUpToDate)
+		: getPluginSourceScopes(origin.sourcemap, origin.sourceIndex);
+};
+
 async function transformChunk(
 	magicString: MagicStringBundle,
 	fileName: string,
 	usedModules: Module[],
 	chunkGraph: Record<string, RenderedChunk>,
 	options: NormalizedOutputOptions,
+	moduleScopes: Map<Module, SourceScopes> | null,
 	outputPluginDriver: PluginDriver,
 	log: LogHandler
 ) {
@@ -163,14 +196,34 @@ async function transformChunk(
 		else resultingFile = resolve(fileName);
 
 		const decodedMap = magicString.generateDecodedMap({});
-		map = collapseSourcemaps(
+		const collapsed = collapseSourcemaps(
 			resultingFile,
 			decodedMap,
 			usedModules,
 			sourcemapChain,
 			sourcemapExcludeSources,
+			Boolean(moduleScopes),
 			log
 		);
+		map = collapsed.map;
+		if (moduleScopes) {
+			// A renderChunk map can rename or move code, so the expressions Rollup resolved
+			// for the module variables may no longer evaluate to them.
+			const bindingsAreUpToDate = sourcemapChain.length === 0;
+			const sourceScopes = collapsed.sourceOrigins.map(origin =>
+				getSourceScopes(origin, moduleScopes, bindingsAreUpToDate)
+			);
+			if (sourceScopes.some(scopes => scopes !== null)) {
+				try {
+					attachSourcemapScopes(
+						map,
+						generateSourcemapScopes(code, collapsed.mappings, map.names, sourceScopes)
+					);
+				} catch (error_) {
+					log(LOGLEVEL_WARN, logSourcemapScopesBroken(chunkGraph[fileName].name, error_ as Error));
+				}
+			}
+		}
 		for (let sourcesIndex = 0; sourcesIndex < map.sources.length; ++sourcesIndex) {
 			let sourcePath = map.sources[sourcesIndex];
 			const sourcemapPath = `${resultingFile}.map`;
@@ -229,6 +282,7 @@ async function transformChunksAndGenerateContentHashes(
 				preliminaryFileName: { fileName, hashPlaceholder },
 				preliminarySourcemapFileName,
 				magicString,
+				moduleScopes,
 				usedModules
 			}) => {
 				const transformedChunk: RenderedChunkWithPlaceholders = {
@@ -241,6 +295,7 @@ async function transformChunksAndGenerateContentHashes(
 						usedModules,
 						chunkGraph,
 						outputOptions,
+						moduleScopes,
 						pluginDriver,
 						log
 					))

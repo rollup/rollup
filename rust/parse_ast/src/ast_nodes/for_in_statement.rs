@@ -2,10 +2,10 @@ use swc_ecma_ast::ForInStmt;
 
 use crate::convert_ast::converter::ast_constants::{
   FOR_IN_STATEMENT_BODY_OFFSET, FOR_IN_STATEMENT_LEFT_OFFSET, FOR_IN_STATEMENT_RESERVED_BYTES,
-  FOR_IN_STATEMENT_RIGHT_OFFSET, FOR_IN_STATEMENT_SCOPE_OFFSET_OFFSET,
-  NODE_TYPE_ID_FOR_IN_STATEMENT, TYPE_FOR_IN_STATEMENT,
+  FOR_IN_STATEMENT_RIGHT_OFFSET, NODE_TYPE_ID_FOR_IN_STATEMENT, TYPE_FOR_IN_STATEMENT,
 };
-use crate::convert_ast::converter::{AstConverter, ScopeType};
+use crate::convert_ast::converter::scope_constants::FOR_IN_STATEMENT_SCOPE;
+use crate::convert_ast::converter::AstConverter;
 
 impl AstConverter<'_> {
   pub(crate) fn store_for_in_statement(&mut self, for_in_statement: &ForInStmt) {
@@ -16,10 +16,7 @@ impl AstConverter<'_> {
       FOR_IN_STATEMENT_RESERVED_BYTES,
       false,
     );
-    self.push_scope(
-      ScopeType::Block,
-      end_position + FOR_IN_STATEMENT_SCOPE_OFFSET_OFFSET,
-    );
+    self.push_scope(&FOR_IN_STATEMENT_SCOPE, 0);
     self.update_reference_position(end_position + FOR_IN_STATEMENT_LEFT_OFFSET);
     self.convert_for_head(&for_in_statement.left);
     self.update_reference_position(end_position + FOR_IN_STATEMENT_RIGHT_OFFSET);

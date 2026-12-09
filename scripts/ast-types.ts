@@ -122,26 +122,51 @@ export type AstNodeName =
 	| 'WhileStatement'
 	| 'YieldExpression';
 
-const SCOPE_CREATING_NODES = new Set<AstNodeName>([
-	'ArrowFunctionExpression',
-	'BlockStatement',
-	'CatchClause',
-	'ClassDeclaration',
-	'ClassExpression',
-	'ForInStatement',
-	'ForOfStatement',
-	'ForStatement',
-	'FunctionDeclaration',
-	'FunctionExpression',
-	'Program',
-	'StaticBlock',
-	'SwitchStatement'
-]);
+// The scope kinds, in the wire order of the numeric `kind` field of a scope
+// node: the index of a kind is its wire value.
+export const SCOPE_KINDS = ['Module', 'Function', 'Block', 'Catch', 'Class'] as const;
+
+export type ScopeKindName = (typeof SCOPE_KINDS)[number];
+
+export interface ScopeCreatingNodeDescription {
+	// Children evaluated in the enclosing scope. They must be converted before
+	// the scope is pushed: a child that is not converted yet has a 0 reference
+	// and is ignored.
+	enclosingScopeChildren?: readonly string[];
+	isVarScope?: boolean;
+	kind: ScopeKindName;
+}
+
+export const SCOPE_CREATING_NODES = {
+	ArrowFunctionExpression: { isVarScope: true, kind: 'Function' },
+	BlockStatement: { kind: 'Block' },
+	CatchClause: { kind: 'Catch' },
+	ClassDeclaration: { enclosingScopeChildren: ['decorators'], kind: 'Class' },
+	ClassExpression: { enclosingScopeChildren: ['decorators'], kind: 'Class' },
+	ForInStatement: { kind: 'Block' },
+	ForOfStatement: { kind: 'Block' },
+	ForStatement: { kind: 'Block' },
+	FunctionDeclaration: { isVarScope: true, kind: 'Function' },
+	FunctionExpression: { isVarScope: true, kind: 'Function' },
+	Program: { isVarScope: true, kind: 'Module' },
+	// A static block body is a FunctionBody, so var is scoped to it
+	StaticBlock: { isVarScope: true, kind: 'Block' },
+	SwitchStatement: { enclosingScopeChildren: ['discriminant'], kind: 'Block' }
+} satisfies Partial<Record<AstNodeName, ScopeCreatingNodeDescription>>;
+
+export type ScopeCreatingNodeName = keyof typeof SCOPE_CREATING_NODES;
+
+const isScopeCreatingNode = (name: AstNodeName): boolean =>
+	Object.hasOwn(SCOPE_CREATING_NODES, name);
 
 // Layout of a scope node as written by Rust's `pop_scope` and read by the
-// JS `contains()` walker.
+// JS scope walkers.
 export const SCOPE_NODE_FIELDS = [
 	{ name: 'parent' },
+	{ name: 'kind' },
+	{ name: 'start' },
+	{ name: 'end' },
+	{ name: 'namePosition' },
 	{ name: 'declarationCount' },
 	{ name: 'declarations' }
 ] as const;
@@ -150,7 +175,7 @@ export const SCOPE_NODE_FIELDS = [
 // once per pull request. Buffers written by other Rollup versions are rejected,
 // and scripts/buffer-format.json records the layout fingerprint that CI uses to
 // verify that a layout change came with an increase.
-export const BUFFER_FORMAT_VERSION = 1000;
+export const BUFFER_FORMAT_VERSION = 1001;
 
 // Layout of the buffer inventory that starts every AST buffer. It holds the
 // format version, references the AST root and the buffered sections. A section
@@ -161,7 +186,8 @@ export const BUFFER_INVENTORY_FIELDS = [
 	{ name: 'formatVersion', type: 'FormatVersion' },
 	{ name: 'ast', type: 'Node' },
 	{ allowNull: true, name: 'sourcemapLocations', type: 'Section' },
-	{ allowNull: true, name: 'walkingInfo', type: 'Section' }
+	{ allowNull: true, name: 'walkingInfo', type: 'Section' },
+	{ allowNull: true, name: 'scopePositions', type: 'Section' }
 ] as const;
 
 export type AstUnionName =
@@ -1122,7 +1148,7 @@ export const astNodeNamesWithFieldOrder: {
 			return override || field;
 		});
 	}
-	if (SCOPE_CREATING_NODES.has(name as AstNodeName)) {
+	if (isScopeCreatingNode(name as AstNodeName)) {
 		fields = [...fields, { name: 'scopeOffset', type: 'ScopeOffset' }];
 		node = {
 			...node,

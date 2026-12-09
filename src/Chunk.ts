@@ -32,6 +32,7 @@ import type {
 } from './rollup/types';
 import { createAddons } from './utils/addons';
 import { EMPTY_OBJECT } from './utils/blank';
+import { canBeOriginalSource } from './utils/collapseSourcemaps';
 import { deconflictChunk, type DependenciesToBeDeconflicted } from './utils/deconflictChunk';
 import { escapeId } from './utils/escapeId';
 import {
@@ -42,6 +43,7 @@ import {
 	unescapeExportName
 } from './utils/exportNames';
 import type { GenerateCodeSnippets } from './utils/generateCodeSnippets';
+import { collectModuleScopes, type SourceScopes } from './utils/generateSourcemapScopes';
 import getExportMode from './utils/getExportMode';
 import getIndentString from './utils/getIndentString';
 import { getNewArray, getOrCreate } from './utils/getOrCreate';
@@ -87,6 +89,7 @@ export interface ChunkRenderResult {
 	magicString: MagicStringBundle;
 	preliminaryFileName: PreliminaryFileName;
 	preliminarySourcemapFileName: PreliminaryFileName | null;
+	moduleScopes: Map<Module, SourceScopes> | null;
 	usedModules: Module[];
 }
 
@@ -752,8 +755,15 @@ export default class Chunk {
 
 		const preliminaryFileName = this.getPreliminaryFileName();
 		const preliminarySourcemapFileName = this.getPreliminarySourcemapFileName();
-		const { accessedGlobals, indent, magicString, renderedSource, usedModules, usesTopLevelAwait } =
-			this.renderModules(preliminaryFileName.fileName);
+		const {
+			accessedGlobals,
+			indent,
+			magicString,
+			moduleScopes,
+			renderedSource,
+			usedModules,
+			usesTopLevelAwait
+		} = this.renderModules(preliminaryFileName.fileName);
 
 		const renderedDependencies = [...this.getRenderedDependencies().values()];
 		const renderedExports = exportMode === 'none' ? [] : this.getChunkExportDeclarations(format);
@@ -822,6 +832,7 @@ export default class Chunk {
 		return {
 			chunk: this,
 			magicString,
+			moduleScopes,
 			preliminaryFileName,
 			preliminarySourcemapFileName,
 			usedModules
@@ -1438,6 +1449,16 @@ export default class Chunk {
 		return true;
 	}
 
+	// Bindings may only name variables this chunk declares or imports: an unused import
+	// can resolve to a variable of another chunk.
+	private containsVariableName(variable: Variable): boolean {
+		const renderedVariable = getRenderedVariable(variable);
+		return (
+			this.chunkByModule.get(renderedVariable.module as Module) === this ||
+			this.imports.has(renderedVariable)
+		);
+	}
+
 	// This method changes properties on the AST before rendering and must not be async
 	private renderModules(fileName: string) {
 		const {
@@ -1547,7 +1568,26 @@ export default class Chunk {
 		if (isEmpty && this.getExportNames().length === 0 && dependencies.size === 0) {
 			onLog(LOGLEVEL_WARN, logEmptyChunk(this.getChunkName()));
 		}
-		return { accessedGlobals, indent, magicString, renderedSource, usedModules, usesTopLevelAwait };
+		// Modules with a plugin map take their scopes from it, so only the others
+		// need their own.
+		const moduleScopes =
+			outputOptions.sourcemap && outputOptions.sourcemapScopes
+				? collectModuleScopes(
+						usedModules.filter(canBeOriginalSource),
+						snippets.getPropertyAccess,
+						variable => this.containsVariableName(variable)
+					)
+				: null;
+
+		return {
+			accessedGlobals,
+			indent,
+			magicString,
+			moduleScopes,
+			renderedSource,
+			usedModules,
+			usesTopLevelAwait
+		};
 	}
 
 	private setDynamicImportResolutions(fileName: string) {

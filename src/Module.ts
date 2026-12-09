@@ -85,6 +85,7 @@ import {
 	logSyntheticNamedExportsNeedNamespaceExport
 } from './utils/logs';
 import { generateIdByRawIdAndAttributes } from './utils/moduleId';
+import { getModuleScopes, type PositionedScopeVariable } from './utils/moduleScopes';
 import { deserializeLazyAst } from './utils/parseAst';
 import {
 	doAttributesDiffer,
@@ -94,6 +95,7 @@ import {
 import { basename, extname } from './utils/path';
 import type { PureFunctions } from './utils/pureFunctions';
 import type { RenderOptions } from './utils/renderHelpers';
+import type { ScopeDescription } from './utils/scopeDescriptions';
 import { timeEnd, timeStart } from './utils/timers';
 import { markModuleAndImpureDependenciesAsExecuted } from './utils/traverseStaticDependencies';
 import { MISSING_EXPORT_SHIM_VARIABLE } from './utils/variableNames';
@@ -312,6 +314,7 @@ export default class Module {
 	>();
 	private readonly reexportDescriptions = new Map<string, ReexportDescription>();
 	private relevantDependencies: Set<Module | ExternalModule> | null = null;
+	private scopeDescription: ScopeDescription | null | undefined;
 	private readonly syntheticExports = new Map<string, SyntheticNamedExportVariable>();
 	private syntheticNamespace: Variable | null | undefined = null;
 	private transformDependencies: string[] = [];
@@ -946,6 +949,26 @@ export default class Module {
 	log(level: LogLevel, properties: RollupLog, pos: number): void {
 		this.addLocationToLogProps(properties, pos);
 		this.options.onLog(level, properties);
+	}
+
+	getScopeDescription(): ScopeDescription | null {
+		if (this.scopeDescription === undefined) {
+			this.scopeDescription = this.ast
+				? getModuleScopes(this.ast, this.magicString.original, this.getImportedScopeVariables())
+				: null;
+		}
+		return this.scopeDescription;
+	}
+
+	private getImportedScopeVariables(): PositionedScopeVariable[] {
+		return Array.from(
+			this.importDescriptions,
+			([name, { module, name: importedName, start: position }]) => ({
+				name,
+				position,
+				variable: module.getVariableForExportName(importedName, { importChain: [this.id] })[0]
+			})
+		);
 	}
 
 	render(options: RenderOptions): {

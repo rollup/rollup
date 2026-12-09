@@ -16,7 +16,7 @@ import type {
 	TransformResult
 } from '../rollup/types';
 import { serializeAst } from './astToBuffer';
-import { collapseSourcemap } from './collapseSourcemaps';
+import { collapseSourcemap, isOriginalCode } from './collapseSourcemaps';
 import { decodedSourcemap } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import {
@@ -28,6 +28,8 @@ import {
 	warnDeprecation
 } from './logs';
 import { normalizeLog } from './options/options';
+import { createParseAndWalk } from './parseAndWalk';
+import { createParse } from './parseAst';
 import { getTrackedPluginCache } from './PluginCache';
 import type { PluginDriver } from './PluginDriver';
 import { URL_TRANSFORM } from './urls';
@@ -50,6 +52,12 @@ export default async function transform(
 	const useCustomTransformCache = () => (customTransformCache = true);
 	let pluginName = '';
 	let currentSource = source.code;
+
+	// Scopes only reach the bundle for the bottom-most map of a module, so only
+	// maps that can become that map pay for them by default.
+	const getScopesDefault = () => isOriginalCode(originalSourcemap, sourcemapChain);
+	const parse = createParse(getScopesDefault);
+	const parseAndWalk = createParseAndWalk(getScopesDefault, false);
 
 	function transformReducer(
 		this: PluginContext,
@@ -168,12 +176,23 @@ export default async function transform(
 							originalSourcemap = combinedMap;
 							sourcemapChain.length = 0;
 						}
-						return new SourceMap({
+						const sourceMap = new SourceMap({
 							...combinedMap,
 							sourcesContent: combinedMap.sourcesContent!
 						});
+						if (combinedMap.scopes) {
+							Object.assign(
+								sourceMap,
+								combinedMap.ranges
+									? { ranges: combinedMap.ranges, scopes: combinedMap.scopes }
+									: { scopes: combinedMap.scopes }
+							);
+						}
+						return sourceMap;
 					},
 					info: getLogHandler(pluginContext.info),
+					parse,
+					parseAndWalk,
 					setAssetSource() {
 						return this.error(logInvalidSetAssetSourceCall());
 					},
@@ -193,7 +212,7 @@ export default async function transform(
 	}
 	const astBuffer = ast
 		? serializeAst(ast)
-		: await parseAsync(code, false, options.jsx !== false, true);
+		: await parseAsync(code, false, options.jsx !== false, false, true);
 
 	return {
 		astBuffer,
