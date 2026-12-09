@@ -7,7 +7,6 @@ import {
 	type EncodedScopes,
 	encodeScopes,
 	type GeneratedRange,
-	type OriginalScope,
 	type Position,
 	tryDecodeOriginalScopes
 } from './sourcemapScopes';
@@ -51,53 +50,15 @@ export const collectModuleScopes = (
 	return moduleScopes;
 };
 
-const convertOriginalScope = ({
-	children,
-	end,
-	isStackFrame,
-	kind,
-	name,
-	start,
-	variables
-}: OriginalScope): ScopeDescription => ({
-	children: children.map(convertOriginalScope),
-	end,
-	isStackFrame,
-	kind: kind ?? null,
-	name: name ?? null,
-	start,
-	variables: variables.map(name => ({ name, variable: null }))
-});
-
-const describeAsOriginalScope = (
-	scope: ScopeDescription,
-	children: OriginalScope[] = []
-): OriginalScope => {
-	const description: OriginalScope = {
-		children,
-		end: scope.end,
-		isStackFrame: scope.isStackFrame,
-		start: scope.start,
-		variables: scope.variables.map(({ name }) => name)
-	};
-	if (scope.kind !== null) {
-		description.kind = scope.kind;
-	}
-	if (scope.name !== null) {
-		description.name = scope.name;
-	}
-	return description;
-};
-
 // A scope that starts and ends at the same position covers no code, e.g. the module scope
 // of an empty source, so it describes nothing.
 const coversNoCode = ({ end, start }: ScopeDescription): boolean =>
 	end.line === start.line && end.column === start.column;
 
-const describeAsOriginalScopes = (scopes: readonly ScopeDescription[]): OriginalScope[] =>
+const omitScopesWithoutCode = (scopes: readonly ScopeDescription[]): ScopeDescription[] =>
 	scopes
 		.filter(scope => !coversNoCode(scope))
-		.map(scope => describeAsOriginalScope(scope, describeAsOriginalScopes(scope.children)));
+		.map(scope => ({ ...scope, children: omitScopesWithoutCode(scope.children) }));
 
 const pluginSourceScopes = new WeakMap<ExistingDecodedSourceMap, (SourceScopes | null)[]>();
 
@@ -113,9 +74,7 @@ export const getPluginSourceScopes = (
 		const encoded = Array.isArray(map.scopes) ? map.scopes[sourceIndex] : null;
 		const decoded = encoded == null ? null : tryDecodeOriginalScopes(encoded, map.names);
 		scopesBySource[sourceIndex] =
-			decoded && decoded.length > 0
-				? { bindings: null, roots: decoded.map(convertOriginalScope) }
-				: null;
+			decoded && decoded.length > 0 ? { bindings: null, roots: decoded } : null;
 	}
 	return scopesBySource[sourceIndex];
 };
@@ -157,10 +116,10 @@ const findChildAt = (
 };
 
 class SourceScopeTree {
-	readonly encodedRoots: OriginalScope[] = [];
+	readonly encodedRoots: ScopeDescription[] = [];
 	private readonly bindingsByScope = new Map<ScopeDescription, (string | null)[]>();
 	private readonly chain: ScopeDescription[] = [];
-	private readonly encodedScopes = new Map<ScopeDescription, OriginalScope>();
+	private readonly encodedScopes = new Map<ScopeDescription, ScopeDescription>();
 
 	constructor(
 		private readonly roots: readonly ScopeDescription[],
@@ -199,7 +158,7 @@ class SourceScopeTree {
 	}
 
 	addReferences(referencedScopes: ReadonlySet<ScopeDescription>): void {
-		const addScope = (scope: ScopeDescription, enclosing: OriginalScope | null): void => {
+		const addScope = (scope: ScopeDescription, enclosing: ScopeDescription | null): void => {
 			// Scopes are only referenced together with all their ancestors, as a range
 			// is created for every scope of a chain, so unreferenced scopes cannot
 			// contain referenced ones.
@@ -217,7 +176,7 @@ class SourceScopeTree {
 		}
 	}
 
-	getEncodedScope(scope: ScopeDescription): OriginalScope {
+	getEncodedScope(scope: ScopeDescription): ScopeDescription {
 		const encoded = this.encodedScopes.get(scope);
 		if (!encoded) {
 			// Every scope of a generated range is referenced, and referencing encodes it.
@@ -226,8 +185,9 @@ class SourceScopeTree {
 		return encoded;
 	}
 
-	private encodeScope(scope: ScopeDescription): OriginalScope {
-		const encoded = describeAsOriginalScope(scope);
+	private encodeScope(scope: ScopeDescription): ScopeDescription {
+		// Encoded trees only contain referenced scopes, and trees may share scope objects.
+		const encoded = { ...scope, children: [] };
 		this.encodedScopes.set(scope, encoded);
 		return encoded;
 	}
@@ -330,6 +290,7 @@ const generateRanges = (
 			while (
 				depth < chain.length &&
 				depth < openRanges.length &&
+				openRanges[depth].tree === tree &&
 				openRanges[depth].scope === chain[depth]
 			) {
 				depth++;
@@ -415,7 +376,7 @@ export const generateSourcemapScopes = (
 export const encodeScopesWithoutRanges = (
 	names: readonly string[],
 	roots: readonly ScopeDescription[]
-): EncodedScopes => encodeScopes({ names, ranges: [], scopes: [describeAsOriginalScopes(roots)] });
+): EncodedScopes => encodeScopes({ names, ranges: [], scopes: [omitScopesWithoutCode(roots)] });
 
 export const attachSourcemapScopes = (map: SourceMap, encoded: EncodedScopes): void => {
 	const { names, ranges, scopes } = encoded;

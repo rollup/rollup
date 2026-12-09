@@ -1,17 +1,9 @@
+import type { ScopeDescription, ScopeVariable } from './scopeDescriptions';
+
 // https://tc39.es/ecma426/branch/proposal-scopes/#scopes-structure
 export interface Position {
 	column: number;
 	line: number;
-}
-
-export interface OriginalScope {
-	children: OriginalScope[];
-	end: Position;
-	isStackFrame: boolean;
-	kind?: string;
-	name?: string;
-	start: Position;
-	variables: string[];
 }
 
 export type StackFrameType = 'hidden' | 'none' | 'original';
@@ -19,7 +11,7 @@ export type StackFrameType = 'hidden' | 'none' | 'original';
 export interface GeneratedRange {
 	bindings?: (string | null)[];
 	children: GeneratedRange[];
-	definition?: OriginalScope;
+	definition?: ScopeDescription;
 	end: Position;
 	stackFrameType?: StackFrameType;
 	start: Position;
@@ -28,7 +20,7 @@ export interface GeneratedRange {
 export interface ScopesInfo {
 	names: readonly string[];
 	ranges: GeneratedRange[];
-	scopes: (OriginalScope[] | null)[];
+	scopes: (ScopeDescription[] | null)[];
 }
 
 export interface EncodedScopes {
@@ -178,7 +170,7 @@ export const encodeScopes = ({ names, ranges, scopes }: ScopesInfo): EncodedScop
 };
 
 class ScopesEncoder {
-	#definitionPositions = new Map<OriginalScope, { scopeIndex: number; sourceIndex: number }>();
+	#definitionPositions = new Map<ScopeDescription, { scopeIndex: number; sourceIndex: number }>();
 	#nameIndexes = new Map<string, number>();
 	#names: string[];
 
@@ -195,7 +187,7 @@ class ScopesEncoder {
 		return this.#names;
 	}
 
-	encodeSourceScopes(rootScopes: OriginalScope[] | null, sourceIndex: number): string | null {
+	encodeSourceScopes(rootScopes: ScopeDescription[] | null, sourceIndex: number): string | null {
 		if (!rootScopes || rootScopes.length === 0) {
 			return null;
 		}
@@ -231,7 +223,7 @@ class ScopesEncoder {
 		return [items.join(',')];
 	}
 
-	#addOriginalScope(scope: OriginalScope, items: string[], state: SourceScopesState): void {
+	#addOriginalScope(scope: ScopeDescription, items: string[], state: SourceScopesState): void {
 		if (this.#definitionPositions.has(scope)) {
 			throw new Error(
 				'Cannot encode source scope trees that contain the same scope more than once.'
@@ -255,12 +247,12 @@ class ScopesEncoder {
 		);
 	}
 
-	#encodeOriginalScopeStart(scope: OriginalScope, state: SourceScopesState): string {
+	#encodeOriginalScopeStart(scope: ScopeDescription, state: SourceScopesState): string {
 		let flags = 0;
-		if (scope.name !== undefined) {
+		if (scope.name !== null) {
 			flags |= ORIGINAL_SCOPE_FLAG_HAS_NAME;
 		}
-		if (scope.kind !== undefined) {
+		if (scope.kind !== null) {
 			flags |= ORIGINAL_SCOPE_FLAG_HAS_KIND;
 		}
 		if (scope.isStackFrame) {
@@ -270,12 +262,12 @@ class ScopesEncoder {
 			ITEM_ORIGINAL_SCOPE_START +
 			encodeUnsigned(flags) +
 			encodeOriginalScopePosition(state.positionState.advanceTo(scope.start));
-		if (scope.name !== undefined) {
+		if (scope.name !== null) {
 			const nameIndex = this.#resolveName(scope.name);
 			encoded += encodeSigned(nameIndex - state.nameIndex);
 			state.nameIndex = nameIndex;
 		}
-		if (scope.kind !== undefined) {
+		if (scope.kind !== null) {
 			const kindIndex = this.#resolveName(scope.kind);
 			encoded += encodeSigned(kindIndex - state.kindIndex);
 			state.kindIndex = kindIndex;
@@ -283,10 +275,10 @@ class ScopesEncoder {
 		return encoded;
 	}
 
-	#encodeOriginalScopeVariables(variables: string[], state: SourceScopesState): string {
+	#encodeOriginalScopeVariables(variables: ScopeVariable[], state: SourceScopesState): string {
 		let encoded = ITEM_ORIGINAL_SCOPE_VARIABLES;
-		for (const variable of variables) {
-			const variableIndex = this.#resolveName(variable);
+		for (const { name } of variables) {
+			const variableIndex = this.#resolveName(name);
 			encoded += encodeSigned(variableIndex - state.variableIndex);
 			state.variableIndex = variableIndex;
 		}
@@ -332,7 +324,7 @@ class ScopesEncoder {
 		return encoded;
 	}
 
-	#encodeRangeDefinition(definition: OriginalScope, state: RangesState): string {
+	#encodeRangeDefinition(definition: ScopeDescription, state: RangesState): string {
 		const definitionPosition = this.#definitionPositions.get(definition);
 		if (!definitionPosition) {
 			throw new Error(
@@ -379,39 +371,44 @@ class ScopesEncoder {
 	}
 }
 
+const INCOMPLETE_POSITION_ERROR = 'Cannot decode original scopes: a position is incomplete.';
+
 export const decodeOriginalScopes = (
 	encoded: string,
 	names: readonly string[]
-): OriginalScope[] => {
-	const rootScopes: OriginalScope[] = [];
-	const openScopes: OriginalScope[] = [];
+): ScopeDescription[] => {
+	const rootScopes: ScopeDescription[] = [];
+	const openScopes: ScopeDescription[] = [];
 	const positionState = new PositionState();
 	let kindIndex = 0;
 	let nameIndex = 0;
+	let values: number[] = [];
+	let valueIndex = 0;
 	let variableIndex = 0;
 
 	const resolveName = (index: number): string => {
 		const name = names[index];
-		if (name === undefined) {
-			throw new Error(`Cannot decode original scopes: the name index ${index} is out of range.`);
+		if (typeof name !== 'string') {
+			throw new Error(
+				`Cannot decode original scopes: the name index ${index} does not refer to a name.`
+			);
 		}
 		return name;
 	};
 
-	const decodeIndexDelta = (values: number[]): number => {
-		const value = values.shift();
-		if (value === undefined) {
-			throw new Error('Cannot decode original scopes: an index is missing.');
+	const takeValue = (errorMessage: string): number => {
+		if (valueIndex === values.length) {
+			throw new Error(errorMessage);
 		}
-		return decodeSigned(value);
+		return values[valueIndex++];
 	};
 
-	const decodePosition = (values: number[]): Position => {
-		const lineIncrement = values.shift();
-		const columnIncrement = values.shift();
-		if (lineIncrement === undefined || columnIncrement === undefined) {
-			throw new Error('Cannot decode original scopes: a position is incomplete.');
-		}
+	const decodeIndexDelta = (): number =>
+		decodeSigned(takeValue('Cannot decode original scopes: an index is missing.'));
+
+	const decodePosition = (): Position => {
+		const lineIncrement = takeValue(INCOMPLETE_POSITION_ERROR);
+		const columnIncrement = takeValue(INCOMPLETE_POSITION_ERROR);
 		const position = positionState.advanceBy({ columnIncrement, lineIncrement });
 		if (!Number.isSafeInteger(position.line) || !Number.isSafeInteger(position.column)) {
 			throw new Error(
@@ -432,27 +429,27 @@ export const decodeOriginalScopes = (
 		) {
 			continue;
 		}
-		const values = decodeUnsignedValues(item.slice(1));
+		values = decodeUnsignedValues(item.slice(1));
+		valueIndex = 0;
 		switch (tag) {
 			case ITEM_ORIGINAL_SCOPE_START: {
-				const flags = values.shift();
-				if (flags === undefined) {
-					throw new Error('Cannot decode original scopes: a scope start without flags.');
-				}
-				const start = decodePosition(values);
-				const scope: OriginalScope = {
+				const flags = takeValue('Cannot decode original scopes: a scope start without flags.');
+				const start = decodePosition();
+				const scope: ScopeDescription = {
 					children: [],
 					end: start,
 					isStackFrame: (flags & ORIGINAL_SCOPE_FLAG_IS_STACK_FRAME) !== 0,
+					kind: null,
+					name: null,
 					start,
 					variables: []
 				};
 				if (flags & ORIGINAL_SCOPE_FLAG_HAS_NAME) {
-					nameIndex += decodeIndexDelta(values);
+					nameIndex += decodeIndexDelta();
 					scope.name = resolveName(nameIndex);
 				}
 				if (flags & ORIGINAL_SCOPE_FLAG_HAS_KIND) {
-					kindIndex += decodeIndexDelta(values);
+					kindIndex += decodeIndexDelta();
 					scope.kind = resolveName(kindIndex);
 				}
 				const parent = openScopes[openScopes.length - 1];
@@ -465,7 +462,7 @@ export const decodeOriginalScopes = (
 				if (!scope) {
 					throw new Error('Cannot decode original scopes: a scope end without a scope start.');
 				}
-				scope.end = decodePosition(values);
+				scope.end = decodePosition();
 				break;
 			}
 			case ITEM_ORIGINAL_SCOPE_VARIABLES: {
@@ -475,7 +472,7 @@ export const decodeOriginalScopes = (
 				}
 				scope.variables = values.map(value => {
 					variableIndex += decodeSigned(value);
-					return resolveName(variableIndex);
+					return { name: resolveName(variableIndex), variable: null };
 				});
 				break;
 			}
@@ -490,7 +487,7 @@ export const decodeOriginalScopes = (
 export const tryDecodeOriginalScopes = (
 	encoded: string,
 	names: readonly string[]
-): OriginalScope[] | null => {
+): ScopeDescription[] | null => {
 	try {
 		return decodeOriginalScopes(encoded, names);
 	} catch {

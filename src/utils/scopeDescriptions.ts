@@ -19,8 +19,7 @@ export interface ScopeVariable {
 	variable: Variable | null;
 }
 
-// A scope of the original code as consumed by the encoder, either derived from
-// Rollup's analysis or read from the parser's AST buffer.
+// A scope of the original code as consumed by the encoder.
 export interface ScopeDescription {
 	children: ScopeDescription[];
 	end: Position;

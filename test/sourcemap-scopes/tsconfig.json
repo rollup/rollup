@@ -1,15 +1,8 @@
 {
-	"extends": "../tsconfig.base.json",
+	"extends": "../../tsconfig.json",
 	"compilerOptions": {
+		// The suite type-checks the src modules it imports, so it uses the options of the root project.
 		"allowImportingTsExtensions": true,
-		// The suite is only type-checked: it is not part of the references of
-		// test/tsconfig.json, so it must not be composite, and it must not emit
-		// beside the sources it imports.
-		"composite": false,
-		"emitDeclarationOnly": false,
-		// the suite runs as an ES module, the inherited NodeNext resolution would treat it as CommonJS
-		"module": "esnext",
-		"moduleResolution": "bundler",
 		"noEmit": true
 	},
 	"include": ["./index.ts"]

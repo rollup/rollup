@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ScopeDescription } from '../../src/utils/scopeDescriptions.ts';
 import {
 	decodeOriginalScopes,
 	encodeScopes,
 	type GeneratedRange,
-	type OriginalScope,
 	type Position
 } from '../../src/utils/sourcemapScopes.ts';
 
@@ -77,22 +77,21 @@ const convertBinding = (records: GoldenBindingRecord[]): string | null => {
 const convertSourceMap = (
 	golden: GoldenSourceMap,
 	names: string[]
-): { names: string[]; ranges: GeneratedRange[]; scopes: (OriginalScope[] | null)[] } => {
-	const definitionScopes: OriginalScope[][] = [];
-	const convertScope = (scope: GoldenOriginalScope, flattened: OriginalScope[]): OriginalScope => {
-		const converted: OriginalScope = {
+): { names: string[]; ranges: GeneratedRange[]; scopes: (ScopeDescription[] | null)[] } => {
+	const definitionScopes: ScopeDescription[][] = [];
+	const convertScope = (
+		scope: GoldenOriginalScope,
+		flattened: ScopeDescription[]
+	): ScopeDescription => {
+		const converted: ScopeDescription = {
 			children: [],
 			end: scope.end,
 			isStackFrame: scope.isStackFrame,
+			kind: scope.kind,
+			name: scope.name,
 			start: scope.start,
-			variables: scope.variables
+			variables: scope.variables.map(name => ({ name, variable: null }))
 		};
-		if (scope.kind !== null) {
-			converted.kind = scope.kind;
-		}
-		if (scope.name !== null) {
-			converted.name = scope.name;
-		}
 		flattened.push(converted);
 		for (const child of scope.children) {
 			converted.children.push(convertScope(child, flattened));
@@ -104,7 +103,7 @@ const convertSourceMap = (
 			definitionScopes.push([]);
 			return null;
 		}
-		const flattened: OriginalScope[] = [];
+		const flattened: ScopeDescription[] = [];
 		const rootScopes = source.rootScopes.map(rootScope => convertScope(rootScope, flattened));
 		definitionScopes.push(flattened);
 		return rootScopes;
@@ -173,6 +172,8 @@ describe('sourcemap scopes decoding', () => {
 				children: [],
 				end: { column: 4, line: 0 },
 				isStackFrame: false,
+				kind: null,
+				name: null,
 				start: { column: 0, line: 0 },
 				variables: []
 			}
@@ -197,6 +198,8 @@ describe('sourcemap scopes validation', () => {
 								children: [],
 								end: { column: 0, line: 0 },
 								isStackFrame: false,
+								kind: null,
+								name: null,
 								start: { column: 1, line: 0 },
 								variables: []
 							}
@@ -208,10 +211,12 @@ describe('sourcemap scopes validation', () => {
 	});
 
 	it('rejects describing the same scope in two places', () => {
-		const repeatedScope: OriginalScope = {
+		const repeatedScope: ScopeDescription = {
 			children: [],
 			end: { column: 5, line: 0 },
 			isStackFrame: false,
+			kind: null,
+			name: null,
 			start: { column: 0, line: 0 },
 			variables: []
 		};
@@ -233,6 +238,8 @@ describe('sourcemap scopes validation', () => {
 								children: [],
 								end: { column: 5, line: 0 },
 								isStackFrame: false,
+								kind: null,
+								name: null,
 								start: { column: 0, line: 0 },
 								variables: []
 							},
@@ -247,12 +254,14 @@ describe('sourcemap scopes validation', () => {
 	});
 
 	it('rejects bindings that do not cover the variables of the referenced scope', () => {
-		const declaringScope: OriginalScope = {
+		const declaringScope: ScopeDescription = {
 			children: [],
 			end: { column: 5, line: 0 },
 			isStackFrame: false,
+			kind: null,
+			name: null,
 			start: { column: 0, line: 0 },
-			variables: ['declared']
+			variables: [{ name: 'declared', variable: null }]
 		};
 		assert.throws(
 			() =>
@@ -280,8 +289,12 @@ describe('sourcemap scopes decoding rejections', () => {
 		assert.throws(decode('BAAA'), /a scope is not closed/u);
 	});
 
-	it('rejects a name index that is out of range', () => {
-		assert.throws(decode('BHAAC'), /the name index 1 is out of range/u);
+	it('rejects a name index that does not refer to a name', () => {
+		assert.throws(decode('BHAAC'), /the name index 1 does not refer to a name/u);
+		assert.throws(
+			() => decodeOriginalScopes('BBAAA,CAA', [null] as unknown as string[]),
+			/the name index 0 does not refer to a name/u
+		);
 	});
 
 	it('rejects an incomplete VLQ value', () => {

@@ -10,7 +10,8 @@ import { decodedSourcemap, resetSourcemapCache } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import { error, logConflictingSourcemapSources, logSourcemapBroken } from './logs';
 import { basename, dirname, relative, resolve } from './path';
-import { encodeScopes, type OriginalScope, tryDecodeOriginalScopes } from './sourcemapScopes';
+import type { ScopeDescription } from './scopeDescriptions';
+import { encodeScopes, tryDecodeOriginalScopes } from './sourcemapScopes';
 
 class Source {
 	readonly content: string | null;
@@ -311,7 +312,7 @@ const collectBottomSourceTrees = (
 	{ names, scopes }: ExistingDecodedSourceMap,
 	originalSources: readonly (Source | null)[],
 	sourceObjects: readonly (Source | null)[]
-): (OriginalScope[] | null)[] | null => {
+): (ScopeDescription[] | null)[] | null => {
 	if (!Array.isArray(scopes)) {
 		return null;
 	}
@@ -321,7 +322,7 @@ const collectBottomSourceTrees = (
 			sourceIndexByObject.set(originalSource, sourceIndex);
 		}
 	}
-	const treesBySource: (OriginalScope[] | null)[] = sourceObjects.map(() => null);
+	const treesBySource: (ScopeDescription[] | null)[] = sourceObjects.map(() => null);
 	let hasTrees = false;
 	for (const [sourceIndex, source] of sourceObjects.entries()) {
 		const originalIndex = source === null ? undefined : sourceIndexByObject.get(source);
