@@ -1,5 +1,136 @@
 # rollup changelog
 
+## 4.70.1
+
+_2026-12-08_
+
+### Bug Fixes
+
+- Ensure that exported anonymous functions can still keep their names inferred from their declaration in exported SystemJS bindings (#6701)
+
+### Pull Requests
+
+- [#6701](https://github.com/rollup/rollup/pull/6701): Preserve inferred names of anonymous functions and classes in SystemJS exports (@itisrmk, @devin-ai-integration[bot], @lukastaegert)
+- [#6720](https://github.com/rollup/rollup/pull/6720): docs: fix CLI and JS API statements that do not match Rollup (@imssurya, @lukastaegert)
+
+## 4.70.0
+
+_2026-12-04_
+
+### Features
+
+- Add a new `originalMessage` parameter to augmented rollup logs (#6714)
+
+### Bug Fixes
+
+- Allow specifying "-" for stdin as parameter of the `input` CLI option (#6688)
+
+### Pull Requests
+
+- [#6688](https://github.com/rollup/rollup/pull/6688): Fix bare dash values for CLI input and file (@azizu06, @lukastaegert)
+- [#6714](https://github.com/rollup/rollup/pull/6714): Preserve original messages in augmented logs (@clean99)
+- [#6715](https://github.com/rollup/rollup/pull/6715): Update minor/patch updates (@renovate[bot])
+- [#6716](https://github.com/rollup/rollup/pull/6716): Lock file maintenance (@renovate[bot], @lukastaegert)
+
+## 4.69.3
+
+_2026-12-02_
+
+### Bug Fixes
+
+- Support config file paths with quotes and special characters in transpiled config files (#6712)
+
+### Pull Requests
+
+- [#6712](https://github.com/rollup/rollup/pull/6712): Escape config file paths in transpiled import.meta (@lukastaegert)
+
+## 4.69.2
+
+_2026-12-01_
+
+### Bug Fixes
+
+- Improve startup performance for non-MinGW Windows builds (#6709)
+
+### Pull Requests
+
+- [#6709](https://github.com/rollup/rollup/pull/6709): Only probe for MinGW when loading the Windows x64 binding (@marcpems, @lukastaegert)
+- [#6710](https://github.com/rollup/rollup/pull/6710): Add a Security page documenting the limits of our guarantees (@lukastaegert)
+- [#6711](https://github.com/rollup/rollup/pull/6711): docs: illustrate multiple outputs with the JavaScript API (@lxj808624, @lukastaegert)
+
+## 4.69.1
+
+_2026-11-30_
+
+### Bug Fixes
+
+- Avoid cycles involving awaited top-level imports when using `experimentalMinChunkSize` (#6656)
+
+### Pull Requests
+
+- [#6656](https://github.com/rollup/rollup/pull/6656): Avoid awaited import cycles when merging small chunks (@manav4u, @lukastaegert)
+- [#6708](https://github.com/rollup/rollup/pull/6708): docs: clarify how to check internal documentation links (@jepharaujo)
+
+## 4.69.0
+
+_2026-11-29_
+
+### Features
+
+- Respect the `--environment` option when loading the config file (#6690)
+- Move OpenBSD target to 8.0 (#6699)
+
+### Pull Requests
+
+- [#6690](https://github.com/rollup/rollup/pull/6690): Apply environment options when loading Rollup configs programmatically (@xixi-box, @lukastaegert)
+- [#6699](https://github.com/rollup/rollup/pull/6699): ci: bump openbsd version (7.8 -> 8.0) (@edshot99)
+
+## 4.68.9
+
+_2026-11-27_
+
+### Bug Fixes
+
+- Avoid some unnecessary allocations for a noticable performance boost on builds (#6698)
+- Include bundles Rust dependencies in license file (#6684)
+- Ensure that switching imports that only differ by hash change the file hash (#6686)
+- Make sure to flush stdout and stderr when using --forceExit (#6691)
+- Use fallback for sourcemap locations on unmapped lines (#6695)
+
+### Pull Requests
+
+- [#6684](https://github.com/rollup/rollup/pull/6684): feat: generate license files for Rust dependencies (@lukastaegert)
+- [#6686](https://github.com/rollup/rollup/pull/6686): Preserve dependency reference order in chunk hashes (@xixi-box)
+- [#6691](https://github.com/rollup/rollup/pull/6691): Fix truncated stdout with --forceExit (@h55n, @lukastaegert)
+- [#6695](https://github.com/rollup/rollup/pull/6695): Keep diagnostics at generated locations on unmapped lines (@XSY-28)
+- [#6698](https://github.com/rollup/rollup/pull/6698): perf: create path tracker roots lazily (@g4lb, @lukastaegert)
+- [#6702](https://github.com/rollup/rollup/pull/6702): Update msys2/setup-msys2 digest to 3c51bf6 (@renovate[bot])
+- [#6703](https://github.com/rollup/rollup/pull/6703): Update minor/patch updates (@renovate[bot])
+- [#6704](https://github.com/rollup/rollup/pull/6704): Update swc monorepo (major) (@renovate[bot], @lukastaegert)
+- [#6705](https://github.com/rollup/rollup/pull/6705): Lock file maintenance (@renovate[bot], @lukastaegert)
+
+## 4.68.8
+
+_2026-11-21_
+
+### Bug Fixes
+
+- Hoist namespace objects if necessary to avoid broken output (#6672)
+- Do not try to auto-install source-map-support as it was causing some issues (#6682)
+
+### Pull Requests
+
+- [#6672](https://github.com/rollup/rollup/pull/6672): Create namespace objects early when a cycle can read them before their module runs (@waw666waw666)
+- [#6673](https://github.com/rollup/rollup/pull/6673): docs: explain why async methods are preferred in plugins (@CharoenwitKunna, @lukastaegert)
+- [#6674](https://github.com/rollup/rollup/pull/6674): docs: document warning and error properties (@CharoenwitKunna, @lukastaegert)
+- [#6675](https://github.com/rollup/rollup/pull/6675): docs: document dynamic expressions in import() (@CharoenwitKunna, @lukastaegert)
+- [#6676](https://github.com/rollup/rollup/pull/6676): docs: clarify that --perf omits asynchronous plugin hook time (@CharoenwitKunna, @lukastaegert)
+- [#6678](https://github.com/rollup/rollup/pull/6678): Update dtolnay/rust-toolchain digest to 3900882 (@renovate[bot], @lukastaegert)
+- [#6679](https://github.com/rollup/rollup/pull/6679): Update minor/patch updates (@renovate[bot])
+- [#6680](https://github.com/rollup/rollup/pull/6680): Update dependency eslint-plugin-unicorn to v80 (@renovate[bot])
+- [#6681](https://github.com/rollup/rollup/pull/6681): Lock file maintenance (@renovate[bot])
+- [#6682](https://github.com/rollup/rollup/pull/6682): fix(cli): stop installing source-map-support (@lukastaegert)
+
 ## 4.68.7
 
 _2026-11-18_

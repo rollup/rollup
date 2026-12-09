@@ -16,6 +16,7 @@ module.exports = defineTest({
 	options: {
 		onwarn: null,
 		onLog(_level, log, handler) {
+			assert.equal(log.originalMessage, 'info becomes error');
 			handler('error', log);
 		},
 		plugins: [
@@ -32,6 +33,7 @@ module.exports = defineTest({
 		code: 'PLUGIN_ERROR',
 		hook: 'buildStart',
 		message: '[plugin test] info becomes error',
+		originalMessage: 'info becomes error',
 		plugin: 'test',
 		pluginCode: 'EXTRA_CODE'
 	}

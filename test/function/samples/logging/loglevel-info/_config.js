@@ -21,18 +21,48 @@ module.exports = defineTest({
 			['console-info', 'onLogOption-info'],
 			['console-warn', 'onLogOption-warn'],
 			['warn', { message: 'onLog-warn' }],
-			['info', { message: '[plugin test] options-info', code: 'PLUGIN_LOG', plugin: 'test' }],
-			['warn', { message: '[plugin test] options-warn', code: 'PLUGIN_WARNING', plugin: 'test' }],
-			['info', { message: '[plugin test] buildStart-info', code: 'PLUGIN_LOG', plugin: 'test' }],
+			[
+				'info',
+				{
+					originalMessage: 'options-info',
+					message: '[plugin test] options-info',
+					code: 'PLUGIN_LOG',
+					plugin: 'test'
+				}
+			],
 			[
 				'warn',
-				{ message: '[plugin test] buildStart-warn', code: 'PLUGIN_WARNING', plugin: 'test' }
+				{
+					originalMessage: 'options-warn',
+					message: '[plugin test] options-warn',
+					code: 'PLUGIN_WARNING',
+					plugin: 'test'
+				}
+			],
+			[
+				'info',
+				{
+					originalMessage: 'buildStart-info',
+					message: '[plugin test] buildStart-info',
+					code: 'PLUGIN_LOG',
+					plugin: 'test'
+				}
+			],
+			[
+				'warn',
+				{
+					originalMessage: 'buildStart-warn',
+					message: '[plugin test] buildStart-warn',
+					code: 'PLUGIN_WARNING',
+					plugin: 'test'
+				}
 			],
 			['info', { message: 'buildStart-options-info' }],
 			['warn', { message: 'buildStart-options-warn' }],
 			[
 				'info',
 				{
+					originalMessage: 'transform-info',
 					message: '[plugin test] main.js: transform-info',
 					id: ID_MAIN,
 					hook: 'transform',
@@ -43,6 +73,7 @@ module.exports = defineTest({
 			[
 				'warn',
 				{
+					originalMessage: 'transform-warn',
 					message: '[plugin test] main.js: transform-warn',
 					id: ID_MAIN,
 					hook: 'transform',
@@ -55,6 +86,8 @@ module.exports = defineTest({
 				{
 					code: 'EVAL',
 					id: ID_MAIN,
+					originalMessage:
+						'Use of eval in "main.js" is strongly discouraged as it poses security risks and may cause issues with minification.',
 					message:
 						'main.js (1:0): Use of eval in "main.js" is strongly discouraged as it poses security risks and may cause issues with minification.',
 					url: 'https://rollupjs.org/troubleshooting/#avoiding-eval',

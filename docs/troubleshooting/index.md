@@ -8,6 +8,8 @@ title: Troubleshooting
 
 If you get stuck, please try discussing the issue on the [Rollup Discord](https://is.gd/rollup_chat) or posting a question to [Stackoverflow](https://stackoverflow.com/questions/tagged/rollupjs). If you've found a bug, or Rollup can't meet your needs, please try [raising an issue](https://github.com/rollup/rollup/issues). Lastly, you may try contacting [@RollupJS](https://twitter.com/RollupJS) on Twitter.
 
+If you use Rollup to build code that you did not write yourself, see [Security](../security/index.md) for what Rollup does and does not guarantee and how to protect the build environment.
+
 ## Avoiding `eval`
 
 You probably already know that '`eval` is evil', at least according to some people. But it's particularly harmful with Rollup, because of how it works – unlike other module bundlers, which wrap each module in a function, Rollup puts all your code in the same scope.
@@ -61,6 +63,8 @@ This error frequently occurs with CommonJS modules. The old [rollup-plugin-commo
 In a JavaScript module, `this` is `undefined` at the top level (i.e., outside functions). Because of that, Rollup will rewrite any `this` references to `undefined` so that the resulting behaviour matches what will happen when modules are natively supported.
 
 There are occasional valid reasons for `this` to mean something else. If you're getting errors in your bundle, you can use `options.context` and `options.moduleContext` to change this behaviour.
+
+If a compiler generates a top-level `this` reference and its sourcemap marks that line as unmapped, Rollup shows the warning at its location in the transformed code.
 
 ## Warning: "Sourcemap is likely to be incorrect"
 

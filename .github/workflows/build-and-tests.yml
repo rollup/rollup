@@ -113,8 +113,11 @@ jobs:
             target: x86_64-unknown-linux-gnu
             cross: napi
             env:
-              # As host and target match, cc ignores the napi cross compiler and uses the runner's
-              # gcc, which defaults to x86-64-v3 on Ubuntu 26.04
+              # --use-napi-cross exports CC_<target> pointing at the manylinux toolchain's GCC 4.8.5,
+              # which lacks the C11 atomics mimalloc needs. Use the runner gcc (x86-64-v3 by default
+              # on Ubuntu 26.04) for C code and take only the linker from the toolchain.
+              CC_x86_64_unknown_linux_gnu: /usr/bin/gcc
+              CXX_x86_64_unknown_linux_gnu: /usr/bin/g++
               CFLAGS_x86_64_unknown_linux_gnu: -march=x86-64
           - host: ubuntu-latest
             target: x86_64-unknown-linux-musl
@@ -219,7 +222,7 @@ jobs:
         if: ${{ matrix.settings.target != 'x86_64-pc-windows-gnu' }}
         with:
           node-version: 24.10.0
-      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
         with:
           msystem: ${{ matrix.settings.msystem }}
@@ -254,7 +257,7 @@ jobs:
         with:
           version: 0.14.1
       - name: Install cargo-zigbuild
-        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: ${{ matrix.settings.cross == 'zig' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -373,7 +376,7 @@ jobs:
         os:
           - name: openbsd
             architecture: x86-64
-            version: '7.8'
+            version: '8.0'
 
     steps:
       - name: Checkout Commit
@@ -392,7 +395,7 @@ jobs:
         uses: ./.github/actions/install-and-cache-node-deps
 
       - name: Build (OpenBSD)
-        uses: cross-platform-actions/action@82668f1fbd89d9c99487604f822cbf6716f124d3 # v1.7.0
+        uses: cross-platform-actions/action@30cde56b87a128507bebea9531205087890ee360 # v1.8.0
         with:
           operating_system: ${{ matrix.os.name }}
           architecture: ${{ matrix.os.architecture }}
@@ -624,7 +627,7 @@ jobs:
             coverage-and-additional-tests-cargo-ubuntu-latest
             coverage-cargo-ubuntu-latest
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
@@ -635,6 +638,11 @@ jobs:
         id: run-tests
         continue-on-error: true
         run: bash scripts/coverage.sh ci:coverage
+      - name: Check generated license files
+        run: |
+          npm run build:rust-licenses
+          npm run build:licenses
+          git diff --exit-code -- LICENSE.md browser/LICENSE.md licenses/
       - name: Save Cargo cache
         if: github.ref == 'refs/heads/master'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

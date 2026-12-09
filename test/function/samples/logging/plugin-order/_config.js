@@ -49,12 +49,66 @@ module.exports = defineTest({
 	},
 	after() {
 		assert.deepEqual(logs, [
-			['second', 'info', { message: '[plugin first] first', code: 'PLUGIN_LOG', plugin: 'first' }],
-			['first', 'info', { message: '[plugin first] first', code: 'PLUGIN_LOG', plugin: 'first' }],
-			['second', 'info', { message: '[plugin first] second', code: 'PLUGIN_LOG', plugin: 'first' }],
-			['second', 'info', { message: '[plugin first] third', code: 'PLUGIN_LOG', plugin: 'first' }],
-			['first', 'info', { message: '[plugin first] third', code: 'PLUGIN_LOG', plugin: 'first' }],
-			['third', 'info', { message: '[plugin first] third', code: 'PLUGIN_LOG', plugin: 'first' }]
+			[
+				'second',
+				'info',
+				{
+					originalMessage: 'first',
+					message: '[plugin first] first',
+					code: 'PLUGIN_LOG',
+					plugin: 'first'
+				}
+			],
+			[
+				'first',
+				'info',
+				{
+					originalMessage: 'first',
+					message: '[plugin first] first',
+					code: 'PLUGIN_LOG',
+					plugin: 'first'
+				}
+			],
+			[
+				'second',
+				'info',
+				{
+					originalMessage: 'second',
+					message: '[plugin first] second',
+					code: 'PLUGIN_LOG',
+					plugin: 'first'
+				}
+			],
+			[
+				'second',
+				'info',
+				{
+					originalMessage: 'third',
+					message: '[plugin first] third',
+					code: 'PLUGIN_LOG',
+					plugin: 'first'
+				}
+			],
+			[
+				'first',
+				'info',
+				{
+					originalMessage: 'third',
+					message: '[plugin first] third',
+					code: 'PLUGIN_LOG',
+					plugin: 'first'
+				}
+			],
+			[
+				'third',
+				'info',
+				{
+					originalMessage: 'third',
+					message: '[plugin first] third',
+					code: 'PLUGIN_LOG',
+					plugin: 'first'
+				}
+			]
 		]);
 	},
 	logs: []

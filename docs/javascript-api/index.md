@@ -16,6 +16,29 @@ On a `bundle` object, you can call `bundle.generate` multiple times with differe
 
 Once you're finished with the `bundle` object, you should call `bundle.close()`, which will let plugins clean up their external processes or services via the [`closeBundle`](../plugin-development/index.md#closebundle) hook.
 
+Unlike a configuration file, which can contain both input and output options in a single object, the JavaScript API [separates these options](../command-line-interface/index.md#differences-to-the-javascript-api). `rollup` ignores the configuration file’s `output` option. Pass input options to `rollup`, then pass a separate output options object to each call to `bundle.generate` or `bundle.write`.
+
+For example, to write a regular bundle and a minified bundle from an input that produces a single chunk, install `@rollup/plugin-terser` and use an [output plugin](../configuration-options/index.md#output-plugins) for the minified output only:
+
+```js twoslash
+import { rollup } from 'rollup';
+import terser from '@rollup/plugin-terser';
+
+const bundle = await rollup({ input: 'main.js' });
+try {
+	await bundle.write({ file: 'dist/bundle.js', format: 'es' });
+	await bundle.write({
+		file: 'dist/bundle.min.js',
+		format: 'es',
+		plugins: [terser()]
+	});
+} finally {
+	await bundle.close();
+}
+```
+
+For inputs that produce multiple chunks, use [`output.dir`](../configuration-options/index.md#output-dir) instead of `output.file`, with a different output directory for each version.
+
 If an error occurs at either stage, it will return a Promise rejected with an Error, which you can identify via their `code` property. Besides `code` and `message`, many errors have additional properties you can use for custom reporting, see [`utils/logs.ts`](https://github.com/rollup/rollup/blob/master/src/utils/logs.ts) for a complete list of errors and logs together with their codes and properties.
 
 <!-- prettier-ignore-start -->
@@ -100,17 +123,17 @@ async function generateOutputs(bundle) {
 				// For chunks, this contains
 				// {
 				//   code: string,                  // the generated JS code
-				//   dynamicImports: string[],      // external modules imported dynamically by the chunk
+				//   dynamicImports: string[],      // chunks and external modules imported dynamically by the chunk
 				//   exports: string[],             // exported variable names
 				//   facadeModuleId: string | null, // the id of a module that this chunk corresponds to
 				//   fileName: string,              // the chunk file name
 				//   implicitlyLoadedBefore: string[]; // entries that should only be loaded after this chunk
-				//   imports: string[],             // external modules imported statically by the chunk
+				//   imports: string[],             // chunks and external modules imported statically by the chunk
 				//   importedBindings: {[imported: string]: string[]} // imported bindings per dependency
 				//   isDynamicEntry: boolean,       // is this chunk a dynamic entry point
 				//   isEntry: boolean,              // is this chunk a static entry point
 				//   isImplicitEntry: boolean,      // should this chunk only be loaded after other chunks
-				//   map: string | null,            // sourcemaps if present
+				//   map: SourceMap | null,         // sourcemap object if sourcemaps are enabled
 				//   modules: {                     // information about the modules in this chunk
 				//     [id: string]: {
 				//       renderedExports: string[]; // exported variable names that were included
@@ -334,7 +357,9 @@ See above for details on `inputOptions` and `outputOptions`, or consult the [big
 
 ## Programmatically loading a config file
 
-In order to aid in generating such a config, rollup exposes the helper it uses to load config files in its command line interface via a separate entry-point. This helper receives a resolved `fileName` and optionally an object containing command line parameters:
+In order to aid in generating such a config, rollup exposes the helper it uses to load config files in its command line interface via a separate entry-point. This helper receives a resolved `fileName` and optionally an object containing command line parameters.
+
+The `environment` option accepts a string or an array of strings in the same format as [`--environment`](../command-line-interface/index.md#environment-values). Rollup applies these settings to `process.env` before loading the config. The assignments persist after the call and are shared by concurrent loads. The config file itself is re-evaluated on every call, so its side effects run again. When loading a config without bundling it, Rollup reloads only the entry file (ESM or CommonJS); its dependencies still use Node's normal module caches.
 
 ```js twoslash
 const { loadConfigFile } = require('rollup/loadConfigFile');

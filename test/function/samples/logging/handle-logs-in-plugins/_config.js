@@ -62,18 +62,30 @@ module.exports = defineTest({
 			[
 				'first',
 				'info',
-				{ message: '[plugin first] passed to both plugins', code: 'PLUGIN_LOG', plugin: 'first' }
+				{
+					originalMessage: 'passed to both plugins',
+					message: '[plugin first] passed to both plugins',
+					code: 'PLUGIN_LOG',
+					plugin: 'first'
+				}
 			],
 			[
 				'second',
 				'info',
-				{ message: '[plugin first] passed to both plugins', code: 'PLUGIN_LOG', plugin: 'first' }
+				{
+					originalMessage: 'passed to both plugins',
+					message: '[plugin first] passed to both plugins',
+					code: 'PLUGIN_LOG',
+					plugin: 'first'
+				}
 			],
 			[
 				'first',
 				'warn',
 				{
 					code: 'THIS_IS_UNDEFINED',
+					originalMessage:
+						"The 'this' keyword is equivalent to 'undefined' at the top level of an ES module, and has been rewritten",
 					message:
 						"main.js (2:5): The 'this' keyword is equivalent to 'undefined' at the top level of an ES module, and has been rewritten",
 					url: 'https://rollupjs.org/troubleshooting/#error-this-is-undefined',
@@ -92,6 +104,8 @@ module.exports = defineTest({
 				'warn',
 				{
 					code: 'THIS_IS_UNDEFINED',
+					originalMessage:
+						"The 'this' keyword is equivalent to 'undefined' at the top level of an ES module, and has been rewritten",
 					message:
 						"main.js (2:5): The 'this' keyword is equivalent to 'undefined' at the top level of an ES module, and has been rewritten",
 					url: 'https://rollupjs.org/troubleshooting/#error-this-is-undefined',
@@ -147,6 +161,8 @@ module.exports = defineTest({
 				{
 					code: 'EVAL',
 					id: ID_MAIN,
+					originalMessage:
+						'Use of eval in "main.js" is strongly discouraged as it poses security risks and may cause issues with minification.',
 					message:
 						'main.js (2:0): Use of eval in "main.js" is strongly discouraged as it poses security risks and may cause issues with minification.',
 					url: 'https://rollupjs.org/troubleshooting/#avoiding-eval',
@@ -192,6 +208,8 @@ module.exports = defineTest({
 		{
 			level: 'warn',
 			code: 'THIS_IS_UNDEFINED',
+			originalMessage:
+				"The 'this' keyword is equivalent to 'undefined' at the top level of an ES module, and has been rewritten",
 			message:
 				"main.js (2:5): The 'this' keyword is equivalent to 'undefined' at the top level of an ES module, and has been rewritten",
 			url: 'https://rollupjs.org/troubleshooting/#error-this-is-undefined',
@@ -209,6 +227,7 @@ module.exports = defineTest({
 		},
 		{
 			level: 'info',
+			originalMessage: 'passed to both plugins',
 			message: '[plugin first] passed to both plugins',
 			code: 'PLUGIN_LOG',
 			plugin: 'first'

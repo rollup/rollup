@@ -76,6 +76,7 @@ export default class ExportDefaultVariable extends LocalVariable {
 				!(
 					this.originalId.isPossibleTDZ() ||
 					this.originalId.variable.isReassigned ||
+					this.originalId.variable.isTargetOfAssignment ||
 					this.originalId.variable instanceof UndefinedVariable ||
 					// this avoids a circular dependency
 					'syntheticNamespace' in this.originalId.variable

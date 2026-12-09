@@ -139,6 +139,10 @@ export default defineConfig({
 						text: 'Troubleshooting'
 					},
 					{
+						link: '/security/',
+						text: 'Security'
+					},
+					{
 						link: '/migration/',
 						text: 'Migrating to Rollup 4'
 					},

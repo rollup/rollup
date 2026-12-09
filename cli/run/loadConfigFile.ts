@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as rollup from '../../src/node-entry';
 import type {
 	ImportAttributesKey,
@@ -9,6 +11,7 @@ import type {
 	MergedRollupOptions
 } from '../../src/rollup/types';
 import { bold } from '../../src/utils/colors';
+import { escapeId } from '../../src/utils/escapeId';
 import {
 	error,
 	logCannotBundleConfigAsEsm,
@@ -24,13 +27,15 @@ import batchWarnings from './batchWarnings';
 import { addCommandPluginsToInputOptions, addPluginsFromCommandOption } from './commandPlugins';
 import type { LoadConfigFile } from './loadConfigFileType';
 
+const require = createRequire(import.meta.url);
+
 export const loadConfigFile: LoadConfigFile = async (
 	fileName,
 	commandOptions = {},
 	watchMode = false
 ) => {
 	const configs = await getConfigList(
-		getDefaultFromCjs(await getConfigFileExport(fileName, commandOptions, watchMode)),
+		getDefaultFromCjs(await getConfigFileExport(fileName, commandOptions)),
 		commandOptions
 	);
 	const warnings = batchWarnings(commandOptions);
@@ -48,11 +53,7 @@ export const loadConfigFile: LoadConfigFile = async (
 	}
 };
 
-async function getConfigFileExport(
-	fileName: string,
-	commandOptions: Record<string, unknown>,
-	watchMode: boolean
-) {
+async function getConfigFileExport(fileName: string, commandOptions: Record<string, unknown>) {
 	if (commandOptions.configPlugin || commandOptions.bundleConfigAsCjs) {
 		try {
 			return await loadTranspiledConfigFile(fileName, commandOptions);
@@ -75,10 +76,13 @@ async function getConfigFileExport(
 	process.on('warning', handleWarning);
 	try {
 		const fileUrl = pathToFileURL(fileName);
-		if (watchMode) {
-			// We are adding the current date to allow reloads in watch mode
-			fileUrl.search = `?${Date.now()}`;
+		// Node caches CommonJS by filename even when the import URL changes.
+		try {
+			delete require.cache[require.resolve(fileURLToPath(fileUrl))];
+		} catch {
+			// Let import report any load failure.
 		}
+		fileUrl.search = randomUUID();
 		return (await import(fileUrl.href)).default;
 	} catch (error_: any) {
 		if (cannotLoadEsm) {
@@ -141,16 +145,19 @@ async function loadTranspiledConfigFile(
 				name: 'transpile-import-meta',
 				resolveImportMeta(property, { moduleId }) {
 					if (property === 'url') {
-						return `'${pathToFileURL(moduleId).href}'`;
+						return `'${escapeId(pathToFileURL(moduleId).href)}'`;
 					}
 					if (property == 'filename') {
-						return `'${moduleId}'`;
+						return `'${escapeId(moduleId)}'`;
 					}
 					if (property == 'dirname') {
-						return `'${path.dirname(moduleId)}'`;
+						return `'${escapeId(path.dirname(moduleId))}'`;
 					}
 					if (property == null) {
-						return `{url:'${pathToFileURL(moduleId).href}', filename: '${moduleId}', dirname: '${path.dirname(moduleId)}'}`;
+						const filename = escapeId(moduleId);
+						const dirname = escapeId(path.dirname(moduleId));
+						const url = escapeId(pathToFileURL(moduleId).href);
+						return `{url:'${url}', filename: '${filename}', dirname: '${dirname}'}`;
 					}
 				}
 			}
@@ -163,7 +170,7 @@ async function loadTranspiledConfigFile(
 	return loadConfigFromWrittenFile(
 		path.join(
 			path.dirname(fileName),
-			`rollup.config-${Date.now()}.${bundleConfigAsCjs ? 'cjs' : 'mjs'}`
+			`rollup.config-${randomUUID()}.${bundleConfigAsCjs ? 'cjs' : 'mjs'}`
 		),
 		code
 	);
