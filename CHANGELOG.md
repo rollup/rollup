@@ -1,5 +1,24 @@
 # rollup changelog
 
+## 4.70.2
+
+_2026-12-09_
+
+### Bug Fixes
+
+- Do not replace namespace member accesses with named imports for external namespaces that are reexported via an internal module (#6683)
+- Ensure namespace objects keep dynamic default exports dynamic (#6723)
+- Ensure the value of the export default declaration remains the value of the declaration if a reassigned variable is exported (#6726)
+- Support module ids with ":" for global values on the command line (#6728)
+
+### Pull Requests
+
+- [#6683](https://github.com/rollup/rollup/pull/6683): fix: keep external star reexports dynamic in namespace access (@BlueX888, @lukastaegert)
+- [#6723](https://github.com/rollup/rollup/pull/6723): Keep default declaration namespace exports live (@clean99)
+- [#6726](https://github.com/rollup/rollup/pull/6726): Preserve default export values read before reassignment (@anlonely, @lukastaegert)
+- [#6728](https://github.com/rollup/rollup/pull/6728): Split --globals pairs at the last colon so module ids may contain colons (@farisbasha, @lukastaegert)
+- [#6730](https://github.com/rollup/rollup/pull/6730): Document how moduleSideEffects applies to static imports (@cheezone, @lukastaegert)
+
 ## 4.70.1
 
 _2026-12-08_
