@@ -23,7 +23,7 @@ import {
 	replaceSinglePlaceholder
 } from './hashPlaceholders';
 import { LOGLEVEL_WARN } from './logging';
-import { error, logFailedValidation, logScopesBroken } from './logs';
+import { error, logFailedValidation, logSourcemapScopesBroken } from './logs';
 import type { OutputBundleWithPlaceholders } from './outputBundle';
 import { FILE_PLACEHOLDER, lowercaseBundleKeys } from './outputBundle';
 import { basename, normalize, resolve } from './path';
@@ -220,7 +220,7 @@ async function transformChunk(
 						generateSourcemapScopes(code, collapsed.mappings, map.names, sourceScopes)
 					);
 				} catch (error_) {
-					log(LOGLEVEL_WARN, logScopesBroken(chunkGraph[fileName].name, error_ as Error));
+					log(LOGLEVEL_WARN, logSourcemapScopesBroken(chunkGraph[fileName].name, error_ as Error));
 				}
 			}
 		}

@@ -201,11 +201,11 @@ const ADDON_ERROR = 'ADDON_ERROR',
 	PLUGIN_ERROR = 'PLUGIN_ERROR',
 	REDECLARATION_ERROR = 'REDECLARATION_ERROR',
 	RESERVED_NAMESPACE = 'RESERVED_NAMESPACE',
-	SCOPES_BROKEN = 'SCOPES_BROKEN',
 	SHIMMED_EXPORT = 'SHIMMED_EXPORT',
 	SOURCE_PHASE_FORMAT_UNSUPPORTED = 'SOURCE_PHASE_FORMAT_UNSUPPORTED',
 	SOURCEMAP_BROKEN = 'SOURCEMAP_BROKEN',
 	SOURCEMAP_ERROR = 'SOURCEMAP_ERROR',
+	SOURCEMAP_SCOPES_BROKEN = 'SOURCEMAP_SCOPES_BROKEN',
 	SYNTHETIC_NAMED_EXPORTS_NEED_NAMESPACE_EXPORT = 'SYNTHETIC_NAMED_EXPORTS_NEED_NAMESPACE_EXPORT',
 	THIS_IS_UNDEFINED = 'THIS_IS_UNDEFINED',
 	UNEXPECTED_NAMED_IMPORT = 'UNEXPECTED_NAMED_IMPORT',
@@ -1098,14 +1098,6 @@ export function logPluginError(
 	return error as RollupLog;
 }
 
-export function logScopesBroken(chunkName: string, error: Error): RollupLog {
-	return {
-		cause: error,
-		code: SCOPES_BROKEN,
-		message: `Omitted the sourcemap scopes of chunk "${chunkName}" as they could not be generated: ${error.message}`
-	};
-}
-
 export function logShimmedExport(id: string, binding: string): RollupLog {
 	return {
 		binding,
@@ -1161,6 +1153,14 @@ export function logInvalidSourcemapForError(
 		},
 		message: `Error when using sourcemap for reporting an error: ${error.message}`,
 		pos
+	};
+}
+
+export function logSourcemapScopesBroken(chunkName: string, error: Error): RollupLog {
+	return {
+		cause: error,
+		code: SOURCEMAP_SCOPES_BROKEN,
+		message: `Omitted the sourcemap scopes of chunk "${chunkName}" as they could not be generated: ${error.message}`
 	};
 }
 

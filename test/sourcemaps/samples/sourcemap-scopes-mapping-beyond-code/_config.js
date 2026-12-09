@@ -30,7 +30,7 @@ module.exports = defineTest({
 	test(_code, map) {
 		const emittedWarnings = warnings.splice(0);
 		assert.equal(emittedWarnings.length, 1);
-		assert.equal(emittedWarnings[0].code, 'SCOPES_BROKEN');
+		assert.equal(emittedWarnings[0].code, 'SOURCEMAP_SCOPES_BROKEN');
 		assert.match(
 			emittedWarnings[0].message,
 			/Omitted the sourcemap scopes of chunk "main" as they could not be generated: Cannot derive ranges for mappings beyond the end of the code at line \d+\./u
