@@ -106,7 +106,7 @@ function getCommandOptions(rawCommandOptions: GenericConfigObject): CommandConfi
 		globals:
 			typeof rawCommandOptions.globals === 'string'
 				? rawCommandOptions.globals.split(',').reduce((globals, globalDefinition) => {
-						const [id, variableName] = globalDefinition.split(':');
+						const [id, variableName] = splitAtLastColon(globalDefinition);
 						globals[id] = variableName;
 						if (!external.includes(id)) {
 							external.push(id);
@@ -115,6 +115,13 @@ function getCommandOptions(rawCommandOptions: GenericConfigObject): CommandConfi
 					}, Object.create(null))
 				: undefined
 	};
+}
+
+function splitAtLastColon(globalDefinition: string): [id: string, variableName?: string] {
+	const separatorIndex = globalDefinition.lastIndexOf(':');
+	return separatorIndex === -1
+		? [globalDefinition]
+		: [globalDefinition.slice(0, separatorIndex), globalDefinition.slice(separatorIndex + 1)];
 }
 
 type CompleteInputOptions<U extends keyof InputOptions> = {

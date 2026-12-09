@@ -431,6 +431,12 @@ When given as a command line argument, it should be a comma-separated list of `i
 rollup -i src/main.js ... -g jquery:$,underscore:_
 ```
 
+Each pair is split at its last colon, so the module id itself may contain colons, as in `node:fs`, `virtual:math` or Windows paths such as `C:\project\file.js`:
+
+```shell
+rollup -i src/main.js ... -g node:fs:fs,virtual:math:MyMath
+```
+
 To tell Rollup that a local file should be replaced by a global variable, use an absolute id:
 
 ```js twoslash
@@ -2462,7 +2468,7 @@ Whether to apply tree-shaking and to fine-tune the tree-shaking process. Setting
 
 - `"smallest"` will choose option values for you to minimize output size as much as possible. This should work for most code bases as long as you do not rely on certain patterns, which are currently:
   - getters with side effects will only be retained if the return value is used ([`treeshake.propertyReadSideEffects: false`](#treeshake-propertyreadsideeffects))
-  - code from imported modules will only be retained if at least one exported value is used ([`treeshake.moduleSideEffects: false`](#treeshake-modulesideeffects))
+  - for static imports, code from imported modules will only be retained if at least one exported value is used ([`treeshake.moduleSideEffects: false`](#treeshake-modulesideeffects))
   - you should not bundle polyfills that rely on detecting broken builtins ([`treeshake.tryCatchDeoptimization: false`](#treeshake-trycatchdeoptimization))
   - some semantic issues may be swallowed ([`treeshake.unknownGlobalSideEffects: false`](#treeshake-unknownglobalsideeffects), [`treeshake.correctVarValueBeforeDeclaration: false`](#treeshake-correctvarvaluebeforedeclaration))
 - `"recommended"` should work well for most usage patterns. Some semantic issues may be swallowed, though (`treeshake.unknownGlobalSideEffects: false`, `treeshake.correctVarValueBeforeDeclaration: false`)
@@ -2626,7 +2632,7 @@ lib.nested.forEach(() => console.log('effect')); // will also be removed
 | CLI: | `--treeshake.moduleSideEffects`/`--no-treeshake.moduleSideEffects`/`--treeshake.moduleSideEffects no-external` |
 | Default: | `true` |
 
-If `false`, assume modules and external dependencies from which nothing is imported do not have other side effects like mutating global variables or logging without checking. For external dependencies, this will suppress empty imports:
+When processing static imports with `false`, Rollup assumes it can skip evaluating an imported module if none of its imported bindings are used. For external dependencies, this suppresses empty static imports:
 
 Rollup itself does not read a package's `sideEffects` field. When packages are resolved with [@rollup/plugin-node-resolve](https://github.com/rollup/plugins/tree/master/packages/node-resolve), the plugin can read `sideEffects` from `package.json` and set the per-module [`moduleSideEffects`](../plugin-development/index.md#resolveid) flag for modules in that package. You can achieve the same kind of package-aware behavior in Rollup core by making `treeshake.moduleSideEffects` a function. Be careful when setting this option to `false` globally, because it can remove setup modules, polyfills or styles that rely on import side effects.
 
@@ -2649,7 +2655,7 @@ console.log(42);
 console.log(42);
 ```
 
-For non-external modules, `false` will not include any statements from a module unless at least one import from this module is included:
+For static imports of non-external modules, `false` will not include any statements from a module unless at least one import from this module is included:
 
 ```javascript
 // input file a.js
@@ -2672,6 +2678,8 @@ console.log(42);
 // output with treeshake.moduleSideEffects === false
 console.log(42);
 ```
+
+Rollup still keeps a standalone `await import('./b.js')` when `b.js` is marked as side-effect-free.
 
 You can also supply a list of modules with side effects or a function to determine it for each module individually. The value `"no-external"` will only remove external imports if possible and is equivalent to the function `(id, external) => !external`;
 
