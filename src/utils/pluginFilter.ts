@@ -1,7 +1,7 @@
 import picomatch from 'picomatch';
 import type { StringFilter, StringOrRegExp } from '../rollup/types';
 import { ensureArray } from './ensureArray';
-import { isAbsolute, normalize } from './path';
+import { isAbsolute, normalize, resolve } from './path';
 import process from './process';
 
 export type PluginFilter = (input: string) => boolean;
@@ -13,10 +13,9 @@ interface NormalizedStringFilter {
 }
 
 const GLOB_CHARACTERS_REGEX = /[-^$*+?.()|[\]{}]/g;
-const TRAILING_SLASHES_REGEX = /\/+$/;
 
-function escapeGlobCharacters(path: string) {
-	return path.replace(GLOB_CHARACTERS_REGEX, character => `\\${character}`);
+function escapeGlobCharacters(pathSegment: string) {
+	return pathSegment.replace(GLOB_CHARACTERS_REGEX, '\\$&');
 }
 
 function getMatcherString(glob: string) {
@@ -24,17 +23,17 @@ function getMatcherString(glob: string) {
 		return normalize(glob);
 	}
 
-	const matcherSegments = escapeGlobCharacters(
-		normalize(process.cwd()).replace(TRAILING_SLASHES_REGEX, '')
-	).split('/');
-	for (const globSegment of normalize(glob).split('/')) {
-		if (globSegment === '..') {
-			if (matcherSegments.length > 1) {
-				matcherSegments.pop();
-			}
-		} else if (globSegment !== '.' && globSegment !== '') {
-			matcherSegments.push(globSegment);
-		}
+	const cwd = normalize(process.cwd());
+	// Escaping has to happen after resolving because the glob escape character is
+	// also a path separator on Windows.
+	const matcherSegments = normalize(resolve(cwd, normalize(glob))).split('/');
+	const cwdSegments = cwd.split('/');
+	for (
+		let index = 0;
+		index < matcherSegments.length && matcherSegments[index] === cwdSegments[index];
+		index++
+	) {
+		matcherSegments[index] = escapeGlobCharacters(matcherSegments[index]);
 	}
 	return matcherSegments.join('/');
 }

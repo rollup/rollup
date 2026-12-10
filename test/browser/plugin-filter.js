@@ -1,3 +1,4 @@
+require('./browserEnvironment.js');
 const assert = require('node:assert');
 const { rollup } = require('../../browser/dist/rollup.browser.js');
 const { loader } = require('../testHelpers.js');
@@ -40,5 +41,26 @@ describe('plugin hook filters in the browser build', () => {
 		await bundle.close();
 		assert.deepStrictEqual(matchedIds, ['/src/main.js']);
 		assert.deepStrictEqual(matchedRelativeIds, ['/src/main.js']);
+	});
+
+	it('ignores patterns that resolve to the browser root', async () => {
+		const transformedIds = [];
+		const bundle = await rollup({
+			input: '/src/main.js',
+			plugins: [
+				loader({ '/src/main.js': 'export default 42;' }),
+				{
+					name: 'collect-transformed-ids',
+					transform: {
+						filter: { id: { exclude: ['.', '..'] } },
+						handler(code, id) {
+							transformedIds.push(id);
+						}
+					}
+				}
+			]
+		});
+		await bundle.close();
+		assert.deepStrictEqual(transformedIds, ['/src/main.js']);
 	});
 });
