@@ -1,4 +1,4 @@
-import MagicString, { SourceMap } from 'magic-string';
+import MagicString, { type DecodedSourceMap, SourceMap } from 'magic-string';
 import type { CodeEditor, CodeEditorMapOptions, CodeEditorOptions } from '../rollup/types';
 import { corruptedBufferError, getSourcemapLocations } from './bufferInventory';
 import {
@@ -38,7 +38,7 @@ export const shouldIncludeEditorScopes = (
 	return scopes === undefined || scopes === 'auto' ? getScopesDefault() : scopes;
 };
 
-export const createCodeEditor = (
+export const createParsedCodeEditor = (
 	code: string,
 	astBuffer: AstBuffer,
 	includeScopes: boolean,
@@ -73,5 +73,17 @@ class CodeEditorWithScopes extends MagicString {
 				: encodeScopesWithoutRanges(decoded.names, this.#rootScopes)
 		);
 		return map;
+	}
+}
+
+export const createCodeEditor = (code: string): CodeEditor => new WordBoundaryCodeEditor(code);
+
+class WordBoundaryCodeEditor extends MagicString {
+	override generateDecodedMap(options?: CodeEditorMapOptions): DecodedSourceMap {
+		return super.generateDecodedMap({ ...options, hires: 'boundary' });
+	}
+
+	override generateMap(options?: CodeEditorMapOptions): SourceMap {
+		return super.generateMap({ ...options, hires: 'boundary' });
 	}
 }

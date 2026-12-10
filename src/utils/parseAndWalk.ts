@@ -10,7 +10,7 @@ import type {
 } from '../rollup/types';
 import { getAstPosition, getWalkingInfo } from './bufferInventory';
 import { convertNode, deserializeLazyAstBuffer, IDENTIFIER_NAME_OFFSET } from './bufferToLazyAst';
-import { createCodeEditor, shouldIncludeEditorScopes } from './codeEditor';
+import { createParsedCodeEditor, shouldIncludeEditorScopes } from './codeEditor';
 import type { AstBuffer } from './getAstBuffer';
 import { getAstBuffer } from './getAstBuffer';
 import { type ParsedScope, readScope } from './parseScopes';
@@ -54,7 +54,7 @@ export const createParseAndWalk = (
 			return deserializeLazyAstBuffer(astBuffer, getAstPosition(astBuffer)) as never;
 		}
 		const codeEditorInstance = withCodeEditor
-			? createCodeEditor(input, astBuffer, includeScopes, includeRanges)
+			? createParsedCodeEditor(input, astBuffer, includeScopes, includeRanges)
 			: undefined;
 		walkAstBuffer(astBuffer, walkingInfo, visitors, collectScopes, codeEditorInstance);
 		return codeEditorInstance ? { codeEditor: codeEditorInstance } : undefined;

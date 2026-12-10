@@ -12,7 +12,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 
 ##### Node.js Runtime
 
-- The minimal required Node version is now 22.22.0, as the chokidar v6 bundled into Rollup for watch mode requires this version (#6557, #6599)
+- The minimal required Node version is now 22.22.0, as the chokidar v6 bundled into Rollup for watch mode requires this version (#6532, #6557, #6599)
 
 ##### TypeScript
 
@@ -88,6 +88,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 ##### Sourcemaps
 
 - `this.getCombinedSourcemap` now returns a map with a mapping for every word start and non-word character instead of every character when a module has no previous sourcemaps, which makes the map smaller; positions inside a word now map to the start of the word, which is also visible in the bundle sourcemap if a plugin returns this map or merges it into its own (#6696)
+- `output.sourcemapScopes` now defaults to `true`, so sourcemaps include the ECMA-426 `scopes` and `ranges` fields by default; this increases map size by roughly a tenth (up to a quarter when `output.sourcemapExcludeSources` is enabled) and adds to build time, and it changes chunk hashes for inline sourcemaps or when `output.sourcemapFileNames` contains `[hash]`. Set `output.sourcemapScopes: false` to opt out (#6707)
 
 ##### File System Access
 
@@ -127,8 +128,10 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - The new `ParseOptions`, `PluginParseOptions` and `ParseAndWalkOptions` types describe the options of the standalone parsers, of `this.parse` and of `parseAndWalk`, the new `PluginParse` type describes `this.parse`, the new `CodeEditor` type describes the supported subset of magic-string's API, and the new `ParseResult` and `CodeEditorParseResult` types describe parse results that may contain the editor or always contain it, respectively (#6696, #6722)
 - The Rust parser now collects the position of every AST node while converting it to the binary buffer, and modules use these positions directly instead of registering them node by node in JavaScript, which speeds up module initialization (#6696)
 - AST buffers with an incompatible format, e.g. from a cache or from `serializeAst` output created by a different Rollup version, are no longer misread: `deserializeAst` and `deserializeLazyAst` throw an `INVALID_AST_BUFFER_VERSION` error, and incompatible buffers in a cache are ignored with a single warning, so the affected modules are re-parsed (#6696)
+- Sourcemaps now include the ECMA-426 `scopes` and `ranges` fields by default, so debuggers can show the original scope tree and the variables of each scope; the new `output.sourcemapScopes` option can disable this (#6707)
 - `this.fs` and the `fs` option now provide the `chmod` and `rm` methods, so plugins can change permissions and remove files and directories without accessing `node:fs` directly (#6719)
 - `this.parse` accepts a new `async` option: with `{ async: true }`, it parses on a different thread in native builds and returns a promise with the same result, so plugins can opt in before a future major version makes this the default, while `async: false` keeps returning the result directly (#6722)
+- The new `this.createCodeEditor` returns a `CodeEditor` for code that Rollup did not parse, so plugins can edit arbitrary strings and generate a map with the magic-string version bundled into Rollup; its maps contain a mapping at every word boundary and never contain scopes (#6732)
 
 ### Bug Fixes
 
@@ -163,6 +166,11 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - [#6653](https://github.com/rollup/rollup/pull/6653): [v5.0] Respect import attributes in this.load and related APIs (@TrickyPi)
 - [#6640](https://github.com/rollup/rollup/pull/6640): Add parent links to lazy ASTs and make lazy traversal fast (@lukastaegert)
 - [#6696](https://github.com/rollup/rollup/pull/6696): [v5.0] Precompute sourcemap locations and add a code editor API (@lukastaegert)
+- [#6707](https://github.com/rollup/rollup/pull/6707): [v5.0] Emit ECMA-426 source map scopes (@lukastaegert)
+- [#6713](https://github.com/rollup/rollup/pull/6713): [v5.0] Match hook filters against rawId (@lukastaegert)
+- [#6719](https://github.com/rollup/rollup/pull/6719): [v5.0] Extend this.fs with chmod and rm (@lukastaegert)
+- [#6722](https://github.com/rollup/rollup/pull/6722): [v5.0] Allow this.parse to parse asynchronously (@lukastaegert)
+- [#6732](https://github.com/rollup/rollup/pull/6732): [v5.0] Add `this.createCodeEditor` for code that Rollup did not parse (@lukastaegert)
 
 For previous changelogs, see
 

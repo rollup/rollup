@@ -14,7 +14,7 @@ import type {
 import { getAstPosition } from './bufferInventory';
 import { deserializeAstBuffer } from './bufferToAst';
 import { deserializeLazyAstBuffer } from './bufferToLazyAst';
-import { createCodeEditor, shouldIncludeEditorScopes } from './codeEditor';
+import { createParsedCodeEditor, shouldIncludeEditorScopes } from './codeEditor';
 import type { AstBuffer } from './getAstBuffer';
 import { getAstBuffer } from './getAstBuffer';
 
@@ -80,7 +80,10 @@ function createParseResult<Ast>(
 	includeRanges: boolean
 ): ParseResult<Ast> {
 	return withCodeEditor
-		? { ast: node, codeEditor: createCodeEditor(input, astBuffer, includeScopes, includeRanges) }
+		? {
+				ast: node,
+				codeEditor: createParsedCodeEditor(input, astBuffer, includeScopes, includeRanges)
+			}
 		: node;
 }
 
