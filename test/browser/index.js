@@ -17,6 +17,7 @@ const { rollup } = require('../../browser/dist/rollup.browser.js');
 const { assertFilesAreEqual, runTestSuiteWithSamples, compareError } = require('../testHelpers.js');
 
 require('./ast-buffer.js');
+require('./plugin-filter.js');
 
 runTestSuiteWithSamples(
 	'browser',

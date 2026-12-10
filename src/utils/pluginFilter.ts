@@ -2,6 +2,7 @@ import picomatch from 'picomatch';
 import type { StringFilter, StringOrRegExp } from '../rollup/types';
 import { ensureArray } from './ensureArray';
 import { isAbsolute, normalize, resolve } from './path';
+import process from './process';
 
 export type PluginFilter = (input: string) => boolean;
 export type TransformHookFilter = (id: string, code: string) => boolean;
