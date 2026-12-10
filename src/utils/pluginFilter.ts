@@ -38,11 +38,12 @@ function getMatcherString(glob: string) {
 	}
 
 	const normalizedGlob = normalize(glob);
-	// Escaping has to happen after resolving because the glob escape character is
-	// also a path separator on Windows. Pattern segments that survive resolution form
-	// the end of the resolved path; the segments before them come from the cwd and are
-	// matched literally.
-	const matcherSegments = normalize(resolve(normalize(process.cwd()), normalizedGlob)).split('/');
+	// Resolve against the native cwd because a backslash can be part of a POSIX
+	// directory name, but escape only after normalizing because the glob escape
+	// character is a Windows path separator. Pattern segments that survive resolution
+	// form the end of the resolved path; the cwd segments before them are matched
+	// literally.
+	const matcherSegments = normalize(resolve(process.cwd(), normalizedGlob)).split('/');
 	const inheritedSegmentCount = matcherSegments.length - countWrittenSegments(normalizedGlob);
 	return matcherSegments
 		.map((segment, index) =>

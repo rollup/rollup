@@ -118,6 +118,19 @@ describe('plugin hook filter pattern resolution', () => {
 		);
 	});
 
+	(process.platform === 'win32' ? it.skip : it)(
+		'climbs out of a cwd whose directory name contains a backslash',
+		async () => {
+			const backslashDirectory = path.join(testDirectory, 'project\\copy');
+			await mkdir(backslashDirectory, { recursive: true });
+			await writeFile(path.join(testDirectory, 'parent.js'), 'console.log(44);\n');
+			assert.deepStrictEqual(
+				await transformedIdsIn(backslashDirectory, { filter: '../*.js', input: '../parent.js' }),
+				['../parent.js']
+			);
+		}
+	);
+
 	(process.platform === 'win32' ? it : it.skip)(
 		'matches drive-relative patterns written with a different drive-letter case',
 		async () => {
