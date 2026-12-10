@@ -9,6 +9,7 @@ import type {
 	UniqueModuleId
 } from '../rollup/types';
 import { BLANK, EMPTY_OBJECT } from './blank';
+import { createCodeEditor } from './codeEditor';
 import type { FileEmitter } from './FileEmitter';
 import { LOGLEVEL_DEBUG, LOGLEVEL_INFO, LOGLEVEL_WARN } from './logging';
 import { getLogHandler } from './logHandler';
@@ -106,6 +107,7 @@ export function getPluginContext(
 			graph.watchFiles[id] = true;
 		},
 		cache: cacheInstance,
+		createCodeEditor,
 		debug: getLogHandler(LOGLEVEL_DEBUG, 'PLUGIN_LOG', onLog, plugin.name, logLevel),
 		emitFile: fileEmitter.emitFile.bind(fileEmitter),
 		error(error_): never {
