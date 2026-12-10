@@ -1,7 +1,7 @@
 import picomatch from 'picomatch';
 import type { StringFilter, StringOrRegExp } from '../rollup/types';
 import { ensureArray } from './ensureArray';
-import { isAbsolute, normalize, resolve } from './path';
+import { isAbsolute, normalize } from './path';
 import process from './process';
 
 export type PluginFilter = (input: string) => boolean;
@@ -12,13 +12,31 @@ interface NormalizedStringFilter {
 	exclude?: StringOrRegExp[];
 }
 
-function getMatcherString(glob: string, cwd: string) {
+const GLOB_CHARACTERS_REGEX = /[-^$*+?.()|[\]{}]/g;
+const TRAILING_SLASHES_REGEX = /\/+$/;
+
+function escapeGlobCharacters(path: string) {
+	return path.replace(GLOB_CHARACTERS_REGEX, character => `\\${character}`);
+}
+
+function getMatcherString(glob: string) {
 	if (glob.startsWith('**') || isAbsolute(glob)) {
 		return normalize(glob);
 	}
 
-	const resolved = resolve(cwd, glob);
-	return normalize(resolved);
+	const matcherSegments = escapeGlobCharacters(
+		normalize(process.cwd()).replace(TRAILING_SLASHES_REGEX, '')
+	).split('/');
+	for (const globSegment of normalize(glob).split('/')) {
+		if (globSegment === '..') {
+			if (matcherSegments.length > 1) {
+				matcherSegments.pop();
+			}
+		} else if (globSegment !== '.' && globSegment !== '') {
+			matcherSegments.push(globSegment);
+		}
+	}
+	return matcherSegments.join('/');
 }
 
 function patternToIdFilter(pattern: StringOrRegExp): PluginFilter {
@@ -30,9 +48,7 @@ function patternToIdFilter(pattern: StringOrRegExp): PluginFilter {
 			return result;
 		};
 	}
-	const cwd = process.cwd();
-	const glob = getMatcherString(pattern, cwd);
-	const matcher = picomatch(glob, { dot: true });
+	const matcher = picomatch(getMatcherString(pattern), { dot: true });
 	return (id: string) => {
 		const normalizedId = normalize(id);
 		return matcher(normalizedId);
