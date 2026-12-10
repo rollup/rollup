@@ -129,6 +129,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - AST buffers with an incompatible format, e.g. from a cache or from `serializeAst` output created by a different Rollup version, are no longer misread: `deserializeAst` and `deserializeLazyAst` throw an `INVALID_AST_BUFFER_VERSION` error, and incompatible buffers in a cache are ignored with a single warning, so the affected modules are re-parsed (#6696)
 - `this.fs` and the `fs` option now provide the `chmod` and `rm` methods, so plugins can change permissions and remove files and directories without accessing `node:fs` directly (#6719)
 - `this.parse` accepts a new `async` option: with `{ async: true }`, it parses on a different thread in native builds and returns a promise with the same result, so plugins can opt in before a future major version makes this the default, while `async: false` keeps returning the result directly (#6722)
+- The new `this.createCodeEditor` returns a `CodeEditor` for code that Rollup did not parse, so plugins can edit arbitrary strings and generate a map with the magic-string version bundled into Rollup; its maps contain a mapping at every word boundary and never contain scopes (#6732)
 
 ### Bug Fixes
 
