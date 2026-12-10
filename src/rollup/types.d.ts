@@ -237,9 +237,8 @@ declare global {
 }
 
 /**
- * Edits the parsed code and generates a sourcemap for it. All positions refer
- * to the original code that was parsed. This is a typed subset of
- * magic-string's
+ * Edits code and generates a sourcemap for it. All positions refer to the
+ * original code. This is a typed subset of magic-string's
  * [`MagicString`](https://github.com/Rich-Harris/magic-string) class.
  */
 export interface CodeEditor {
@@ -303,8 +302,8 @@ export interface CodeEditorOptions {
 export interface CodeEditorMapOptions {
 	file?: string;
 	/**
-	 * Deliberately not offered: both "hires" modes bypass the node positions
-	 * Rollup prepared, and per-character mappings are also much slower.
+	 * Deliberately not offered: the granularity is chosen by how the editor was
+	 * created, and per-character mappings are also much slower.
 	 */
 	hires?: never;
 	includeContent?: boolean;
@@ -516,6 +515,12 @@ export interface ParseAndWalk {
 export interface PluginContext extends MinimalPluginContext {
 	addWatchFile: (id: string) => void;
 	cache: PluginCache;
+	/**
+	 * Creates a `CodeEditor` for code that was not parsed. Generated maps contain
+	 * a mapping at every word start and every non-word character in unedited
+	 * code and no sourcemap scopes.
+	 */
+	createCodeEditor: (code: string) => CodeEditor;
 	debug: LoggingFunction;
 	emitFile: EmitFile;
 	error: (error: RollupError | string) => never;
