@@ -1424,6 +1424,32 @@ Note that when emitting assets that correspond to an existing file, it is recomm
 
 In general, it is recommended to use `this.addWatchFile` from within the hook that depends on the watched file.
 
+### this.createCodeEditor
+
+|       |                                |
+| ----: | :----------------------------- |
+| Type: | `(code: string) => CodeEditor` |
+
+Creates a [`CodeEditor`](#this-parse) for code that Rollup did not parse, e.g. to transform a string that is not JavaScript or to edit a few known positions without an AST. It supports the same editing methods as the editors of [`this.parse`](#this-parse). As there are no AST positions, unedited code is mapped at the start of every word and at every non-word character, so positions inside a word resolve to its start. The maps never contain sourcemap scopes, so a module whose bottom-most map is generated this way has no scopes in the bundle.
+
+When you already have an AST, prefer the `codeEditor` option of [`this.parse`](#this-parse) or [`this.parseAndWalk`](#this-parseandwalk): those editors map the positions of all AST nodes and can add scopes, so their maps are smaller and cheaper to generate.
+
+```js twoslash
+// ---cut-start---
+/** @returns {import('rollup').Plugin} */
+// ---cut-end---
+function plugin() {
+	return {
+		name: 'generated-comment',
+		transform(code) {
+			const codeEditor = this.createCodeEditor(code);
+			codeEditor.prepend('/* @generated */\n');
+			return { code: codeEditor.toString(), map: codeEditor.generateMap() };
+		}
+	};
+}
+```
+
 ### this.debug
 
 |  |  |
@@ -2067,7 +2093,7 @@ export function injectGeneratedComments() {
 
 Rollup links each transform map to the module id itself, so the default options are enough; `source` and `includeContent` only matter if the map is handed to another tool, and a content copy is then kept in memory and in the cache.
 
-The editor is a [`magic-string`](https://github.com/Rich-Harris/magic-string) instance that Rollup prepared with the positions of all AST nodes: it stores edits by their position in the original code and generates a sourcemap that maps the edited code back to it. As the position of every node is known, the map also contains mappings for all unedited parts, so code that is not touched by your plugin still points to the correct location. The editing methods `overwrite`, `update`, `remove`, `move`, `appendLeft`, `appendRight`, `prependLeft`, `prependRight`, `append` and `prepend` refer to positions in the original code, while `trim`, `trimStart`, `trimEnd`, `trimLines` and `indent` work on the whole code; all of them return the editor for chaining. `codeEditor.original` is the original code, `codeEditor.toString()` returns the edited code and `codeEditor.hasChanged()` tells you whether anything was changed. See the [magic-string documentation](https://github.com/Rich-Harris/magic-string) for details on these methods; Rollup only types the subset of magic-string's API that it supports. The `hires` modes of magic-string are not offered because they ignore the prepared node positions, and they are also much slower.
+The editor is a [`magic-string`](https://github.com/Rich-Harris/magic-string) instance that Rollup prepared with the positions of all AST nodes: it stores edits by their position in the original code and generates a sourcemap that maps the edited code back to it. As the position of every node is known, the map also contains mappings for all unedited parts, so code that is not touched by your plugin still points to the correct location. The editing methods `overwrite`, `update`, `remove`, `move`, `appendLeft`, `appendRight`, `prependLeft`, `prependRight`, `append` and `prepend` refer to positions in the original code, while `trim`, `trimStart`, `trimEnd`, `trimLines` and `indent` work on the whole code; all of them return the editor for chaining. `codeEditor.original` is the original code, `codeEditor.toString()` returns the edited code and `codeEditor.hasChanged()` tells you whether anything was changed. See the [magic-string documentation](https://github.com/Rich-Harris/magic-string) for details on these methods; Rollup only types the subset of magic-string's API that it supports. The `hires` modes of magic-string are not offered because they ignore the prepared node positions, and they are also much slower. To edit code that Rollup did not parse, use [`this.createCodeEditor`](#this-createcodeeditor), whose editors map word boundaries instead of AST node positions.
 
 `generateMap` adds the `scopes` field of the [TC39 sourcemap scopes proposal](https://tc39.es/ecma426/branch/proposal-scopes/) when the editor was created with `{ scopes: 'auto' }` or without a `scopes` option and the map can become the bottom-most map of its module: in the `load` hook, and in the `transform` hook as long as no sourcemap exists for the module yet. That is the default; only that map can supply the original scopes of a source in the bundle, while the map of a later transform hook or of any other hook cannot, so those maps leave the field out. The scope tree describes the original code and does not change with your edits. `generateMap` does not add `ranges`: Rollup ignores them in plugin maps and derives them for the bundle from its final mappings, see [`output.sourcemapScopes`](../configuration-options/index.md#output-sourcemapscopes). Such a map can be returned from your plugin as the transform map of the module, but the scopes only reach the bundle when sourcemaps are generated and [`output.sourcemapScopes`](../configuration-options/index.md#output-sourcemapscopes) is enabled. Pass `codeEditor: { scopes: true }` or `codeEditor: { scopes: false }` to override that for all maps the editor generates. `{ scopes: false }` is worth passing when the build does not generate sourcemaps or when the map is not returned as the map of the module, as the scopes are then never used. Generating the scopes adds work when the editor is created by `this.parse` or `this.parseAndWalk` and when `generateMap` is called. The variables of a scope are listed without bindings, as the expressions that evaluate to them cannot be known after arbitrary edits: a debugger can show the variables of a scope but not their values.
 
@@ -2543,7 +2569,7 @@ function transformCodePlugin(options = {}) {
 
 ### Source Code Transformations
 
-If a plugin transforms source code, it should generate a sourcemap automatically, unless there's a specific `sourceMap: false` option. Rollup reads the `mappings` property (or, for an index source map, its `sections`), the `names` those mappings refer to and, for the bottom-most map of a module, the `scopes` of its regular source maps; everything else is handled automatically, and the `scopes` and `ranges` of the bundle are generated from that. [magic-string](https://github.com/Rich-Harris/magic-string) provides a simple way to generate such a map for elementary transformations like adding or removing code snippets.
+If a plugin transforms source code, it should generate a sourcemap automatically, unless there's a specific `sourceMap: false` option. Rollup reads the `mappings` property (or, for an index source map, its `sections`), the `names` those mappings refer to and, for the bottom-most map of a module, the `scopes` of its regular source maps; everything else is handled automatically, and the `scopes` and `ranges` of the bundle are generated from that. [magic-string](https://github.com/Rich-Harris/magic-string) provides a simple way to generate such a map for elementary transformations like adding or removing code snippets. Instead of adding magic-string as a dependency, you can use [`this.createCodeEditor`](#this-createcodeeditor), which returns an editor based on the magic-string version that Rollup bundles.
 
 If it doesn't make sense to generate a sourcemap, (e.g. [rollup-plugin-string](https://github.com/TrySound/rollup-plugin-string)), return an empty sourcemap:
 
