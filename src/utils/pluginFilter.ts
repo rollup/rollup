@@ -12,7 +12,21 @@ interface NormalizedStringFilter {
 	exclude?: StringOrRegExp[];
 }
 
+const DRIVE_PREFIX_REGEX = /^[A-Za-z]:/;
 const GLOB_CHARACTERS_REGEX = /[-^$*+?.()|[\]{}]/g;
+
+function countWrittenSegments(normalizedGlob: string) {
+	// A drive-relative pattern glues the drive to its first segment.
+	let writtenSegmentCount = 0;
+	for (const segment of normalizedGlob.replace(DRIVE_PREFIX_REGEX, '').split('/')) {
+		if (segment === '..') {
+			writtenSegmentCount = Math.max(writtenSegmentCount - 1, 0);
+		} else if (segment !== '.' && segment !== '') {
+			writtenSegmentCount++;
+		}
+	}
+	return writtenSegmentCount;
+}
 
 function escapeGlobCharacters(pathSegment: string) {
 	return pathSegment.replace(GLOB_CHARACTERS_REGEX, '\\$&');
@@ -23,19 +37,18 @@ function getMatcherString(glob: string) {
 		return normalize(glob);
 	}
 
-	const cwd = normalize(process.cwd());
+	const normalizedGlob = normalize(glob);
 	// Escaping has to happen after resolving because the glob escape character is
-	// also a path separator on Windows.
-	const matcherSegments = normalize(resolve(cwd, normalize(glob))).split('/');
-	const cwdSegments = cwd.split('/');
-	for (
-		let index = 0;
-		index < matcherSegments.length && matcherSegments[index] === cwdSegments[index];
-		index++
-	) {
-		matcherSegments[index] = escapeGlobCharacters(matcherSegments[index]);
-	}
-	return matcherSegments.join('/');
+	// also a path separator on Windows. Pattern segments that survive resolution form
+	// the end of the resolved path; the segments before them come from the cwd and are
+	// matched literally.
+	const matcherSegments = normalize(resolve(normalize(process.cwd()), normalizedGlob)).split('/');
+	const inheritedSegmentCount = matcherSegments.length - countWrittenSegments(normalizedGlob);
+	return matcherSegments
+		.map((segment, index) =>
+			index < inheritedSegmentCount ? escapeGlobCharacters(segment) : segment
+		)
+		.join('/');
 }
 
 function patternToIdFilter(pattern: StringOrRegExp): PluginFilter {

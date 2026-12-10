@@ -7,6 +7,7 @@ const rollup = require('../../dist/rollup');
 describe('plugin hook filter pattern resolution', () => {
 	let testDirectory;
 	let globCharacterDirectory;
+	let globClassDirectory;
 	const originalCwd = process.cwd();
 
 	before(async () => {
@@ -15,6 +16,15 @@ describe('plugin hook filter pattern resolution', () => {
 		await mkdir(path.join(globCharacterDirectory, 'src'), { recursive: true });
 		await writeFile(path.join(globCharacterDirectory, 'src', 'main.js'), "import '../other.js';\n");
 		await writeFile(path.join(globCharacterDirectory, 'other.js'), 'console.log(42);\n');
+
+		globClassDirectory = path.join(testDirectory, 'project[12]');
+		await mkdir(path.join(globClassDirectory, 'src'), { recursive: true });
+		await mkdir(path.join(testDirectory, 'project1'));
+		await writeFile(
+			path.join(globClassDirectory, 'src', 'main.js'),
+			"import '../../project1/other.js';\n"
+		);
+		await writeFile(path.join(testDirectory, 'project1', 'other.js'), 'console.log(43);\n');
 	});
 
 	after(async () => {
@@ -84,17 +94,21 @@ describe('plugin hook filter pattern resolution', () => {
 		);
 	});
 
-	it('matches patterns that climb out of and back into a cwd containing glob characters', async () => {
+	it('treats a pattern segment that spells the cwd name as glob syntax', async () => {
 		assert.deepStrictEqual(
-			await transformedIdsIn(path.join(globCharacterDirectory, 'src'), {
-				filter: `../../${path.basename(globCharacterDirectory)}/src/*.js`,
-				input: 'main.js'
-			}),
-			['main.js']
+			await transformedIdsIn(globClassDirectory, { filter: '../project[12]/*.js' }),
+			['../project1/other.js']
 		);
 	});
 
-	it('keeps glob segments that are appended after climbing out of the cwd', async () => {
+	it('keeps glob syntax in segments that survive a later parent directory segment', async () => {
+		assert.deepStrictEqual(
+			await transformedIdsIn(globCharacterDirectory, { filter: 's?c/nested/../*.js' }),
+			['src/main.js']
+		);
+	});
+
+	it('keeps glob segments appended after climbing out of the cwd', async () => {
 		assert.deepStrictEqual(
 			await transformedIdsIn(path.join(globCharacterDirectory, 'src'), {
 				filter: '../*.js',
@@ -105,11 +119,22 @@ describe('plugin hook filter pattern resolution', () => {
 	});
 
 	(process.platform === 'win32' ? it : it.skip)(
-		'matches drive-relative patterns on the cwd drive',
+		'matches drive-relative patterns written with a different drive-letter case',
 		async () => {
-			const drive = path.parse(globCharacterDirectory).root.slice(0, 2);
+			const driveLetter = path.parse(globCharacterDirectory).root.slice(0, 2);
+			const swappedCaseDrive =
+				driveLetter === driveLetter.toLowerCase()
+					? driveLetter.toUpperCase()
+					: driveLetter.toLowerCase();
 			assert.deepStrictEqual(
-				await transformedIdsIn(globCharacterDirectory, { filter: `${drive}src/*.js` }),
+				await transformedIdsIn(globCharacterDirectory, {
+					filter: `${swappedCaseDrive}src/*.js`,
+					input: path.join(
+						`${swappedCaseDrive}${globCharacterDirectory.slice(2)}`,
+						'src',
+						'main.js'
+					)
+				}),
 				['src/main.js']
 			);
 		}
