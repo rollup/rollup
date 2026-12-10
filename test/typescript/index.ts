@@ -380,6 +380,7 @@ const _codeEditorPlugin: rollup.Plugin = {
 		const mapOptions = { hires: true };
 		// @ts-expect-error "hires" is deliberately not part of the options
 		const _hiresMap = codeEditor.generateMap(mapOptions);
+		const _contextEditor: rollup.CodeEditor = this.createCodeEditor(code);
 		const _programFromAsyncParse: rollup.ast.Program = await this.parse(code, { async: true });
 		const _programFromExplicitSyncParse: rollup.ast.Program = this.parse(code, { async: false });
 		const asyncParseWithEditor = await this.parse(code, { async: true, codeEditor: true });

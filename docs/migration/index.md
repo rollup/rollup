@@ -152,9 +152,15 @@ Serialization also discards extra properties of AST nodes and throws a `CANNOT_S
 - The `signal` option of `parseAstAsync` has been removed. Parsing cannot be aborted once it has started, so remove the option and handle cancellation outside the call.
 - If you work with binary AST buffers, use the new `parseLazyAst`, `parseLazyAstAsync`, `deserializeAst`, `deserializeLazyAst` and `serializeAst` helpers from `rollup/parseAst`. See [AST serialization](../javascript-api/index.md#ast-serialization).
 
+### Use the bundled code editor instead of magic-string
+
+If your plugin edits code, you no longer need to add `magic-string` as a dependency for simple edits. [`this.parse`](../plugin-development/index.md#this-parse) and [`this.parseAndWalk`](../plugin-development/index.md#this-parseandwalk) accept a `codeEditor` option that additionally returns a `codeEditor` prepared with the positions of all AST nodes, while [`this.createCodeEditor`](../plugin-development/index.md#this-createcodeeditor) covers code that Rollup did not parse. Editors created from a parse map unedited code at AST-node granularity and can supply sourcemap scopes; `createCodeEditor` maps word boundaries and never supplies scopes.
+
+`this.getCombinedSourcemap` now maps word starts and non-word characters instead of every character when a module has no previous sourcemaps. Positions inside a word resolve to the start of the word, which is visible in the bundle map if you return or merge that map.
+
 ### Prepare for asynchronous parsing
 
-[`this.parse`](../plugin-development/index.md#this-parse) will return a promise by default in a future major version. Pass `{ async: true }` to opt in now, and pass `{ async: false }` in hooks that must stay synchronous.
+[`this.parse`](../plugin-development/index.md#this-parse) will return a promise by default in a future major version. Pass `{ async: true }` to opt in now, and pass `{ async: false }` in hooks that must stay synchronous. [`this.parseAndWalk`](../plugin-development/index.md#this-parseandwalk) is already asynchronous and cannot be used in synchronous hooks.
 
 ### Route file operations through `this.fs`
 

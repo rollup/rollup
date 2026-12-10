@@ -508,6 +508,8 @@ All editing methods such as `overwrite`, `remove`, `appendLeft` or `prependRight
 
 Unlike [`this.parse`](../plugin-development/index.md#this-parse), which adds sourcemap scopes whenever its map can become the bottom-most map of a module, editors created by the standalone parsers do not include them by default: a standalone parse cannot know whether its map will be consumed by a bundle. Pass `{ codeEditor: { scopes: true } }` to add them. When they contain scopes, they also contain `ranges` derived from the edited code; Rollup ignores those `ranges` if the map is returned from a plugin hook.
 
+In plugins, [`this.createCodeEditor`](../plugin-development/index.md#this-createcodeeditor) returns an editor for code that Rollup did not parse: it maps unedited code at word boundaries instead of at AST node positions and never adds scopes.
+
 See [Working with ASTs](../plugin-development/index.md#working-with-asts) in the plugin development documentation for details about lazy ASTs and parent links.
 
 ## Walking the AST efficiently
