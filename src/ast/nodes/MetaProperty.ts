@@ -151,7 +151,7 @@ export const formatsMaybeAccessDocumentCurrentScript = ['cjs', 'iife', 'umd'];
 
 const accessedMetaUrlGlobals = {
 	amd: ['document', 'module', 'URL'],
-	cjs: ['document', 'require', 'URL', DOCUMENT_CURRENT_SCRIPT],
+	cjs: ['document', 'module', 'require', 'URL', DOCUMENT_CURRENT_SCRIPT],
 	es: [],
 	iife: ['document', 'URL', DOCUMENT_CURRENT_SCRIPT],
 	system: ['module'],
@@ -228,7 +228,7 @@ const importMetaMechanisms: Record<
 	amd: getGenericImportMetaMechanism(() => getResolveUrl(`module.uri, document.baseURI`, false)),
 	cjs: getGenericImportMetaMechanism(
 		chunkId =>
-			`(typeof document === 'undefined' ? ${getFileUrlFromFullPath('__filename', false)} : ${getUrlFromDocument(chunkId)})`
+			`(typeof document === 'undefined' || (typeof module === 'object' && module !== null && typeof module.require === 'function') ? ${getFileUrlFromFullPath('__filename', false)} : ${getUrlFromDocument(chunkId)})`
 	),
 	iife: getGenericImportMetaMechanism(chunkId => getUrlFromDocument(chunkId)),
 	system: (property, { snippets: { getPropertyAccess } }) =>
