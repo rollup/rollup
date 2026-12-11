@@ -107,6 +107,12 @@ If you typed against `ModuleOptions['attributes']`, use `ModuleInfo['attributes'
 
 The function forms of [`external`](../configuration-options/index.md#external), [`output.globals`](../configuration-options/index.md#output-globals) and [`output.paths`](../configuration-options/index.md#output-paths) receive the import `attributes` in an additional argument, which lets you distinguish variants that the object forms cannot.
 
+### Account for `id` filters skipping virtual modules
+
+The `id` filter of the [`load`](../plugin-development/index.md#load), [`transform`](../plugin-development/index.md#transform) and [`resolveId`](../plugin-development/index.md#resolveid) hooks no longer matches virtual modules, i.e. ids that contain a `\0` character. This matches the behavior of `createFilter` from `@rollup/pluginutils`, which plugins used for the same purpose.
+
+Plugins that only used a filter to stay away from virtual modules can remove workarounds like `exclude: /\0/`. Plugins that need to process their own virtual modules must remove the `id` filter for these hooks — a `code` filter can stay — and check the id in the handler instead, as the filter rejects a virtual module before its handler runs.
+
 ### Update hook options and attribute handling
 
 - The `load` and `transform` hooks no longer receive the Vite-specific `ssr` option, which Rollup never filled. Remove any `options.ssr` usage.
