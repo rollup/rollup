@@ -3,6 +3,9 @@ interface MemoryUsage {
 }
 
 export default {
+	cwd(): string {
+		return '/';
+	},
 	memoryUsage(): MemoryUsage {
 		return {
 			heapUsed: 0
