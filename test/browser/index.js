@@ -1,13 +1,5 @@
-// since we don't run the browser tests in an actual browser, we need to make `performance`
-// globally accessible same as in the browser. this can be removed once `performance` is
-// available globally in all supported platforms. [currently global for node.js v16+].
-const { readFile } = require('node:fs/promises');
+require('./browserEnvironment.js');
 const path = require('node:path');
-
-global.performance = require('node:perf_hooks').performance;
-
-global.fetch = url => readFile(url.href.replace('file://', ''));
-
 const fixturify = require('fixturify');
 
 /**
@@ -17,6 +9,7 @@ const { rollup } = require('../../browser/dist/rollup.browser.js');
 const { assertFilesAreEqual, runTestSuiteWithSamples, compareError } = require('../testHelpers.js');
 
 require('./ast-buffer.js');
+require('./plugin-filter.js');
 
 runTestSuiteWithSamples(
 	'browser',
