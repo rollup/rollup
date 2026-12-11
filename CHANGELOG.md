@@ -59,6 +59,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 
 - The `id` of a module with import attributes now encodes the attributes as a URL search parameter, e.g. `/src/data.json?attributes=%7B%22type%22%3A%22json%22%7D`; the id without the encoded attributes is available as the new `rawId` property of `ModuleInfo`; the `id` filter of `load`/`transform` hooks matches against `rawId`, but plugins that match on the id of a module in their handlers need to account for the encoded attributes, e.g. by using `rawId` instead (#6266, #6713)
 - The `attributes` property has been moved from `ModuleOptions` to `ModuleInfo` (#6266)
+- The `id` filter of the `load`, `transform` and `resolveId` hooks no longer matches virtual modules, i.e. ids that contain a `\0` character, like `createFilter` from `@rollup/pluginutils`; plugins that need to process virtual modules must drop the filter and check the id in the handler instead (#6736)
 
 ##### Hook Options
 
@@ -164,13 +165,14 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - [#6619](https://github.com/rollup/rollup/pull/6619): [v5.0] Remove and activate deprecated features (@lukastaegert)
 - [#6624](https://github.com/rollup/rollup/pull/6624): [v5.0] Improve migration guide and changelog (@lukastaegert)
 - [#6653](https://github.com/rollup/rollup/pull/6653): [v5.0] Respect import attributes in this.load and related APIs (@TrickyPi)
-- [#6640](https://github.com/rollup/rollup/pull/6640): Add parent links to lazy ASTs and make lazy traversal fast (@lukastaegert)
+- [#6640](https://github.com/rollup/rollup/pull/6640): [v5.0] Add parent links to lazy ASTs and make lazy traversal fast (@lukastaegert)
 - [#6696](https://github.com/rollup/rollup/pull/6696): [v5.0] Precompute sourcemap locations and add a code editor API (@lukastaegert)
 - [#6707](https://github.com/rollup/rollup/pull/6707): [v5.0] Emit ECMA-426 source map scopes (@lukastaegert)
 - [#6713](https://github.com/rollup/rollup/pull/6713): [v5.0] Match hook filters against rawId (@lukastaegert)
 - [#6719](https://github.com/rollup/rollup/pull/6719): [v5.0] Extend this.fs with chmod and rm (@lukastaegert)
 - [#6722](https://github.com/rollup/rollup/pull/6722): [v5.0] Allow this.parse to parse asynchronously (@lukastaegert)
 - [#6732](https://github.com/rollup/rollup/pull/6732): [v5.0] Add `this.createCodeEditor` for code that Rollup did not parse (@lukastaegert)
+- [#6736](https://github.com/rollup/rollup/pull/6736): [v5.0] Do not match virtual modules in plugin hook filters (@lukastaegert)
 
 For previous changelogs, see
 
