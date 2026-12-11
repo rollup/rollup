@@ -43,7 +43,7 @@ describe('plugin hook filters in the browser build', () => {
 		assert.deepStrictEqual(matchedRelativeIds, ['/src/main.js']);
 	});
 
-	it('ignores patterns that resolve to the browser root', async () => {
+	it('does not exclude nested files with patterns that resolve to the browser root', async () => {
 		const transformedIds = [];
 		const bundle = await rollup({
 			input: '/src/main.js',

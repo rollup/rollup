@@ -16,8 +16,8 @@ const DRIVE_PREFIX_REGEX = /^[A-Za-z]:/;
 const GLOB_CHARACTERS_REGEX = /[-^$*+?.()|[\]{}]/g;
 
 function countWrittenSegments(normalizedGlob: string) {
-	// A drive-relative pattern glues the drive to its first segment.
 	let writtenSegmentCount = 0;
+	// A drive-relative pattern glues the drive to its first segment.
 	for (const segment of normalizedGlob.replace(DRIVE_PREFIX_REGEX, '').split('/')) {
 		if (segment === '..') {
 			writtenSegmentCount = Math.max(writtenSegmentCount - 1, 0);
@@ -38,11 +38,9 @@ function getMatcherString(glob: string) {
 	}
 
 	const normalizedGlob = normalize(glob);
-	// Resolve against the native cwd because a backslash can be part of a POSIX
-	// directory name, but escape only after normalizing because the glob escape
-	// character is a Windows path separator. Pattern segments that survive resolution
-	// form the end of the resolved path; the cwd segments before them are matched
-	// literally.
+	// Resolve against the native cwd (backslashes are valid in POSIX names),
+	// then escape after normalizing (`\` is both a glob escape and a Windows separator).
+	// Surviving pattern segments form the tail; cwd segments before them are matched literally.
 	const matcherSegments = normalize(resolve(process.cwd(), normalizedGlob)).split('/');
 	const inheritedSegmentCount = matcherSegments.length - countWrittenSegments(normalizedGlob);
 	return matcherSegments

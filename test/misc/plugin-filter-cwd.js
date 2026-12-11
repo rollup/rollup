@@ -132,7 +132,7 @@ describe('plugin hook filter pattern resolution', () => {
 	);
 
 	(process.platform === 'win32' ? it : it.skip)(
-		'matches drive-relative patterns written with a different drive-letter case',
+		'matches drive-relative ./ patterns written with a different drive-letter case',
 		async () => {
 			const driveLetter = path.parse(globCharacterDirectory).root.slice(0, 2);
 			const swappedCaseDrive =
@@ -141,7 +141,7 @@ describe('plugin hook filter pattern resolution', () => {
 					: driveLetter.toLowerCase();
 			assert.deepStrictEqual(
 				await transformedIdsIn(globCharacterDirectory, {
-					filter: `${swappedCaseDrive}src/*.js`,
+					filter: `${swappedCaseDrive}./src/*.js`,
 					input: path.join(
 						`${swappedCaseDrive}${globCharacterDirectory.slice(2)}`,
 						'src',
