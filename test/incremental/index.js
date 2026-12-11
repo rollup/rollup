@@ -3,6 +3,7 @@ const assert = require('node:assert');
  * @type {import('../../src/rollup/types')} Rollup
  */
 const rollup = require('../../dist/rollup');
+const { decodeScopes, findScopeProblems } = require('../helpers/decodedScopes.js');
 const { executeBundle, getBundleCode, getObject } = require('../testHelpers.js');
 
 describe('incremental', () => {
@@ -102,6 +103,79 @@ describe('incremental', () => {
 			output: [{ map: uncachedMap }]
 		} = await uncachedBundle.generate({ format: 'es', sourcemap: true });
 		assert.strictEqual(map.toString(), uncachedMap.toString());
+	});
+
+	it('does not continue generated ranges into the scopes of a map shared between sources', async () => {
+		const aCode = 'export const a = 1;\n';
+		const bCode = 'export const b = 2;\n';
+		const loadMap = {
+			version: 3,
+			file: 'original.js',
+			mappings: 'AAAA',
+			names: ['module'],
+			scopes: ['BGAAA,CBA'],
+			sources: ['original.js'],
+			sourcesContent: [aCode]
+		};
+		const firstBundle = await rollup.rollup({
+			input: 'a/a.js',
+			plugins: [
+				{
+					name: 'load-with-scopes',
+					resolveId: id => id,
+					load: id => (id.endsWith('a/a.js') ? { code: aCode, map: loadMap } : null)
+				}
+			]
+		});
+		// A cached module hands out the decoded map object, which a second build can reuse
+		// for several modules so that they share one decoded scope tree.
+		const sharedMap = firstBundle.cache.modules.find(({ id }) =>
+			id.endsWith('a/a.js')
+		).originalSourcemap;
+		const secondBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [
+				{
+					name: 'share-sourcemap',
+					resolveId: id => id,
+					load(id) {
+						if (id === 'entry') {
+							return "import { a } from 'a/a.js';\nimport { b } from 'b/b.js';\n\nconsole.log(a, b);\n";
+						}
+						if (id.endsWith('a/a.js')) {
+							return { code: aCode, map: sharedMap };
+						}
+						if (id.endsWith('b/b.js')) {
+							return { code: bCode, map: sharedMap };
+						}
+						return null;
+					}
+				}
+			]
+		});
+		const {
+			output: [{ code, map }]
+		} = await secondBundle.generate({ format: 'es', sourcemap: true });
+		const getSourceIndex = fileName => map.sources.findIndex(source => source.endsWith(fileName));
+		const aSourceIndex = getSourceIndex('a/original.js');
+		const bSourceIndex = getSourceIndex('b/original.js');
+		assert.ok(aSourceIndex >= 0, 'expected the original source of the first module');
+		assert.ok(bSourceIndex >= 0, 'expected the original source of the second module');
+		const { generatedRanges } = decodeScopes(map);
+		const getRangeOf = sourceIndex =>
+			generatedRanges.find(range => range.definition?.source === sourceIndex);
+		const aRange = getRangeOf(aSourceIndex);
+		const bRange = getRangeOf(bSourceIndex);
+		assert.ok(aRange, 'expected a range for the first source');
+		assert.ok(bRange, 'expected a range for the second source');
+		assert.deepStrictEqual(aRange.definition, { scope: 0, source: aSourceIndex });
+		assert.deepStrictEqual(bRange.definition, { scope: 0, source: bSourceIndex });
+		assert.ok(
+			aRange.end.line < bRange.start.line ||
+				(aRange.end.line === bRange.start.line && aRange.end.column <= bRange.start.column),
+			'expected the first range to end before the second one starts'
+		);
+		assert.deepStrictEqual(findScopeProblems(map, code), []);
 	});
 
 	it('does not resolve dynamic ids and transforms in the second time', () => {
@@ -374,6 +448,7 @@ describe('incremental', () => {
 						external: false,
 						meta: {},
 						moduleSideEffects: true,
+						rawId: 'foo',
 						resolvedBy: 'at position 1',
 						syntheticNamedExports: false
 					},
@@ -383,6 +458,7 @@ describe('incremental', () => {
 						external: true,
 						meta: {},
 						moduleSideEffects: true,
+						rawId: 'external',
 						resolvedBy: 'rollup',
 						syntheticNamedExports: false
 					}
@@ -610,6 +686,7 @@ describe('incremental', () => {
 					attributes: {},
 					code: modules[id],
 					moduleSideEffects: true,
+					rawId: id,
 					syntheticNamedExports: false
 				});
 				switch (id) {
@@ -623,6 +700,7 @@ describe('incremental', () => {
 								id: 'bar',
 								meta: {},
 								moduleSideEffects: true,
+								rawId: 'bar',
 								resolvedBy: 'at position 1',
 								syntheticNamedExports: false
 							}
@@ -645,6 +723,7 @@ describe('incremental', () => {
 								id: 'foo',
 								meta: {},
 								moduleSideEffects: true,
+								rawId: 'foo',
 								resolvedBy: 'at position 1',
 								syntheticNamedExports: false
 							}

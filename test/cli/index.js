@@ -9,6 +9,7 @@ const {
 	runTestSuiteWithSamples,
 	assertDirectoriesAreEqual
 } = require('../testHelpers.js');
+const { assertSourcemapScopesInDirectoryAreValid } = require('../helpers/decodedScopes.js');
 
 const cwd = process.cwd();
 const rollupBinary = `${path.resolve(__dirname, '../../dist/bin')}${path.sep}rollup`;
@@ -166,6 +167,7 @@ async function runTest(config) {
 					return resolve();
 				}
 				if (existsSync('_expected') && statSync('_expected').isDirectory()) {
+					assertSourcemapScopesInDirectoryAreValid('_actual');
 					assertDirectoriesAreEqual('_actual', '_expected');
 					return resolve();
 				}

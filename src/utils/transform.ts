@@ -1,20 +1,22 @@
 import MagicString, { SourceMap } from 'magic-string';
+import { parseAsync } from '../../native';
 import type Module from '../Module';
 import type {
 	DecodedSourceMapOrMissing,
 	EmittedFile,
 	LoggingFunctionWithPosition,
+	ModuleSource,
 	NormalizedInputOptions,
 	Plugin,
 	PluginContext,
 	RollupError,
 	SourceDescription,
 	SourceMapInput,
-	TransformModuleJSON,
 	TransformPluginContext,
 	TransformResult
 } from '../rollup/types';
-import { collapseSourcemap } from './collapseSourcemaps';
+import { serializeAst } from './astToBuffer';
+import { collapseSourcemap, isOriginalCode } from './collapseSourcemaps';
 import { decodedSourcemap } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import {
@@ -26,6 +28,8 @@ import {
 	warnDeprecation
 } from './logs';
 import { normalizeLog } from './options/options';
+import { createParseAndWalk } from './parseAndWalk';
+import { createParse } from './parseAst';
 import { getTrackedPluginCache } from './PluginCache';
 import type { PluginDriver } from './PluginDriver';
 import { URL_TRANSFORM } from './urls';
@@ -35,7 +39,7 @@ export default async function transform(
 	module: Module,
 	pluginDriver: PluginDriver,
 	options: NormalizedInputOptions
-): Promise<TransformModuleJSON> {
+): Promise<ModuleSource> {
 	const id = module.id;
 	const sourcemapChain: DecodedSourceMapOrMissing[] = [];
 
@@ -48,6 +52,12 @@ export default async function transform(
 	const useCustomTransformCache = () => (customTransformCache = true);
 	let pluginName = '';
 	let currentSource = source.code;
+
+	// Scopes only reach the bundle for the bottom-most map of a module, so only
+	// maps that can become that map pay for them by default.
+	const getScopesDefault = () => isOriginalCode(originalSourcemap, sourcemapChain);
+	const parse = createParse(getScopesDefault);
+	const parseAndWalk = createParseAndWalk(getScopesDefault, false);
 
 	function transformReducer(
 		this: PluginContext,
@@ -67,11 +77,11 @@ export default async function transform(
 				}
 				return previousCode;
 			}
-			if (result.attributes) {
+			if ((result as any).attributes) {
 				warnDeprecation(
-					'Returning attributes from the "transform" hook is forbidden.',
+					'Returning attributes from the "transform" hook is deprecated.',
 					URL_TRANSFORM,
-					false,
+					true,
 					options
 				);
 			}
@@ -115,7 +125,8 @@ export default async function transform(
 				currentSource,
 				id,
 				{
-					attributes: module.info.attributes
+					attributes: module.info.attributes,
+					rawId: module.info.rawId
 				}
 			],
 			transformReducer,
@@ -155,18 +166,33 @@ export default async function transform(
 						);
 						if (!combinedMap) {
 							const magicString = new MagicString(originalCode);
-							return magicString.generateMap({ hires: true, includeContent: true, source: id });
+							return magicString.generateMap({
+								hires: 'boundary',
+								includeContent: true,
+								source: id
+							});
 						}
 						if (originalSourcemap !== combinedMap) {
 							originalSourcemap = combinedMap;
 							sourcemapChain.length = 0;
 						}
-						return new SourceMap({
+						const sourceMap = new SourceMap({
 							...combinedMap,
 							sourcesContent: combinedMap.sourcesContent!
 						});
+						if (combinedMap.scopes) {
+							Object.assign(
+								sourceMap,
+								combinedMap.ranges
+									? { ranges: combinedMap.ranges, scopes: combinedMap.scopes }
+									: { scopes: combinedMap.scopes }
+							);
+						}
+						return sourceMap;
 					},
 					info: getLogHandler(pluginContext.info),
+					parse,
+					parseAndWalk,
 					setAssetSource() {
 						return this.error(logInvalidSetAssetSourceCall());
 					},
@@ -181,11 +207,15 @@ export default async function transform(
 	if (
 		!customTransformCache && // files emitted by a transform hook need to be emitted again if the hook is skipped
 		emittedFiles.length > 0
-	)
+	) {
 		module.transformFiles = emittedFiles;
+	}
+	const astBuffer = ast
+		? serializeAst(ast)
+		: await parseAsync(code, false, options.jsx !== false, false, true);
 
 	return {
-		ast,
+		astBuffer,
 		code,
 		customTransformCache,
 		originalCode,

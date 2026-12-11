@@ -1,4 +1,5 @@
 import type MagicString from 'magic-string';
+import type { ast } from '../../rollup/types';
 import { BLANK } from '../../utils/blank';
 import { isDeclaredWithoutBinding } from '../../utils/reassignedExportsMember';
 import {
@@ -21,6 +22,7 @@ import ArrayPattern from './ArrayPattern';
 import type ClassExpression from './ClassExpression';
 import type FunctionExpression from './FunctionExpression';
 import Identifier, { type IdentifierWithVariable } from './Identifier';
+import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
 import ObjectPattern from './ObjectPattern';
 import type { InclusionOptions } from './shared/Expression';
@@ -31,16 +33,17 @@ import {
 	NodeBase,
 	onlyIncludeSelfNoDeoptimize
 } from './shared/Node';
-import type { VariableDeclarationKind } from './shared/VariableKinds';
 import type VariableDeclarator from './VariableDeclarator';
 
 export default class VariableDeclaration extends NodeBase {
+	declare parent: nodes.VariableDeclarationParent;
 	declare declarations: readonly VariableDeclarator[];
-	declare kind: VariableDeclarationKind;
+	declare kind: ast.VariableDeclaration['kind'];
 	declare type: NodeType.tVariableDeclaration;
+	declare isUsingDeclaration: boolean;
 
 	addExportedVariables(
-		variables: readonly Variable[],
+		variables: Variable[],
 		exportNamesByVariable: ReadonlyMap<Variable, readonly string[]>
 	): void {
 		// Only `var` is hoisted to the surrounding scope, so only those bindings can
@@ -275,13 +278,16 @@ export default class VariableDeclaration extends NodeBase {
 				}
 				isInDeclaration = false;
 			} else {
-				if (singleSystemExport && singleSystemExport === node.id.variable) {
+				if (
+					singleSystemExport &&
+					singleSystemExport === (node.id as IdentifierWithVariable).variable
+				) {
 					renderDeclaratorSystemExport(node, separator, contentEnd, code, options);
 				} else if (options.format === 'system' && hasNameInferringSingleExport(node, options)) {
 					if (this.kind === 'var') {
 						renderDeclaratorSystemExport(node, separator, contentEnd, code, options);
 					} else {
-						exportAfterDeclarator = node.id.variable!;
+						exportAfterDeclarator = (node.id as IdentifierWithVariable).variable!;
 					}
 				}
 				if (isInDeclaration) {

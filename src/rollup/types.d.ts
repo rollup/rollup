@@ -1,29 +1,14 @@
-import type * as estree from 'estree';
+import type * as ast from './ast-types.js';
 
-declare module 'estree' {
-	export interface Decorator extends estree.BaseNode {
-		type: 'Decorator';
-		expression: estree.Expression;
-	}
-	interface PropertyDefinition {
-		decorators: estree.Decorator[];
-	}
-	interface MethodDefinition {
-		decorators: estree.Decorator[];
-	}
-	interface BaseClass {
-		decorators: estree.Decorator[];
-	}
-}
-
+export type { ast };
 export const VERSION: string;
 
 // utils
-type NullValue = null | undefined | void;
-type MaybeArray<T> = T | T[];
+export type NullValue = null | undefined | void;
+export type MaybeArray<T> = T | T[];
 type MaybePromise<T> = T | Promise<T>;
 
-type PartialNull<T> = {
+export type PartialNull<T> = {
 	[P in keyof T]: T[P] | null;
 };
 
@@ -69,6 +54,8 @@ export interface ExistingDecodedSourceMap {
 	file?: string | undefined;
 	readonly mappings: SourceMapSegment[][];
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -80,6 +67,8 @@ export interface ExistingRawSourceMap {
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -98,6 +87,8 @@ export interface SourceMap {
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
+	ranges?: string[] | undefined;
+	scopes?: (string | null)[] | undefined;
 	sources: string[];
 	sourcesContent?: (string | null)[] | undefined;
 	version: number;
@@ -118,38 +109,40 @@ export interface IndexSourceMap {
 	version: number;
 }
 
-interface ModuleOptions {
-	attributes: Record<string, string>;
+export type UniqueModuleId = string | { rawId: string; attributes?: Record<string, string> };
+
+export interface ModuleOptions {
 	meta: CustomPluginOptions;
 	moduleSideEffects: boolean | 'no-treeshake';
 	syntheticNamedExports: boolean | string;
 }
 
 export interface SourceDescription extends Partial<PartialNull<ModuleOptions>> {
-	ast?: ProgramNode | undefined;
+	ast?: ast.Program | undefined;
 	code: string;
 	map?: SourceMapInput | undefined;
 }
 
-export interface TransformModuleJSON {
-	ast?: ProgramNode | undefined;
+export interface ModuleSource {
+	astBuffer: Uint8Array;
 	code: string;
-	safeVariableNames: Record<string, string> | null;
-	// note if plugins use new this.cache to opt-out auto transform cache
+	// note if plugins use this.cache to opt-out of transform caching
 	customTransformCache: boolean;
 	originalCode: string;
 	originalSourcemap: ExistingDecodedSourceMap | null;
+	resolvedIds?: ResolvedIdMap;
+	safeVariableNames: Record<string, string> | null;
 	sourcemapChain: DecodedSourceMapOrMissing[];
 	transformDependencies: string[];
+	transformFiles?: EmittedFile[] | undefined;
 }
 
-export interface ModuleJSON extends TransformModuleJSON, ModuleOptions {
-	safeVariableNames: Record<string, string> | null;
-	ast: ProgramNode;
+export interface CachedModule extends ModuleSource, ModuleOptions {
+	attributes: Record<string, string>;
 	dependencies: string[];
 	id: string;
+	rawId: string;
 	resolvedIds: ResolvedIdMap;
-	transformFiles: EmittedFile[] | undefined;
 }
 
 export interface PluginCache {
@@ -181,8 +174,9 @@ export interface EmittedAsset {
 export interface EmittedChunk {
 	fileName?: string | undefined;
 	id: string;
-	implicitlyLoadedAfterOneOf?: string[] | undefined;
-	importer?: string | undefined;
+	attributes?: Record<string, string>;
+	implicitlyLoadedAfterOneOf?: UniqueModuleId[] | undefined;
+	importer?: UniqueModuleId | undefined;
 	name?: string | undefined;
 	preserveSignature?: PreserveEntrySignaturesOption | undefined;
 	type: 'chunk';
@@ -202,10 +196,11 @@ export type EmittedFile = EmittedAsset | EmittedChunk | EmittedPrebuiltChunk;
 export type EmitFile = (emittedFile: EmittedFile) => string;
 
 export interface ModuleInfo extends ModuleOptions {
-	ast: ProgramNode | null;
+	attributes: Record<string, string>;
+	ast: ast.LazyNode<ast.Program> | null;
 	code: string | null;
 	dynamicImporters: readonly string[];
-	dynamicallyImportedIdResolutions: readonly ResolvedId[];
+	dynamicallyImportedIdResolutions: readonly ResolvedImport[];
 	dynamicallyImportedIds: readonly string[];
 	exportedBindings: Record<string, string[]> | null;
 	exports: string[] | null;
@@ -214,30 +209,26 @@ export interface ModuleInfo extends ModuleOptions {
 	id: string;
 	implicitlyLoadedAfterOneOf: readonly string[];
 	implicitlyLoadedBefore: readonly string[];
-	importedIdResolutions: readonly ResolvedId[];
+	importedIdResolutions: readonly ResolvedImport[];
 	importedIds: readonly string[];
 	importers: readonly string[];
 	isEntry: boolean;
 	isExternal: boolean;
 	isIncluded: boolean | null;
+	rawId: string;
 }
 
-export type GetModuleInfo = (moduleId: string) => ModuleInfo | null;
+export type GetModuleInfo = (moduleId: UniqueModuleId) => ModuleInfo | null;
 
 // eslint-disable-next-line @typescript-eslint/consistent-indexed-object-style -- this is an interface so that it can be extended by plugins
 export interface CustomPluginOptions {
 	[plugin: string]: any;
 }
 
-type LoggingFunctionWithPosition = (
+export type LoggingFunctionWithPosition = (
 	log: RollupLog | string | (() => RollupLog | string),
 	pos?: number | { column: number; line: number }
 ) => void;
-
-export type ParseAst = (
-	input: string,
-	options?: { allowReturnOutsideFunction?: boolean; jsx?: boolean }
-) => ProgramNode;
 
 // declare AbortSignal here for environments without DOM lib or @types/node
 declare global {
@@ -245,14 +236,291 @@ declare global {
 	interface AbortSignal {}
 }
 
-export type ParseAstAsync = (
-	input: string,
-	options?: { allowReturnOutsideFunction?: boolean; jsx?: boolean; signal?: AbortSignal }
-) => Promise<ProgramNode>;
+/**
+ * Edits code and generates a sourcemap for it. All positions refer to the
+ * original code. This is a typed subset of magic-string's
+ * [`MagicString`](https://github.com/Rich-Harris/magic-string) class.
+ */
+export interface CodeEditor {
+	append: (content: string) => CodeEditor;
+	appendLeft: (index: number, content: string) => CodeEditor;
+	appendRight: (index: number, content: string) => CodeEditor;
+	generateMap: (options?: CodeEditorMapOptions) => SourceMap;
+	hasChanged: () => boolean;
+	indent: {
+		(options?: CodeEditorIndentOptions): CodeEditor;
+		(indentString?: string, options?: CodeEditorIndentOptions): CodeEditor;
+	};
+	move: (start: number, end: number, index: number, affinity?: 'left' | 'right') => CodeEditor;
+	overwrite: (
+		start: number,
+		end: number,
+		content: string,
+		options?: { contentOnly?: boolean; storeName?: boolean }
+	) => CodeEditor;
+	readonly original: string;
+	prepend: (content: string) => CodeEditor;
+	prependLeft: (index: number, content: string) => CodeEditor;
+	prependRight: (index: number, content: string) => CodeEditor;
+	remove: (start: number, end: number) => CodeEditor;
+	slice: (start?: number, end?: number) => string;
+	toString: () => string;
+	trim: (charType?: string) => CodeEditor;
+	trimEnd: (charType?: string) => CodeEditor;
+	trimLines: () => CodeEditor;
+	trimStart: (charType?: string) => CodeEditor;
+	update: (
+		start: number,
+		end: number,
+		content: string,
+		options?: { overwrite?: boolean; storeName?: boolean }
+	) => CodeEditor;
+}
+
+export interface CodeEditorIndentOptions {
+	exclude?: [number, number] | [number, number][];
+	indentStart?: boolean;
+}
+
+export interface CodeEditorOptions {
+	/**
+	 * Whether maps generated by the editor additionally include the scopes of the
+	 * original code, so that debuggers can show scope information for the edited
+	 * code. The variables of each scope are listed without bindings, so debuggers
+	 * cannot show their values.
+	 *
+	 * `'auto'` includes them when the map can become the bottom-most map of its
+	 * module: in the `load` hook and in the `transform` hook as long as no
+	 * sourcemap exists for the module yet. Everywhere else - later transform maps,
+	 * other hooks and the standalone parsers - they are omitted. `true` and `false`
+	 * override this everywhere. Generating the scopes takes several times as long
+	 * as generating the map itself.
+	 */
+	scopes?: boolean | 'auto';
+}
+
+export interface CodeEditorMapOptions {
+	file?: string;
+	/**
+	 * Deliberately not offered: the granularity is chosen by how the editor was
+	 * created, and per-character mappings are also much slower.
+	 */
+	hires?: never;
+	includeContent?: boolean;
+	source?: string;
+}
+
+export interface ParseOptions {
+	allowReturnOutsideFunction?: boolean;
+	/**
+	 * Not supported here, as asynchronous parsing changes the result: use
+	 * `parseAstAsync`, or `PluginParseOptions` with `this.parse`.
+	 */
+	async?: never;
+	/**
+	 * Additionally return a `CodeEditor`. Use this type when the flag is a runtime
+	 * boolean, in which case the result is a union of both shapes. A
+	 * `CodeEditorOptions` object decides whether the generated maps include
+	 * scopes.
+	 */
+	codeEditor?: boolean | CodeEditorOptions;
+	jsx?: boolean;
+}
+
+export interface PluginParseOptions extends Omit<ParseOptions, 'async'> {
+	/**
+	 * Return a promise for the result; native builds parse on a different
+	 * thread. Defaults to `false` until a future major version makes it the
+	 * default.
+	 */
+	async?: boolean;
+}
+
+export interface CodeEditorParseResult<Ast> {
+	ast: Ast;
+	codeEditor: CodeEditor;
+}
+
+export type ParseResult<Ast> = Ast | CodeEditorParseResult<Ast>;
+
+export interface PluginParse {
+	(
+		input: string,
+		options: PluginParseOptions & { async: true; codeEditor: true | CodeEditorOptions }
+	): Promise<CodeEditorParseResult<ast.Program>>;
+	(
+		input: string,
+		options: PluginParseOptions & { async: true; codeEditor?: false }
+	): Promise<ast.Program>;
+	(
+		input: string,
+		options: PluginParseOptions & { async?: false; codeEditor: true | CodeEditorOptions }
+	): CodeEditorParseResult<ast.Program>;
+	(
+		input: string,
+		options?: PluginParseOptions & { async?: false; codeEditor?: false }
+	): ast.Program;
+	(input: string, options: PluginParseOptions & { async: true }): Promise<ParseResult<ast.Program>>;
+	(
+		input: string,
+		options: PluginParseOptions & { codeEditor?: false }
+	): ast.Program | Promise<ast.Program>;
+	(input: string, options?: PluginParseOptions & { async?: false }): ParseResult<ast.Program>;
+	(
+		input: string,
+		options?: PluginParseOptions
+	): ParseResult<ast.Program> | Promise<ParseResult<ast.Program>>;
+}
+
+export interface ParseAst {
+	(
+		input: string,
+		options: ParseOptions & { codeEditor: true | CodeEditorOptions }
+	): CodeEditorParseResult<ast.Program>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): ast.Program;
+	(input: string, options?: ParseOptions): ParseResult<ast.Program>;
+}
+
+export interface ParseAstAsync {
+	(
+		input: string,
+		options: ParseOptions & { codeEditor: true | CodeEditorOptions }
+	): Promise<CodeEditorParseResult<ast.Program>>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): Promise<ast.Program>;
+	(input: string, options?: ParseOptions): Promise<ParseResult<ast.Program>>;
+}
+
+export type DeserializeAst = (
+	buffer: /*browser: Uint8Array */ Buffer | Uint8Array /*browser*/
+) => ast.AstNode;
+
+export interface ParseLazyAst {
+	(
+		input: string,
+		options: ParseOptions & { codeEditor: true | CodeEditorOptions }
+	): CodeEditorParseResult<ast.LazyNode<ast.Program>>;
+	(input: string, options?: ParseOptions & { codeEditor?: false }): ast.LazyNode<ast.Program>;
+	(input: string, options?: ParseOptions): ParseResult<ast.LazyNode<ast.Program>>;
+}
+
+export interface ParseLazyAstAsync {
+	(
+		input: string,
+		options: ParseOptions & { codeEditor: true | CodeEditorOptions }
+	): Promise<CodeEditorParseResult<ast.LazyNode<ast.Program>>>;
+	(
+		input: string,
+		options?: ParseOptions & { codeEditor?: false }
+	): Promise<ast.LazyNode<ast.Program>>;
+	(input: string, options?: ParseOptions): Promise<ParseResult<ast.LazyNode<ast.Program>>>;
+}
+
+export type DeserializeLazyAst = (
+	buffer: /*browser: Uint8Array */ Buffer | Uint8Array /*browser*/
+) => ast.LazyNode<ast.AstNode>;
+
+export type SerializeAst = (node: ast.AstNode) => /*browser: Uint8Array; */ Buffer; /*browser*/
+
+export interface ParseAndWalkApi {
+	/**
+	 * The editor for the walked code. Only present when parseAndWalk is called with
+	 * a `codeEditor` option.
+	 */
+	codeEditor?: CodeEditor;
+	/**
+	 * Call this function to parse all child nodes of the current node.
+	 * This function returns once all children are parsed and their callbacks
+	 * have been executed.
+	 */
+	parseChildren: () => void;
+	/**
+	 * Call this function to skip parsing the children of the current node.
+	 */
+	skipChildren: () => void;
+	/**
+	 * The scope the current node lives in. Only present when parseAndWalk is
+	 * called with `{ collectScopes: true }`.
+	 */
+	scope?: ParseAndWalkScope;
+}
+
+export interface ParseAndWalkScope {
+	/**
+	 * Returns true if the name is declared in this scope or any parent scope.
+	 */
+	contains: (name: string) => boolean;
+	/**
+	 * The zero-based end offset of the scope in the parsed code, like the
+	 * position of an AST node.
+	 */
+	end: number;
+	/**
+	 * The kind of scope.
+	 */
+	kind: 'block' | 'catch' | 'class' | 'function' | 'module';
+	/**
+	 * The name of the function or class that creates the scope, `null` for
+	 * other scopes and for anonymous functions.
+	 */
+	name: string | null;
+	/**
+	 * The surrounding scope, `null` for the module scope.
+	 */
+	parent: ParseAndWalkScope | null;
+	/**
+	 * The zero-based start offset of the scope in the parsed code, like the
+	 * position of an AST node.
+	 */
+	start: number;
+	/**
+	 * The names declared directly in this scope, in declaration order.
+	 */
+	variables: readonly string[];
+}
+
+export interface ParseAndWalkOptions extends ParseOptions {
+	/**
+	 * Additionally track which identifiers are declared in which scope.
+	 */
+	collectScopes?: boolean;
+}
+
+export type ParseAndWalkHandler<
+	T extends ast.AstNode = ast.AstNode,
+	Api extends ParseAndWalkApi = ParseAndWalkApi
+> = (node: ast.LazyNode<T>, api: Api) => void;
+
+export type ParseAndWalkVisitors<Api extends ParseAndWalkApi = ParseAndWalkApi> = {
+	[K in keyof ast.AstNodeTypeMap]?: ParseAndWalkHandler<ast.AstNodeTypeMap[K], Api>;
+};
+
+export interface ParseAndWalk {
+	(
+		input: string,
+		visitors: ParseAndWalkVisitors<ParseAndWalkApi & { codeEditor: CodeEditor }>,
+		options: ParseAndWalkOptions & { codeEditor: true | CodeEditorOptions }
+	): Promise<{ codeEditor: CodeEditor }>;
+	(
+		input: string,
+		visitors: ParseAndWalkVisitors,
+		options?: ParseAndWalkOptions & { codeEditor?: false }
+	): Promise<void>;
+	(
+		input: string,
+		visitors: ParseAndWalkVisitors,
+		options?: ParseAndWalkOptions
+	): Promise<void | { codeEditor: CodeEditor }>;
+}
 
 export interface PluginContext extends MinimalPluginContext {
 	addWatchFile: (id: string) => void;
 	cache: PluginCache;
+	/**
+	 * Creates a `CodeEditor` for code that was not parsed. Generated maps contain
+	 * a mapping at every word start and every non-word character in unedited
+	 * code and no sourcemap scopes.
+	 */
+	createCodeEditor: (code: string) => CodeEditor;
 	debug: LoggingFunction;
 	emitFile: EmitFile;
 	error: (error: RollupError | string) => never;
@@ -263,16 +531,22 @@ export interface PluginContext extends MinimalPluginContext {
 	getWatchFiles: () => string[];
 	info: LoggingFunction;
 	load: (
-		options: { id: string; resolveDependencies?: boolean } & Partial<PartialNull<ModuleOptions>>
+		options: {
+			id: UniqueModuleId;
+			attributes?: Record<string, string> | null;
+			resolveDependencies?: boolean;
+		} & Partial<PartialNull<ModuleOptions>>
 	) => Promise<ModuleInfo>;
-	parse: ParseAst;
+	parse: PluginParse;
+	parseAndWalk: ParseAndWalk;
 	resolve: (
 		source: string,
-		importer?: string,
+		importer?: UniqueModuleId,
 		options?: {
-			importerAttributes?: Record<string, string>;
 			attributes?: Record<string, string>;
 			custom?: CustomPluginOptions;
+			/** @deprecated Provide a UniqueModuleId for importer instead. */
+			importerAttributes?: Record<string, string>;
 			isEntry?: boolean;
 			skipSelf?: boolean;
 		}
@@ -303,20 +577,27 @@ export interface HookFilter {
 export interface ResolvedId extends ModuleOptions {
 	external: boolean | 'absolute';
 	id: string;
+	attributes: Record<string, string>;
 	resolvedBy: string;
 }
 
-export type ResolvedIdMap = Record<string, ResolvedId>;
+export interface ResolvedImport extends ResolvedId {
+	/** The module id of the imported module, which also encodes its import attributes */
+	id: string;
+	/** The resolved id of the imported module without import attributes */
+	rawId: string;
+}
+
+export type ResolvedIdMap = Record<string, ResolvedImport>;
 
 export interface PartialResolvedId extends Partial<PartialNull<ModuleOptions>> {
+	attributes?: Record<string, string>;
 	external?: boolean | 'absolute' | 'relative' | undefined;
 	id: string;
 	resolvedBy?: string | undefined;
 }
 
 export type ResolveIdResult = string | NullValue | false | PartialResolvedId;
-
-export type ResolveIdResultWithoutNullValue = string | false | PartialResolvedId;
 
 export type ResolveIdHook = (
 	this: PluginContext,
@@ -325,7 +606,8 @@ export type ResolveIdHook = (
 	options: {
 		attributes: Record<string, string>;
 		custom?: CustomPluginOptions;
-		importerAttributes?: Record<string, string> | undefined;
+		importerAttributes: Record<string, string>;
+		importerRawId?: string;
 		isEntry: boolean;
 	}
 ) => ResolveIdResult;
@@ -333,10 +615,11 @@ export type ResolveIdHook = (
 export type ShouldTransformCachedModuleHook = (
 	this: PluginContext,
 	options: {
-		ast: ProgramNode;
+		ast: ast.LazyNode<ast.Program>;
 		attributes: Record<string, string>;
 		code: string;
 		id: string;
+		rawId: string;
 		meta: CustomPluginOptions;
 		moduleSideEffects: boolean | 'no-treeshake';
 		resolvedSources: ResolvedIdMap;
@@ -347,7 +630,12 @@ export type ShouldTransformCachedModuleHook = (
 export type IsExternal = (
 	source: string,
 	importer: string | undefined,
-	isResolved: boolean
+	isResolved: boolean,
+	options: {
+		attributes: Record<string, string>;
+		importerAttributes: Record<string, string>;
+		importerRawId?: string;
+	}
 ) => boolean;
 
 export type HasModuleSideEffects = (id: string, external: boolean) => boolean;
@@ -357,15 +645,10 @@ export type LoadResult = SourceDescription | string | NullValue;
 export type LoadHook = (
 	this: PluginContext,
 	id: string,
-	// temporarily marked as optional for better Vite type-compatibility
-	options?:
-		| {
-				// unused, temporarily added for better Vite type-compatibility
-				ssr?: boolean | undefined;
-				// temporarily marked as optional for better Vite type-compatibility
-				attributes?: Record<string, string>;
-		  }
-		| undefined
+	options: {
+		rawId: string;
+		attributes: Record<string, string>;
+	}
 ) => LoadResult;
 
 export interface TransformPluginContext extends PluginContext {
@@ -382,15 +665,10 @@ export type TransformHook = (
 	this: TransformPluginContext,
 	code: string,
 	id: string,
-	// temporarily marked as optional for better Vite type-compatibility
-	options?:
-		| {
-				// unused, temporarily added for better Vite type-compatibility
-				ssr?: boolean | undefined;
-				// temporarily marked as optional for better Vite type-compatibility
-				attributes?: Record<string, string>;
-		  }
-		| undefined
+	options: {
+		rawId: string;
+		attributes: Record<string, string>;
+	}
 ) => TransformResult;
 
 export type ModuleParsedHook = (this: PluginContext, info: ModuleInfo) => void;
@@ -405,30 +683,36 @@ export type RenderChunkHook = (
 
 export type ResolveDynamicImportHook = (
 	this: PluginContext,
-	specifier: string | AstNode,
+	specifier: string | ast.Expression,
 	importer: string,
-	options: { attributes: Record<string, string>; importerAttributes: Record<string, string> }
+	options: {
+		attributes: Record<string, string>;
+		importerRawId: string;
+		importerAttributes: Record<string, string>;
+	}
 ) => ResolveIdResult;
 
 export type ResolveImportMetaHook = (
 	this: PluginContext,
 	property: string | null,
 	options: {
-		attributes: Record<string, string>;
 		chunkId: string;
 		format: InternalModuleFormat;
 		moduleId: string;
+		moduleRawId: string;
+		moduleAttributes: Record<string, string>;
 	}
 ) => string | NullValue;
 
 export type ResolveFileUrlHook = (
 	this: PluginContext,
 	options: {
-		attributes: Record<string, string>;
 		chunkId: string;
 		fileName: string;
 		format: InternalModuleFormat;
 		moduleId: string;
+		moduleRawId: string;
+		moduleAttributes: Record<string, string>;
 		referenceId: string;
 		relativePath: string;
 	}
@@ -502,11 +786,14 @@ export interface FunctionPluginHooks {
 			customResolution: string | null;
 			format: InternalModuleFormat;
 			moduleId: string;
+			moduleRawId: string;
+			moduleAttributes: Record<string, string>;
 			targetModuleId: string | null;
+			targetModuleRawId: string | null;
+			targetModuleAttributes: Record<string, string>;
 			chunk: PreRenderedChunkWithFileName;
 			targetChunk: PreRenderedChunkWithFileName | null;
 			getTargetChunkImports: () => DynamicImportTargetChunk[] | null;
-			targetModuleAttributes: Record<string, string>;
 		}
 	) => { left: string; right: string } | NullValue;
 	renderError: (this: PluginContext, error?: Error) => void;
@@ -679,13 +966,15 @@ export type ExternalOption =
 	| (string | RegExp)[]
 	| string
 	| RegExp
-	| ((source: string, importer: string | undefined, isResolved: boolean) => boolean | NullValue);
+	| ((...parameters: Parameters<IsExternal>) => boolean | NullValue);
 
-export type GlobalsOption = Record<string, string> | ((name: string) => string);
+export type GlobalsOption =
+	| Record<string, string>
+	| ((name: string, options: { attributes: Record<string, string> }) => string);
 
 export type InputOption = string | string[] | Record<string, string>;
 
-export type ManualChunksOption = Record<string, string[]> | GetManualChunk;
+export type ManualChunksOption = Record<string, UniqueModuleId[]> | GetManualChunk;
 
 export type LogHandlerWithDefault = (
 	level: LogLevel,
@@ -772,7 +1061,7 @@ export type ModuleFormat = InternalModuleFormat | 'commonjs' | 'esm' | 'module' 
 
 type GeneratedCodePreset = 'es5' | 'es2015';
 
-interface NormalizedGeneratedCodeOptions {
+export interface NormalizedGeneratedCodeOptions {
 	arrowFunctions: boolean;
 	constBindings: boolean;
 	objectShorthand: boolean;
@@ -784,7 +1073,9 @@ interface GeneratedCodeOptions extends Partial<NormalizedGeneratedCodeOptions> {
 	preset?: GeneratedCodePreset | undefined;
 }
 
-export type OptionsPaths = Record<string, string> | ((id: string) => string);
+export type OptionsPaths =
+	| Record<string, string>
+	| ((id: string, options: { attributes: Record<string, string> }) => string);
 
 export type InteropType = 'compat' | 'auto' | 'esModule' | 'default' | 'defaultOnly';
 
@@ -798,11 +1089,11 @@ export type AmdOptions = (
 	| {
 			autoId: true;
 			basePath?: string | undefined;
-			id?: undefined | undefined;
+			id?: undefined;
 	  }
 	| {
 			autoId?: false | undefined;
-			id?: undefined | undefined;
+			id?: undefined;
 	  }
 ) & {
 	define?: string | undefined;
@@ -825,9 +1116,11 @@ export type NormalizedAmdOptions = (
 
 type AddonFunction = (chunk: RenderedChunk) => string | Promise<string>;
 
-type OutputPluginOption = MaybePromise<OutputPlugin | NullValue | false | OutputPluginOption[]>;
+export type OutputPluginOption = MaybePromise<
+	OutputPlugin | NullValue | false | OutputPluginOption[]
+>;
 
-type HashCharacters = 'base64' | 'base36' | 'hex';
+export type HashCharacters = 'base64' | 'base36' | 'hex';
 
 export interface OutputOptions {
 	amd?: AmdOptions | undefined;
@@ -843,8 +1136,6 @@ export interface OutputOptions {
 	experimentalMinChunkSize?: number | undefined;
 	exports?: 'default' | 'named' | 'none' | 'auto' | undefined;
 	extend?: boolean | undefined;
-	/** @deprecated Use "externalImportAttributes" instead. */
-	externalImportAssertions?: boolean | undefined;
 	externalImportAttributes?: boolean | undefined;
 	externalLiveBindings?: boolean | undefined;
 	// only required for bundle.write
@@ -856,6 +1147,7 @@ export interface OutputOptions {
 	globals?: GlobalsOption | undefined;
 	hashCharacters?: HashCharacters | undefined;
 	hoistTransitiveImports?: boolean | undefined;
+	/** @deprecated Only needed for environments that do not support the "with" keyword. */
 	importAttributesKey?: ImportAttributesKey | undefined;
 	indent?: string | boolean | undefined;
 	inlineDynamicImports?: boolean | undefined;
@@ -865,7 +1157,6 @@ export interface OutputOptions {
 	minifyInternalExports?: boolean | undefined;
 	name?: string | undefined;
 	noConflict?: boolean | undefined;
-	/** @deprecated This will be the new default in Rollup 5. */
 	onlyExplicitManualChunks?: boolean | undefined;
 	outro?: string | AddonFunction | undefined;
 	paths?: OptionsPaths | undefined;
@@ -882,6 +1173,7 @@ export interface OutputOptions {
 	sourcemapIgnoreList?: boolean | SourcemapIgnoreListOption | undefined;
 	sourcemapPathTransform?: SourcemapPathTransformOption | undefined;
 	sourcemapDebugIds?: boolean | undefined;
+	sourcemapScopes?: boolean | undefined;
 	strict?: boolean | undefined;
 	systemNullSetters?: boolean | undefined;
 	validate?: boolean | undefined;
@@ -901,8 +1193,6 @@ export interface NormalizedOutputOptions {
 	experimentalMinChunkSize: number;
 	exports: 'default' | 'named' | 'none' | 'auto';
 	extend: boolean;
-	/** @deprecated Use "externalImportAttributes" instead. */
-	externalImportAssertions: boolean;
 	externalImportAttributes: boolean;
 	externalLiveBindings: boolean;
 	file: string | undefined;
@@ -913,6 +1203,7 @@ export interface NormalizedOutputOptions {
 	globals: GlobalsOption;
 	hashCharacters: HashCharacters;
 	hoistTransitiveImports: boolean;
+	/** @deprecated Only needed for environments that do not support the "with" keyword. */
 	importAttributesKey: ImportAttributesKey;
 	indent: true | string;
 	inlineDynamicImports: boolean;
@@ -938,6 +1229,7 @@ export interface NormalizedOutputOptions {
 	sourcemapIgnoreList: SourcemapIgnoreListOption;
 	sourcemapPathTransform: SourcemapPathTransformOption | undefined;
 	sourcemapDebugIds: boolean;
+	sourcemapScopes: boolean;
 	strict: boolean;
 	systemNullSetters: boolean;
 	validate: boolean;
@@ -973,11 +1265,15 @@ export interface RenderedModule {
 	removedExports: string[];
 	renderedExports: string[];
 	renderedLength: number;
+	rawId: string;
+	attributes: Record<string, string>;
 }
 
 export interface PreRenderedChunk {
 	exports: string[];
 	facadeModuleId: string | null;
+	facadeModuleRawId: string | null;
+	facadeModuleAttributes: Record<string, string>;
 	isDynamicEntry: boolean;
 	isEntry: boolean;
 	isImplicitEntry: boolean;
@@ -1006,7 +1302,7 @@ export interface OutputChunk extends RenderedChunk {
 export type SerializablePluginCache = Record<string, [number, any]>;
 
 export interface RollupCache {
-	modules: ModuleJSON[];
+	modules: CachedModule[];
 	plugins?: Record<string, SerializablePluginCache>;
 }
 
@@ -1036,31 +1332,44 @@ export interface MergedRollupOptions extends InputOptionsWithPlugins {
 
 export function rollup(options: RollupOptions): Promise<RollupBuild>;
 
+export type RollupWatchHooks = 'onError' | 'onStart' | 'onBundleStart' | 'onBundleEnd' | 'onEnd';
+
+export type MatchFunction = (value: string, stats?: any) => boolean;
+
+export interface MatcherObject {
+	path: string;
+	recursive?: boolean;
+}
+
+export type Matcher = string | RegExp | MatchFunction | MatcherObject;
+
 export interface ChokidarOptions {
 	alwaysStat?: boolean | undefined;
 	atomic?: boolean | number | undefined;
 	awaitWriteFinish?:
+		| boolean
 		| {
 				pollInterval?: number | undefined;
 				stabilityThreshold?: number | undefined;
 		  }
-		| boolean
 		| undefined;
+	backend?: 'auto' | 'native' | 'native-recursive' | 'polling' | undefined;
+	/** @deprecated Use "pollingBinaryInterval" instead. */
 	binaryInterval?: number | undefined;
 	cwd?: string | undefined;
 	depth?: number | undefined;
-	disableGlobbing?: boolean | undefined;
 	followSymlinks?: boolean | undefined;
 	ignoreInitial?: boolean | undefined;
 	ignorePermissionErrors?: boolean | undefined;
-	ignored?: any | undefined;
+	ignored?: Matcher | Matcher[] | undefined;
+	/** @deprecated Use "pollingInterval" instead. */
 	interval?: number | undefined;
 	persistent?: boolean | undefined;
-	useFsEvents?: boolean | undefined;
+	pollingBinaryInterval?: number | undefined;
+	pollingInterval?: number | undefined;
+	/** @deprecated Use `backend: "polling"` instead. */
 	usePolling?: boolean | undefined;
 }
-
-export type RollupWatchHooks = 'onError' | 'onStart' | 'onBundleStart' | 'onBundleEnd' | 'onEnd';
 
 export interface WatcherOptions {
 	allowInputInsideOutputPath?: boolean | undefined;
@@ -1098,8 +1407,8 @@ export interface AwaitingEventEmitter<T extends Record<string, (...parameters: a
 	on<K extends keyof T>(event: K, listener: AwaitedEventListener<T, K>): this;
 	/**
 	 * Registers an event listener like `on`. Listeners are removed automatically
-	 * when removeListenersForCurrentRun is called, which happens right before each
-	 * rebuild, after the changes that triggered it were announced.
+	 * when removeListenersForCurrentRun is called, which happens right before
+	 * each rebuild, after the changes that triggered it were announced.
 	 */
 	onCurrentRun<K extends keyof T>(
 		event: K,
@@ -1131,18 +1440,6 @@ export type RollupWatcher = AwaitingEventEmitter<{
 
 export function watch(config: RollupWatchOptions | RollupWatchOptions[]): RollupWatcher;
 
-interface AstNodeLocation {
-	end: number;
-	start: number;
-}
-
-type OmittedEstreeKeys =
-	'loc' | 'range' | 'leadingComments' | 'trailingComments' | 'innerComments' | 'comments';
-type RollupAstNode<T> = Omit<T, OmittedEstreeKeys> & AstNodeLocation;
-
-type ProgramNode = RollupAstNode<estree.Program>;
-export type AstNode = RollupAstNode<estree.Node>;
-
 export function defineConfig(options: RollupOptions): RollupOptions;
 export function defineConfig(options: RollupOptions[]): RollupOptions[];
 export function defineConfig(optionsFunction: RollupOptionsFunction): RollupOptionsFunction;
@@ -1155,12 +1452,21 @@ export interface RollupFsModule {
 	appendFile(
 		path: string,
 		data: string | Uint8Array,
-		options?: { encoding?: BufferEncoding | null; mode?: string | number; flag?: string | number }
+		options?: {
+			encoding?: BufferEncoding | null;
+			mode?: string | number;
+			flag?: string | number;
+		}
 	): Promise<void>;
 
-	copyFile(source: string, destination: string, mode?: string | number): Promise<void>;
+	chmod(path: string, mode: string | number): Promise<void>;
 
-	mkdir(path: string, options?: { recursive?: boolean; mode?: string | number }): Promise<void>;
+	copyFile(source: string, destination: string, mode?: number): Promise<void>;
+
+	mkdir(
+		path: string,
+		options?: { recursive?: boolean; mode?: string | number }
+	): Promise<string | void>;
 
 	mkdtemp(prefix: string): Promise<string>;
 
@@ -1169,18 +1475,19 @@ export interface RollupFsModule {
 
 	readFile(
 		path: string,
-		options?: { encoding?: null; flag?: string | number; signal?: AbortSignal }
+		options?: { encoding?: null; flag?: string | number; signal?: AbortSignal } | null
 	): Promise<Uint8Array>;
 	readFile(
 		path: string,
-		options?: { encoding: BufferEncoding; flag?: string | number; signal?: AbortSignal }
+		options:
+			BufferEncoding | { encoding: BufferEncoding; flag?: string | number; signal?: AbortSignal }
 	): Promise<string>;
 
 	realpath(path: string): Promise<string>;
 
 	rename(oldPath: string, newPath: string): Promise<void>;
 
-	rmdir(path: string, options?: { recursive?: boolean }): Promise<void>;
+	rm(path: string, options?: { force?: boolean; recursive?: boolean }): Promise<void>;
 
 	stat(path: string): Promise<RollupFileStats>;
 
@@ -1191,7 +1498,11 @@ export interface RollupFsModule {
 	writeFile(
 		path: string,
 		data: string | Uint8Array,
-		options?: { encoding?: BufferEncoding | null; mode?: string | number; flag?: string | number }
+		options?: {
+			encoding?: BufferEncoding | null;
+			mode?: string | number;
+			flag?: string | number;
+		}
 	): Promise<void>;
 }
 

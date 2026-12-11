@@ -4,6 +4,7 @@ const path = require('node:path');
  */
 // @ts-expect-error not included in types
 const { rollup } = require('../../dist/rollup');
+const { assertSourcemapScopesInDirectoryAreValid } = require('../helpers/decodedScopes.js');
 const { compareLogs } = require('../testHelpers');
 const {
 	runTestSuiteWithSamples,
@@ -102,5 +103,6 @@ async function generateAndTestBundle(bundle, outputOptions, expectedDirectory, c
 			delete global.assert;
 		}
 	}
+	assertSourcemapScopesInDirectoryAreValid(outputOptions.dir);
 	assertDirectoriesAreEqual(outputOptions.dir, expectedDirectory);
 }
