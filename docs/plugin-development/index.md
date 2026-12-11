@@ -64,7 +64,7 @@ export default ({
 - Perform all file operations through [`this.fs`](#this-fs) instead of importing `node:fs`. This keeps plugins compatible with custom and browser file systems, and Rollup can limit parallel operations via [`maxParallelFileOps`](../configuration-options/index.md#maxparallelfileops).
 - Document your plugin in English.
 - Make sure your plugin outputs correct source mappings if appropriate.
-- If your plugin uses 'virtual modules' (e.g. for helper functions), prefix the module ID with `\0`. This prevents other plugins from trying to process it.
+- If your plugin uses 'virtual modules' (e.g. for helper functions), prefix the module ID with `\0`. This prevents other plugins from trying to process it, as hook `id` filters never match such ids.
 
 ## Properties
 
@@ -144,7 +144,7 @@ Instead of a function, hooks can also be objects. In that case, the actual hook 
   }
   ```
 
-- `filter`<br> Run this plugin hook only when the specified filter returns true. This property is only available for `resolveId`, `load`, `transform`. The `code` filter is only available for `transform` hook. The `id` filter supports [picomatch patterns](https://github.com/micromatch/picomatch#globbing-features) except for `resolveId` hook. For `load` and `transform`, the `id` filter is matched against the [`rawId`](#module-identity), i.e. the module id without encoded import attributes, while `resolveId` filters are matched against the import specifier. Use `options.attributes` in the handler to distinguish imports with different attributes. Relative `id` patterns for `load` and `transform` are resolved against the current working directory (`/` in the browser build), unless they start with `**`.
+- `filter`<br> Run this plugin hook only when the specified filter returns true. This property is only available for `resolveId`, `load`, `transform`. The `code` filter is only available for `transform` hook. The `id` filter supports [picomatch patterns](https://github.com/micromatch/picomatch#globbing-features) except for `resolveId` hook. For `load` and `transform`, the `id` filter is matched against the [`rawId`](#module-identity), i.e. the module id without encoded import attributes, while `resolveId` filters are matched against the import specifier. Use `options.attributes` in the handler to distinguish imports with different attributes. The `id` filter never matches virtual modules, i.e. ids that contain a `\0` character, so hooks that need to process them must omit the `id` filter and check the id in the handler instead. Relative `id` patterns for `load` and `transform` are resolved against the current working directory (`/` in the browser build), unless they start with `**`.
 
   ```ts
   type StringOrRegExp = string | RegExp;

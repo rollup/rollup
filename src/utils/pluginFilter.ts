@@ -14,6 +14,7 @@ interface NormalizedStringFilter {
 
 const DRIVE_PREFIX_REGEX = /^[A-Za-z]:/;
 const GLOB_CHARACTERS_REGEX = /[-^$*+?.()|[\]{}]/g;
+const VIRTUAL_MODULE_MARKER = '\0';
 
 function countWrittenSegments(normalizedGlob: string) {
 	let writtenSegmentCount = 0;
@@ -113,12 +114,17 @@ function normalizeFilter(filter: StringFilter): NormalizedStringFilter {
 	};
 }
 
+function isVirtualModuleId(id: string) {
+	return id.includes(VIRTUAL_MODULE_MARKER);
+}
+
 function createIdFilter(filter: StringFilter | undefined): PluginFilter | undefined {
 	if (!filter) return;
 	const { exclude, include } = normalizeFilter(filter);
 	const excludeFilter = exclude?.map(patternToIdFilter);
 	const includeFilter = include?.map(patternToIdFilter);
-	return createFilter(excludeFilter, includeFilter);
+	const matchesPatterns = createFilter(excludeFilter, includeFilter);
+	return id => !isVirtualModuleId(id) && (!matchesPatterns || matchesPatterns(id));
 }
 
 function createCodeFilter(filter: StringFilter | undefined): PluginFilter | undefined {
