@@ -17,7 +17,8 @@ import {
 	type ExpressionEntity,
 	type LiteralValueOrUnknown,
 	UNKNOWN_RETURN_EXPRESSION,
-	UnknownValue
+	UnknownValue,
+	type ValueKind
 } from './shared/Expression';
 import { type GenericEsTreeNode, NodeBase, onlyIncludeSelf } from './shared/Node';
 
@@ -52,6 +53,17 @@ export default class Literal<
 			return UnknownValue;
 		}
 		return this.value;
+	}
+
+	getValueKindAtPath(path: ObjectPath): ValueKind {
+		if (path.length > 0) {
+			return 'unknown';
+		}
+		if (this.value === null) {
+			// unknown literals can also be null but do not start with an "n"
+			return this.scope.context.code.charCodeAt(this.start) === 110 ? 'null' : 'unknown';
+		}
+		return this.value instanceof RegExp ? 'object' : 'primitive';
 	}
 
 	getReturnExpressionWhenCalledAtPath(

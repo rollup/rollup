@@ -11,7 +11,7 @@ import {
 	literalStringMembers
 } from '../values';
 import type * as NodeType from './NodeType';
-import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
+import type { ExpressionEntity, LiteralValueOrUnknown, ValueKind } from './shared/Expression';
 import { UNKNOWN_RETURN_EXPRESSION, UnknownValue } from './shared/Expression';
 import { type ExpressionNode, NodeBase } from './shared/Node';
 import type TemplateElement from './TemplateElement';
@@ -28,6 +28,10 @@ export default class TemplateLiteral extends NodeBase {
 			return UnknownValue;
 		}
 		return this.quasis[0].value.cooked;
+	}
+
+	getValueKindAtPath(path: ObjectPath): ValueKind {
+		return path.length > 0 ? 'unknown' : 'primitive';
 	}
 
 	getReturnExpressionWhenCalledAtPath(

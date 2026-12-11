@@ -1,13 +1,13 @@
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext } from '../ExecutionContext';
-import type { NodeInteraction } from '../NodeInteractions';
+import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
 import {
 	INTERACTION_ACCESSED,
 	INTERACTION_ASSIGNED,
 	INTERACTION_CALLED
 } from '../NodeInteractions';
-import type { LiteralValueOrUnknown } from '../nodes/shared/Expression';
-import { UnknownValue } from '../nodes/shared/Expression';
+import type { ExpressionEntity, LiteralValueOrUnknown } from '../nodes/shared/Expression';
+import { UNKNOWN_EXPRESSION, UnknownValue } from '../nodes/shared/Expression';
 import { getGlobalAtPath } from '../nodes/shared/knownGlobals';
 import { type EntityPathTracker, type ObjectPath } from '../utils/PathTracker';
 import Variable from './Variable';
@@ -54,6 +54,17 @@ export default class GlobalVariable extends Variable {
 	): LiteralValueOrUnknown {
 		const globalAtPath = getGlobalAtPath([this.name, ...path]);
 		return globalAtPath ? globalAtPath.getLiteralValue() : UnknownValue;
+	}
+
+	getReturnExpressionWhenCalledAtPath(
+		path: ObjectPath,
+		interaction: NodeInteractionCalled
+	): [expression: ExpressionEntity, isPure: boolean] {
+		if (interaction.withNew) {
+			return [UNKNOWN_EXPRESSION, false];
+		}
+		const globalAtPath = getGlobalAtPath([this.name, ...path]);
+		return [globalAtPath?.returnExpression ?? UNKNOWN_EXPRESSION, false];
 	}
 
 	hasEffectsOnInteractionAtPath(

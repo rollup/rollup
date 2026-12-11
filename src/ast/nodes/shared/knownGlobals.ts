@@ -22,6 +22,12 @@ import {
 	UnknownKey,
 	UnknownWellKnown
 } from '../../utils/PathTracker';
+import {
+	UNKNOWN_LITERAL_BOOLEAN,
+	UNKNOWN_LITERAL_NUMBER,
+	UNKNOWN_LITERAL_STRING,
+	UNKNOWN_LITERAL_SYMBOL
+} from '../../values';
 import ArrayExpression from '../ArrayExpression';
 import type { LiteralValueOrUnknown } from './Expression';
 import { ExpressionEntity, UnknownValue } from './Expression';
@@ -32,6 +38,7 @@ interface ValueDescription {
 	deoptimizeArgumentsOnCall(interaction: NodeInteractionCalled): void;
 	getLiteralValue(): LiteralValueOrUnknown;
 	hasEffectsWhenCalled(interaction: NodeInteractionCalled, context: HasEffectsContext): boolean;
+	returnExpression?: ExpressionEntity;
 }
 
 interface GlobalDescription {
@@ -57,6 +64,38 @@ const PURE: ValueDescription = {
 	deoptimizeArgumentsOnCall: doNothing,
 	getLiteralValue: getUnknownValue,
 	hasEffectsWhenCalled: returnFalse
+};
+
+const PURE_RETURNING_BOOLEAN: ValueDescription = {
+	...PURE,
+	returnExpression: UNKNOWN_LITERAL_BOOLEAN
+};
+
+const PURE_RETURNING_NUMBER: ValueDescription = {
+	...PURE,
+	returnExpression: UNKNOWN_LITERAL_NUMBER
+};
+
+const PURE_RETURNING_STRING: ValueDescription = {
+	...PURE,
+	returnExpression: UNKNOWN_LITERAL_STRING
+};
+
+const PURE_RETURNING_SYMBOL: ValueDescription = {
+	...PURE,
+	returnExpression: UNKNOWN_LITERAL_SYMBOL
+};
+
+/* PURE FUNCTION RETURNING A STRING */
+const PF_RETURNING_STRING: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: PURE_RETURNING_STRING
+};
+
+/* PURE FUNCTION RETURNING A SYMBOL */
+const PF_RETURNING_SYMBOL: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: PURE_RETURNING_SYMBOL
 };
 
 const IMPURE: ValueDescription = {
@@ -305,7 +344,11 @@ const knownGlobals: GlobalDescription = {
 	BigInt: C,
 	BigInt64Array: C,
 	BigUint64Array: C,
-	Boolean: PC,
+	Boolean: {
+		__proto__: null,
+		[ValueProperties]: PURE_RETURNING_BOOLEAN,
+		prototype: O
+	},
 	constructor: C,
 	DataView: PC,
 	Date: {
@@ -380,7 +423,7 @@ const knownGlobals: GlobalDescription = {
 	NaN: O,
 	Number: {
 		__proto__: null,
-		[ValueProperties]: PURE,
+		[ValueProperties]: PURE_RETURNING_NUMBER,
 		isFinite: PF,
 		isInteger: PF,
 		isNaN: PF,
@@ -464,7 +507,7 @@ const knownGlobals: GlobalDescription = {
 	SharedArrayBuffer: C,
 	String: {
 		__proto__: null,
-		[ValueProperties]: PURE,
+		[ValueProperties]: PURE_RETURNING_STRING,
 		fromCharCode: PF,
 		fromCodePoint: PF,
 		prototype: O,
@@ -472,9 +515,9 @@ const knownGlobals: GlobalDescription = {
 	},
 	Symbol: {
 		__proto__: null,
-		[ValueProperties]: PURE,
-		for: PF,
-		keyFor: PF,
+		[ValueProperties]: PURE_RETURNING_SYMBOL,
+		for: PF_RETURNING_SYMBOL,
+		keyFor: PF_RETURNING_STRING,
 		prototype: O,
 		asyncDispose: getWellKnownSymbol(SymbolAsyncDispose),
 		dispose: getWellKnownSymbol(SymbolDispose),

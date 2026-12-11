@@ -20,7 +20,7 @@ import {
 	UnknownWellKnown
 } from '../../utils/PathTracker';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
-import type { LiteralValueOrUnknown } from './Expression';
+import type { LiteralValueOrUnknown, ValueKind } from './Expression';
 import {
 	deoptimizeInteraction,
 	ExpressionEntity,
@@ -301,6 +301,28 @@ export class ObjectEntity extends ExpressionEntity {
 			return undefined;
 		}
 		return UnknownValue;
+	}
+
+	getValueKindAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): ValueKind {
+		if (path.length === 0) {
+			return 'unknown';
+		}
+		const key = path[0];
+		const expressionAtPath = this.getMemberExpressionAndTrackDeopt(key, origin);
+		if (expressionAtPath) {
+			return expressionAtPath.getValueKindAtPath(path.slice(1), recursionTracker, origin);
+		}
+		if (this.prototypeExpression) {
+			return this.prototypeExpression.getValueKindAtPath(path, recursionTracker, origin);
+		}
+		if (path.length === 1) {
+			return 'primitive';
+		}
+		return 'unknown';
 	}
 
 	getReturnExpressionWhenCalledAtPath(

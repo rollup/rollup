@@ -1,9 +1,10 @@
+import { doNothing } from '../../utils/doNothing';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
 import { checkEffectForNodes } from '../utils/checkEffectForNodes';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
-import { UNKNOWN_PATH } from '../utils/PathTracker';
+import { EMPTY_PATH, SHARED_RECURSION_TRACKER, UNKNOWN_PATH } from '../utils/PathTracker';
 import type Decorator from './Decorator';
 import type * as NodeType from './NodeType';
 import type PrivateIdentifier from './PrivateIdentifier';
@@ -12,7 +13,8 @@ import {
 	type ExpressionEntity,
 	type LiteralValueOrUnknown,
 	UNKNOWN_RETURN_EXPRESSION,
-	UnknownValue
+	UnknownValue,
+	type ValueKind
 } from './shared/Expression';
 import { doNotDeoptimize, type ExpressionNode, NodeBase } from './shared/Node';
 
@@ -63,9 +65,27 @@ export default class PropertyDefinition extends NodeBase {
 			: UNKNOWN_RETURN_EXPRESSION;
 	}
 
+	getValueKindAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): ValueKind {
+		return this.value
+			? this.value.getValueKindAtPath(path, recursionTracker, origin)
+			: path.length === 0
+				? 'primitive'
+				: 'unknown';
+	}
+
 	hasEffects(context: HasEffectsContext): boolean {
 		return (
 			this.key.hasEffects(context) ||
+			(this.computed &&
+				['constructor', 'object'].includes(
+					this.key.getValueKindAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, {
+						deoptimizeCache: doNothing
+					})
+				)) ||
 			(this.static && !!this.value?.hasEffects(context)) ||
 			checkEffectForNodes(this.decorators, context)
 		);
@@ -81,6 +101,9 @@ export default class PropertyDefinition extends NodeBase {
 
 	includeNode(context: InclusionContext) {
 		this.included = true;
+		if (this.computed) {
+			this.key.includePath(UNKNOWN_PATH, context);
+		}
 		this.value?.includePath(UNKNOWN_PATH, context);
 		for (const decorator of this.decorators) {
 			decorator.includePath(UNKNOWN_PATH, context);

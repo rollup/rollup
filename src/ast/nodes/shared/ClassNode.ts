@@ -20,7 +20,7 @@ import type Literal from '../Literal';
 import MethodDefinition from '../MethodDefinition';
 import PropertyDefinition from '../PropertyDefinition';
 import { isStaticBlock } from '../StaticBlock';
-import { type ExpressionEntity, type LiteralValueOrUnknown } from './Expression';
+import { type ExpressionEntity, type LiteralValueOrUnknown, type ValueKind } from './Expression';
 import { type ExpressionNode, type IncludeChildren, NodeBase, onlyIncludeSelf } from './Node';
 import { ObjectEntity, type ObjectProperty } from './ObjectEntity';
 import { ObjectMember } from './ObjectMember';
@@ -82,9 +82,28 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 		);
 	}
 
+	getValueKindAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): ValueKind {
+		return path.length === 0
+			? 'constructor'
+			: this.getObjectEntity().getValueKindAtPath(path, recursionTracker, origin);
+	}
+
 	hasEffects(context: HasEffectsContext): boolean {
 		if (!this.deoptimized) this.applyDeoptimizations();
-		const initEffect = this.superClass?.hasEffects(context) || this.body.hasEffects(context);
+		const superClassKind = this.superClass?.getValueKindAtPath(
+			EMPTY_PATH,
+			SHARED_RECURSION_TRACKER,
+			this
+		);
+		const initEffect =
+			superClassKind === 'primitive' ||
+			superClassKind === 'object' ||
+			this.superClass?.hasEffects(context) ||
+			this.body.hasEffects(context);
 		this.id?.markDeclarationReached();
 		return initEffect || super.hasEffects(context) || checkEffectForNodes(this.decorators, context);
 	}

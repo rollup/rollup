@@ -17,7 +17,7 @@ import GlobalVariable from '../../variables/GlobalVariable';
 import LocalVariable from '../../variables/LocalVariable';
 import type Variable from '../../variables/Variable';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
-import type { ExpressionEntity, LiteralValueOrUnknown } from './Expression';
+import type { ExpressionEntity, LiteralValueOrUnknown, ValueKind } from './Expression';
 import { UNKNOWN_EXPRESSION } from './Expression';
 import type FunctionBase from './FunctionBase';
 import { type IncludeChildren, NodeBase } from './Node';
@@ -73,6 +73,14 @@ export default class IdentifierBase extends NodeBase {
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		return this.getVariableRespectingTDZ()!.getLiteralValueAtPath(path, recursionTracker, origin);
+	}
+
+	getValueKindAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): ValueKind {
+		return this.getVariableRespectingTDZ()!.getValueKindAtPath(path, recursionTracker, origin);
 	}
 
 	getReturnExpressionWhenCalledAtPath(
