@@ -11,22 +11,19 @@ import {
 	EMPTY_PATH,
 	type EntityPathTracker,
 	type ObjectPath,
-	SHARED_RECURSION_TRACKER
+	SHARED_RECURSION_TRACKER,
+	UNKNOWN_PATH
 } from '../../utils/PathTracker';
 import type PrivateIdentifier from '../PrivateIdentifier';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
 import {
 	type ExpressionEntity,
 	type LiteralValueOrUnknown,
-	UNKNOWN_RETURN_EXPRESSION
+	UNKNOWN_RETURN_EXPRESSION,
+	type ValueKind
 } from './Expression';
 import type FunctionBase from './FunctionBase';
-import {
-	doNotDeoptimize,
-	type ExpressionNode,
-	NodeBase,
-	onlyIncludeSelfNoDeoptimize
-} from './Node';
+import { doNotDeoptimize, type ExpressionNode, NodeBase } from './Node';
 import type { DeclarationPatternNode } from './Pattern';
 
 export default class MethodBase extends NodeBase implements DeoptimizableEntity {
@@ -125,8 +122,29 @@ export default class MethodBase extends NodeBase implements DeoptimizableEntity 
 		);
 	}
 
+	getValueKindAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): ValueKind {
+		return this.getAccessedValue()[0].getValueKindAtPath(path, recursionTracker, origin);
+	}
+
+	includeNode(context: InclusionContext): void {
+		this.included = true;
+		if (this.computed) {
+			this.key.includePath(UNKNOWN_PATH, context);
+		}
+	}
+
 	hasEffects(context: HasEffectsContext): boolean {
-		return this.key.hasEffects(context);
+		return (
+			this.key.hasEffects(context) ||
+			(this.computed &&
+				['constructor', 'object'].includes(
+					this.key.getValueKindAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
+				))
+		);
 	}
 
 	hasEffectsOnInteractionAtPath(
@@ -178,5 +196,4 @@ export default class MethodBase extends NodeBase implements DeoptimizableEntity 
 	}
 }
 
-MethodBase.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
 MethodBase.prototype.applyDeoptimizations = doNotDeoptimize;

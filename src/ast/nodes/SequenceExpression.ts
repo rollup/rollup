@@ -13,7 +13,7 @@ import type { NodeInteraction } from '../NodeInteractions';
 import { type EntityPathTracker, type ObjectPath } from '../utils/PathTracker';
 import ExpressionStatement from './ExpressionStatement';
 import type * as NodeType from './NodeType';
-import type { LiteralValueOrUnknown } from './shared/Expression';
+import type { LiteralValueOrUnknown, ValueKind } from './shared/Expression';
 import {
 	doNotDeoptimize,
 	type ExpressionNode,
@@ -48,6 +48,18 @@ export default class SequenceExpression extends NodeBase {
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
 		return this.expressions[this.expressions.length - 1].getLiteralValueAtPath(
+			path,
+			recursionTracker,
+			origin
+		);
+	}
+
+	getValueKindAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): ValueKind {
+		return this.expressions[this.expressions.length - 1].getValueKindAtPath(
 			path,
 			recursionTracker,
 			origin

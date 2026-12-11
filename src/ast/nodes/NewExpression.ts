@@ -12,6 +12,7 @@ import {
 	UNKNOWN_PATH
 } from '../utils/PathTracker';
 import type * as NodeType from './NodeType';
+import type { ValueKind } from './shared/Expression';
 import type { ExpressionNode, IncludeChildren } from './shared/Node';
 import { NodeBase } from './shared/Node';
 
@@ -22,6 +23,10 @@ export default class NewExpression extends NodeBase {
 	declare private interaction: NodeInteractionCalled;
 	/** Marked with #__PURE__ annotation */
 	declare annotationPure?: boolean;
+
+	getValueKindAtPath(path: ObjectPath): ValueKind {
+		return path.length === 0 ? 'object' : 'unknown';
+	}
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (!this.deoptimized) this.applyDeoptimizations();

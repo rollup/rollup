@@ -15,7 +15,7 @@ import { EMPTY_PATH, SHARED_RECURSION_TRACKER, UNKNOWN_PATH } from '../utils/Pat
 import { tryCastLiteralValueToBoolean } from '../utils/tryCastLiteralValueToBoolean';
 import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
-import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
+import type { ExpressionEntity, LiteralValueOrUnknown, ValueKind } from './shared/Expression';
 import {
 	includeInteraction,
 	UnknownFalsyValue,
@@ -109,6 +109,31 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 		}
 		this.expressionsToBeDeoptimized.push(origin);
 		return usedBranch.getLiteralValueAtPath(path, recursionTracker, origin);
+	}
+
+	getValueKindAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): ValueKind {
+		const usedBranch = this.getUsedBranch();
+		if (usedBranch) {
+			this.expressionsToBeDeoptimized.push(origin);
+			return usedBranch.getValueKindAtPath(path, recursionTracker, origin);
+		}
+		if (this.hasDeoptimizedCache) {
+			return 'unknown';
+		}
+		const consequentKind = this.consequent.getValueKindAtPath(path, recursionTracker, origin);
+		if (consequentKind === 'unknown') {
+			return 'unknown';
+		}
+		const alternateKind = this.alternate.getValueKindAtPath(path, recursionTracker, origin);
+		if (consequentKind !== alternateKind) {
+			return 'unknown';
+		}
+		this.expressionsToBeDeoptimized.push(origin);
+		return consequentKind;
 	}
 
 	getReturnExpressionWhenCalledAtPath(

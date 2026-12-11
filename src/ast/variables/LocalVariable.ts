@@ -20,7 +20,8 @@ import {
 	type LiteralValueOrUnknown,
 	UNKNOWN_EXPRESSION,
 	UNKNOWN_RETURN_EXPRESSION,
-	UnknownValue
+	UnknownValue,
+	type ValueKind
 } from '../nodes/shared/Expression';
 import type FunctionBase from '../nodes/shared/FunctionBase';
 import type { Node } from '../nodes/shared/Node';
@@ -167,6 +168,25 @@ export default class LocalVariable extends Variable {
 				);
 			},
 			UnknownValue
+		);
+	}
+
+	getValueKindAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): ValueKind {
+		if (this.isReassigned || path.length + this.initPath.length > MAX_PATH_DEPTH) {
+			return 'unknown';
+		}
+		return recursionTracker.withTrackedEntityAtPath(
+			path,
+			this.init,
+			() => {
+				this.expressionsToBeDeoptimized.push(origin);
+				return this.init.getValueKindAtPath([...this.initPath, ...path], recursionTracker, origin);
+			},
+			'unknown'
 		);
 	}
 
