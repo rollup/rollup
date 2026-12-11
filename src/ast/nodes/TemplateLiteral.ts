@@ -4,7 +4,7 @@ import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
 import { INTERACTION_ACCESSED, INTERACTION_CALLED } from '../NodeInteractions';
 import type { ObjectPath } from '../utils/PathTracker';
-import { UNKNOWN_PATH } from '../utils/PathTracker';
+import { EMPTY_PATH, SHARED_RECURSION_TRACKER, UNKNOWN_PATH } from '../utils/PathTracker';
 import {
 	getMemberReturnExpressionWhenCalled,
 	hasMemberEffectWhenCalled,
@@ -12,7 +12,12 @@ import {
 } from '../values';
 import type * as NodeType from './NodeType';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
-import { UNKNOWN_RETURN_EXPRESSION, UnknownValue } from './shared/Expression';
+import {
+	KnownSymbolValue,
+	SYMBOL_VALUE_QUERY,
+	UNKNOWN_RETURN_EXPRESSION,
+	UnknownValue
+} from './shared/Expression';
 import { type ExpressionNode, NodeBase } from './shared/Node';
 import type TemplateElement from './TemplateElement';
 
@@ -37,6 +42,23 @@ export default class TemplateLiteral extends NodeBase {
 			return UNKNOWN_RETURN_EXPRESSION;
 		}
 		return getMemberReturnExpressionWhenCalled(literalStringMembers, path[0]);
+	}
+
+	hasEffects(context: HasEffectsContext): boolean {
+		if (super.hasEffects(context)) return true;
+		const { treeshake } = this.scope.context.options;
+		return (
+			treeshake !== false &&
+			treeshake.preset === 'safest' &&
+			this.expressions.some(expression => {
+				const value = expression.getLiteralValueAtPath(
+					EMPTY_PATH,
+					SHARED_RECURSION_TRACKER,
+					SYMBOL_VALUE_QUERY
+				);
+				return value === KnownSymbolValue;
+			})
+		);
 	}
 
 	hasEffectsOnInteractionAtPath(
