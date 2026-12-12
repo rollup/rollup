@@ -1,3 +1,5 @@
+import ClassDeclaration from '../ast/nodes/ClassDeclaration';
+import type ExportDefaultDeclaration from '../ast/nodes/ExportDefaultDeclaration';
 import type ChildScope from '../ast/scopes/ChildScope';
 import ExportDefaultVariable from '../ast/variables/ExportDefaultVariable';
 import type ExternalVariable from '../ast/variables/ExternalVariable';
@@ -222,6 +224,20 @@ function deconflictImportsOther(
 	}
 }
 
+// An anonymous default class that is only included for its side effects is
+// rendered with the name of its variable even though the variable is not
+// included.
+function isRenderedAnonymousDefaultClass(variable: Variable): boolean {
+	if (!(variable instanceof ExportDefaultVariable)) return false;
+	const exportDefaultDeclaration = variable.declarations[0] as ExportDefaultDeclaration;
+	const { declaration } = exportDefaultDeclaration;
+	return (
+		exportDefaultDeclaration.included &&
+		declaration instanceof ClassDeclaration &&
+		declaration.id === null
+	);
+}
+
 function deconflictTopLevelVariables(
 	usedNames: Set<string>,
 	modules: readonly Module[],
@@ -231,7 +247,7 @@ function deconflictTopLevelVariables(
 		module.info.safeVariableNames ||= {};
 		for (const variable of module.scope.variables.values()) {
 			if (
-				variable.included &&
+				(variable.included || isRenderedAnonymousDefaultClass(variable)) &&
 				// this will only happen for exports in some formats
 				!(
 					variable.renderBaseName ||
