@@ -2,8 +2,8 @@ import type MagicString from 'magic-string';
 import { BLANK, EMPTY_ARRAY } from '../../utils/blank';
 import {
 	findFirstOccurrenceOutsideComment,
-	findLastWhiteSpaceReverse,
 	findNonWhiteSpace,
+	findRemovableWhitespaceBeforeOperator,
 	type NodeRenderOptions,
 	removeLineBreaks,
 	type RenderOptions
@@ -24,6 +24,7 @@ import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import {
 	type ExpressionEntity,
+	type InclusionOptions,
 	type LiteralValueOrUnknown,
 	UnknownFalsyValue,
 	UnknownTruthyValue,
@@ -196,18 +197,31 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 		);
 	}
 
-	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
+	include(
+		context: InclusionContext,
+		includeChildrenRecursively: IncludeChildren,
+		inclusionOptions: InclusionOptions = BLANK
+	): void {
 		this.included = true;
 		const usedBranch = this.getUsedBranch();
+		if (
+			inclusionOptions.valueIsUnused &&
+			!includeChildrenRecursively &&
+			usedBranch !== this.left &&
+			!this.right.shouldBeIncluded(context)
+		) {
+			this.left.include(context, false, inclusionOptions);
+			return;
+		}
 		if (
 			includeChildrenRecursively ||
 			!usedBranch ||
 			(usedBranch === this.right && this.left.shouldBeIncluded(context))
 		) {
 			this.left.include(context, includeChildrenRecursively);
-			this.right.include(context, includeChildrenRecursively);
+			this.right.include(context, includeChildrenRecursively, inclusionOptions);
 		} else {
-			usedBranch.include(context, includeChildrenRecursively);
+			usedBranch.include(context, includeChildrenRecursively, inclusionOptions);
 		}
 	}
 
@@ -250,9 +264,12 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 				}
 				this.left.removeAnnotations(code);
 			} else {
-				code.remove(findLastWhiteSpaceReverse(code.original, this.left.end, operatorPos), this.end);
+				code.remove(
+					findRemovableWhitespaceBeforeOperator(code.original, this.left.end, operatorPos),
+					this.end
+				);
 			}
-			this.getUsedBranch()!.render(code, options, {
+			(this.right.included ? this.right : this.left).render(code, options, {
 				isCalleeOfRenderedParent,
 				preventASI,
 				renderedParentType: renderedParentType || this.parent.type,

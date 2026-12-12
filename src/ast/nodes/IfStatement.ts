@@ -1,5 +1,5 @@
 import type MagicString from 'magic-string';
-import type { RenderOptions } from '../../utils/renderHelpers';
+import { findFirstOccurrenceOutsideComment, type RenderOptions } from '../../utils/renderHelpers';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import { type HasEffectsContext, type InclusionContext } from '../ExecutionContext';
 import TrackingScope from '../scopes/TrackingScope';
@@ -30,6 +30,7 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 
 	declare alternateScope?: TrackingScope;
 	declare consequentScope: TrackingScope;
+	private includedRecursively = false;
 	private testValue: LiteralValueOrUnknown | typeof unset = unset;
 
 	deoptimizeCache(): void {
@@ -57,6 +58,7 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
 		this.included = true;
 		if (includeChildrenRecursively) {
+			this.includedRecursively = true;
 			this.includeRecursively(includeChildrenRecursively, context);
 		} else {
 			const testValue = this.getTestValue();
@@ -87,23 +89,49 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 			snippets: { getPropertyAccess }
 		} = options;
 		// Note that unknown test values are always included
-		const testValue = this.getTestValue();
-		const hoistedDeclarations: Identifier[] = [];
+		const testValue = this.includedRecursively ? UnknownValue : this.getTestValue();
 		const includesIfElse = this.test.included;
-		const noTreeshake = !this.scope.context.options.treeshake;
+		if (includesIfElse && testValue === false && this.alternate === null) {
+			const openingParen = findFirstOccurrenceOutsideComment(code.original, '(', this.start);
+			const testSuffix = code.original.slice(this.test.end, this.consequent.start);
+			let closingParen = findFirstOccurrenceOutsideComment(testSuffix, ')');
+			let nextClosingParen: number;
+			while (
+				(nextClosingParen = findFirstOccurrenceOutsideComment(
+					testSuffix,
+					')',
+					closingParen + 1
+				)) !== -1
+			) {
+				closingParen = nextClosingParen;
+			}
+			code.remove(this.start, openingParen + 1);
+			code.overwrite(this.test.end + closingParen, this.end, ';');
+			this.test.render(code, options, {
+				renderedParentType: NodeType.ExpressionStatement,
+				renderedSurroundingElement: NodeType.ExpressionStatement
+			});
+			this.renderHoistedDeclarations(
+				this.consequentScope.hoistedDeclarations,
+				code,
+				getPropertyAccess
+			);
+			return;
+		}
+		const hoistedDeclarations: Identifier[] = [];
 		if (includesIfElse) {
 			this.test.render(code, options);
 		} else {
 			code.remove(this.start, this.consequent.start);
 		}
-		if (this.consequent.included && (noTreeshake || typeof testValue === 'symbol' || testValue)) {
+		if (this.consequent.included && (typeof testValue === 'symbol' || testValue)) {
 			this.consequent.render(code, options);
 		} else {
 			code.overwrite(this.consequent.start, this.consequent.end, includesIfElse ? ';' : '');
 			hoistedDeclarations.push(...this.consequentScope.hoistedDeclarations);
 		}
 		if (this.alternate) {
-			if (this.alternate.included && (noTreeshake || typeof testValue === 'symbol' || !testValue)) {
+			if (this.alternate.included && (typeof testValue === 'symbol' || !testValue)) {
 				if (includesIfElse) {
 					if (code.original.charCodeAt(this.alternate.start - 1) === 101) {
 						code.prependLeft(this.alternate.start, ' ');
@@ -135,7 +163,9 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 
 	private includeKnownTest(context: InclusionContext, testValue: LiteralValueOrUnknown) {
 		if (this.test.shouldBeIncluded(context)) {
-			this.test.include(context, false);
+			this.test.include(context, false, {
+				valueIsUnused: testValue === false && this.alternate === null
+			});
 		}
 		if (testValue && this.consequent.shouldBeIncluded(context)) {
 			this.consequent.include(context, false, { asSingleStatement: true });

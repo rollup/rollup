@@ -37,25 +37,28 @@ export interface NodeRenderOptions {
 
 export const NO_SEMICOLON: NodeRenderOptions = { isNoStatement: true };
 
+const LINE_COMMENT_END = /[\n\r\u2028\u2029]|$/g;
+
 // This assumes there are only white-space and comments between start and the string we are looking for
 export function findFirstOccurrenceOutsideComment(
 	code: string,
 	searchString: string,
 	start = 0
 ): number {
-	let searchPos: number, charCodeAfterSlash: number;
-	searchPos = code.indexOf(searchString, start);
+	let searchPos = code.indexOf(searchString, start);
 	while (true) {
 		start = code.indexOf('/', start);
 		if (start === -1 || start >= searchPos) return searchPos;
-		charCodeAfterSlash = code.charCodeAt(++start);
-		++start;
+		const characterAfterSlash = code[start + 1];
+		start += 2;
 
 		// With our assumption, '/' always starts a comment. Determine comment type:
-		start =
-			charCodeAfterSlash === 47 /*"/"*/
-				? code.indexOf('\n', start) + 1
-				: code.indexOf('*/', start) + 2;
+		if (characterAfterSlash === '/') {
+			LINE_COMMENT_END.lastIndex = start;
+			start = LINE_COMMENT_END.exec(code)!.index;
+		} else {
+			start = code.indexOf('*/', start) + 2;
+		}
 		if (start > searchPos) {
 			searchPos = code.indexOf(searchString, start);
 		}
@@ -71,18 +74,23 @@ export function findNonWhiteSpace(code: string, index: number): number {
 }
 
 const WHITESPACE = /\s/;
+const COMMENT = /\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*/g;
 
-export function findLastWhiteSpaceReverse(code: string, start: number, end: number): number {
-	while (true) {
-		if (start >= end) {
-			return end;
-		}
-		if (WHITESPACE.test(code[end - 1])) {
-			end--;
-		} else {
-			return end;
-		}
+export function findRemovableWhitespaceBeforeOperator(
+	code: string,
+	expressionEnd: number,
+	operatorStart: number
+): number {
+	let whitespaceStart = operatorStart;
+	while (whitespaceStart > expressionEnd && WHITESPACE.test(code[whitespaceStart - 1])) {
+		whitespaceStart--;
 	}
+	if (expressionEnd >= whitespaceStart) return whitespaceStart;
+	const beforeWhitespace = code.slice(expressionEnd, whitespaceStart);
+	const lastComment = beforeWhitespace.match(COMMENT)?.at(-1);
+	return lastComment?.startsWith('//') && beforeWhitespace.endsWith(lastComment)
+		? operatorStart
+		: whitespaceStart;
 }
 
 // A CRLF pair is one line break and must be removed as one. Removing only the

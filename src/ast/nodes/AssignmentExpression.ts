@@ -119,7 +119,7 @@ export default class AssignmentExpression extends NodeBase {
 	): void {
 		const { left, right, start, end, parent } = this;
 		if (left.included) {
-			left.render(code, options);
+			left.render(code, options, { renderedSurroundingElement });
 			right.render(code, options);
 		} else {
 			const inclusionStart = findNonWhiteSpace(
