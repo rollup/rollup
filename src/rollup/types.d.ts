@@ -137,6 +137,12 @@ export interface TransformModuleJSON {
 	safeVariableNames: Record<string, string> | null;
 	// note if plugins use new this.cache to opt-out auto transform cache
 	customTransformCache: boolean;
+	// False means the transform did not read the map. Undefined means the old cache did not track it.
+	loadSourcemap?:
+		| Pick<ExistingRawSourceMap, 'mappings' | 'names' | 'sourceRoot' | 'sources' | 'sourcesContent'>
+		| false
+		| null
+		| undefined;
 	originalCode: string;
 	originalSourcemap: ExistingDecodedSourceMap | null;
 	sourcemapChain: DecodedSourceMapOrMissing[];

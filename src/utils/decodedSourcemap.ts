@@ -5,7 +5,8 @@ import type {
 	ExistingRawSourceMap,
 	IndexSourceMap,
 	SourceMapInput,
-	SourceMapSegment
+	SourceMapSegment,
+	TransformModuleJSON
 } from '../rollup/types';
 import { isAbsolute } from './path';
 
@@ -17,6 +18,7 @@ interface UnexpectedInput {
 }
 
 type Input = SourceMapInput | UnexpectedInput | ExistingDecodedSourceMap | undefined;
+type TrackedLoadSourcemap = Exclude<TransformModuleJSON['loadSourcemap'], false | null | undefined>;
 
 interface CachedSourcemapData {
 	encodedMappings: string | undefined;
@@ -115,6 +117,50 @@ export function decodedSourcemap(map: Input): ExistingDecodedSourceMap | null {
 	sourceMapCache.set(decodedMap, cache);
 
 	return decodedMap;
+}
+
+export function getLoadSourcemapForCache(map: ExistingDecodedSourceMap): TrackedLoadSourcemap {
+	return {
+		mappings: getEncodedMappings(map),
+		names: map.names?.slice(),
+		sourceRoot: map.sourceRoot,
+		sources: map.sources?.slice(),
+		sourcesContent: map.sourcesContent?.slice()
+	};
+}
+
+function getEncodedMappings(map: ExistingDecodedSourceMap): string {
+	const cache = sourceMapCache.get(map);
+	if (cache) {
+		return cache.encodedMappings ?? encode(cache.decodedMappings!);
+	}
+	return encode(map.mappings);
+}
+
+function areArraysEqual<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+	if (a === b) return true;
+	if (!a || !b || a.length !== b.length) return false;
+	for (let index = 0; index < a.length; index++) {
+		// JSON turns undefined entries and holes in sourcemap arrays into null.
+		if ((a[index] ?? null) !== (b[index] ?? null)) return false;
+	}
+	return true;
+}
+
+// Compare only the fields that Rollup uses to combine sourcemaps.
+export function areSourcemapsEqual(
+	cachedMap: TrackedLoadSourcemap | null,
+	loadMap: ExistingDecodedSourceMap | null
+): boolean {
+	if (cachedMap === loadMap) return true;
+	if (!cachedMap || !loadMap) return false;
+	return (
+		(cachedMap.sourceRoot || '.') === (loadMap.sourceRoot || '.') &&
+		cachedMap.mappings === getEncodedMappings(loadMap) &&
+		areArraysEqual(cachedMap.sources, loadMap.sources) &&
+		areArraysEqual(cachedMap.names, loadMap.names) &&
+		areArraysEqual(cachedMap.sourcesContent, loadMap.sourcesContent)
+	);
 }
 
 function flattenIndexSourceMap({ file, sections }: IndexSourceMap): ExistingDecodedSourceMap {

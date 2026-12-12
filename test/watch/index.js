@@ -3236,6 +3236,64 @@ describe('rollup.watch', function () {
 		]);
 	});
 
+	it('updates the sourcemap if the load hook returns a different sourcemap with the same code', async () => {
+		const { default: MagicString } = await import('magic-string');
+		await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);
+		const INITIAL_CONTENT =
+			['// trim-start', 'export default 42;', '// trim-end'].join('\n') + '\n';
+		const UPDATED_CONTENT =
+			['// trim-start (updated)', '// extra line', 'export default 42;', '// trim-end'].join('\n') +
+			'\n';
+		atomicWriteFileSync(ENTRY_FILE, INITIAL_CONTENT);
+
+		watcher = rollup.watch({
+			input: ENTRY_FILE,
+			plugins: {
+				load(id) {
+					this.addWatchFile(id);
+					const content = readFileSync(id, 'utf8');
+					const ms = new MagicString(content);
+					ms.replace(/^.*\/\/\s*trim-start.*(?:\r?\n)?/m, '')
+						.replace(/^.*\/\/\s*extra line(?:\r?\n)?/m, '')
+						.replace(/\s*\/\/\s*trim-end.*$/m, '');
+					return {
+						code: ms.toString(),
+						map: ms.generateMap({ hires: true, includeContent: true, source: id })
+					};
+				}
+			},
+			output: {
+				file: BUNDLE_FILE,
+				format: 'cjs',
+				exports: 'auto',
+				sourcemap: true
+			}
+		});
+		let initialMap;
+		return sequence(watcher, [
+			'START',
+			'BUNDLE_START',
+			'BUNDLE_END',
+			'END',
+			() => {
+				assert.strictEqual(run(BUNDLE_FILE), 42);
+				initialMap = JSON.parse(readFileSync(BUNDLE_FILE + '.map', 'utf8'));
+				assert.strictEqual(initialMap.sourcesContent[0], INITIAL_CONTENT);
+				atomicWriteFileSync(ENTRY_FILE, UPDATED_CONTENT);
+			},
+			'START',
+			'BUNDLE_START',
+			'BUNDLE_END',
+			'END',
+			() => {
+				assert.strictEqual(run(BUNDLE_FILE), 42);
+				const updatedMap = JSON.parse(readFileSync(BUNDLE_FILE + '.map', 'utf8'));
+				assert.strictEqual(updatedMap.sourcesContent[0], UPDATED_CONTENT);
+				assert.notStrictEqual(updatedMap.mappings, initialMap.mappings);
+			}
+		]);
+	});
+
 	it('skips filesystem writes when configured', async () => {
 		let watchChangeCnt = 0;
 		await copy(path.join(SAMPLES_DIR, 'skip-writes'), INPUT_DIR);

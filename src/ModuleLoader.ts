@@ -16,6 +16,7 @@ import type {
 	ResolveIdResult
 } from './rollup/types';
 import { EMPTY_OBJECT } from './utils/blank';
+import { areSourcemapsEqual, decodedSourcemap } from './utils/decodedSourcemap';
 import { LOGLEVEL_WARN } from './utils/logging';
 import {
 	error,
@@ -311,44 +312,62 @@ export class ModuleLoader {
 					: error(logBadLoader(id));
 		sourceDescription.code = stripBom(sourceDescription.code);
 		const cachedModule = this.graph.cachedModules.get(id);
-		if (
+		const cached =
 			cachedModule &&
 			!cachedModule.customTransformCache &&
 			cachedModule.originalCode === sourceDescription.code
+				? cachedModule
+				: null;
+		const loadSourcemap = cached ? decodedSourcemap(sourceDescription.map) : undefined;
+		if (
+			cached &&
+			loadSourcemap !== undefined &&
+			(cached.loadSourcemap === false ||
+				// A legacy entry with a map may contain an already combined sourcemap.
+				(cached.loadSourcemap === undefined
+					? cached.originalSourcemap == null && loadSourcemap === null
+					: areSourcemapsEqual(cached.loadSourcemap, loadSourcemap)))
 		) {
 			const originalModuleOptions = {
 				meta: { ...module.info.meta },
 				moduleSideEffects: module.info.moduleSideEffects,
 				syntheticNamedExports: module.info.syntheticNamedExports
 			};
-			module.updateOptions(cachedModule);
+			module.updateOptions(cached);
 			if (
 				await this.pluginDriver.hookFirst('shouldTransformCachedModule', [
 					{
-						ast: cachedModule.ast,
-						attributes: cachedModule.attributes,
-						code: cachedModule.code,
-						id: cachedModule.id,
-						meta: cachedModule.meta,
-						moduleSideEffects: cachedModule.moduleSideEffects,
-						resolvedSources: cachedModule.resolvedIds,
-						syntheticNamedExports: cachedModule.syntheticNamedExports
+						ast: cached.ast,
+						attributes: cached.attributes,
+						code: cached.code,
+						id: cached.id,
+						meta: cached.meta,
+						moduleSideEffects: cached.moduleSideEffects,
+						resolvedSources: cached.resolvedIds,
+						syntheticNamedExports: cached.syntheticNamedExports
 					}
 				])
 			) {
 				module.updateOptions(originalModuleOptions, { replaceExistingMeta: true });
 			} else {
-				if (cachedModule.transformFiles) {
-					for (const emittedFile of cachedModule.transformFiles)
-						this.pluginDriver.emitFile(emittedFile);
+				if (cached.transformFiles) {
+					for (const emittedFile of cached.transformFiles) this.pluginDriver.emitFile(emittedFile);
 				}
-				await module.setSource(cachedModule);
+				await module.setSource(
+					cached.loadSourcemap === false ? { ...cached, originalSourcemap: loadSourcemap } : cached
+				);
 				return;
 			}
 		}
 		module.updateOptions(sourceDescription);
 		await module.setSource(
-			await transform(sourceDescription, module, this.pluginDriver, this.options)
+			await transform(
+				sourceDescription,
+				loadSourcemap === undefined ? decodedSourcemap(sourceDescription.map) : loadSourcemap,
+				module,
+				this.pluginDriver,
+				this.options
+			)
 		);
 	}
 
