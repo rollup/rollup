@@ -1,8 +1,8 @@
 // effect
 console.log( 'effect' );
 console.log( 'effect' );
-console.log( 'effect' ) || {};
-console.log( 'effect' ) && {};
+console.log( 'effect' );
+console.log( 'effect' );
 
 const foo = {
 	get effect () {

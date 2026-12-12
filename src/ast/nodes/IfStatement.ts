@@ -30,6 +30,7 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 
 	declare alternateScope?: TrackingScope;
 	declare consequentScope: TrackingScope;
+	private includedRecursively = false;
 	private testValue: LiteralValueOrUnknown | typeof unset = unset;
 
 	deoptimizeCache(): void {
@@ -57,6 +58,7 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
 		this.included = true;
 		if (includeChildrenRecursively) {
+			this.includedRecursively = true;
 			this.includeRecursively(includeChildrenRecursively, context);
 		} else {
 			const testValue = this.getTestValue();
@@ -87,10 +89,9 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 			snippets: { getPropertyAccess }
 		} = options;
 		// Note that unknown test values are always included
-		const testValue = this.getTestValue();
+		const testValue = this.includedRecursively ? UnknownValue : this.getTestValue();
 		const includesIfElse = this.test.included;
-		const noTreeshake = !this.scope.context.options.treeshake;
-		if (!noTreeshake && includesIfElse && testValue === false && this.alternate === null) {
+		if (includesIfElse && testValue === false && this.alternate === null) {
 			const openingParen = findFirstOccurrenceOutsideComment(code.original, '(', this.start);
 			const testSuffix = code.original.slice(this.test.end, this.consequent.start);
 			let closingParen = findFirstOccurrenceOutsideComment(testSuffix, ')');
@@ -123,14 +124,14 @@ export default class IfStatement extends StatementBase implements DeoptimizableE
 		} else {
 			code.remove(this.start, this.consequent.start);
 		}
-		if (this.consequent.included && (noTreeshake || typeof testValue === 'symbol' || testValue)) {
+		if (this.consequent.included && (typeof testValue === 'symbol' || testValue)) {
 			this.consequent.render(code, options);
 		} else {
 			code.overwrite(this.consequent.start, this.consequent.end, includesIfElse ? ';' : '');
 			hoistedDeclarations.push(...this.consequentScope.hoistedDeclarations);
 		}
 		if (this.alternate) {
-			if (this.alternate.included && (noTreeshake || typeof testValue === 'symbol' || !testValue)) {
+			if (this.alternate.included && (typeof testValue === 'symbol' || !testValue)) {
 				if (includesIfElse) {
 					if (code.original.charCodeAt(this.alternate.start - 1) === 101) {
 						code.prependLeft(this.alternate.start, ' ');

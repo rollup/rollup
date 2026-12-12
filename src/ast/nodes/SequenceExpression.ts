@@ -11,7 +11,6 @@ import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
 import { type EntityPathTracker, type ObjectPath } from '../utils/PathTracker';
-import ExpressionStatement from './ExpressionStatement';
 import type * as NodeType from './NodeType';
 import type { InclusionOptions, LiteralValueOrUnknown } from './shared/Expression';
 import {
@@ -83,9 +82,7 @@ export default class SequenceExpression extends NodeBase {
 		for (const expression of this.expressions) {
 			if (
 				includeChildrenRecursively ||
-				(expression === lastExpression &&
-					!inclusionOptions.valueIsUnused &&
-					!(this.parent instanceof ExpressionStatement)) ||
+				(expression === lastExpression && !inclusionOptions.valueIsUnused) ||
 				expression.shouldBeIncluded(context)
 			) {
 				expression.include(context, includeChildrenRecursively, inclusionOptions);
