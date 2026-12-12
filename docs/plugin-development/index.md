@@ -685,9 +685,9 @@ type ShouldTransformCachedModuleHook = (options: {
 }) => boolean | NullValue;
 ```
 
-If Rollup has a cached copy of a module (e.g. in watch mode or via the JavaScript API), it can reuse the transform when the loaded code matches. If a transform called [`this.getCombinedSourcemap()`](#this-getcombinedsourcemap), changes to the load sourcemap's mappings, sources, source contents, source root, or names also cause Rollup to run the transform again. Otherwise, Rollup can reuse the transform with the latest load sourcemap. Plugins can return `true` from this hook to discard the cached copy and run [`transform`](#transform) again.
+If Rollup has a cached copy of a module (e.g. in watch mode or via the JavaScript API), it can reuse the transform when the loaded code matches. If a transform called [`this.getCombinedSourcemap()`](#this-getcombinedsourcemap), changes to the load sourcemap's mappings, sources, source contents, source root, or names also cause Rollup to run the transform again. Otherwise, Rollup can reuse the transform with the latest load sourcemap.
 
-If a transform depends on other sourcemap fields such as `file` or `debugId`, use this hook to invalidate the cache when those fields change.
+Rollup calls this hook only if it can reuse the cached transform. Plugins can return `true` to discard the cached copy and run [`transform`](#transform) again.
 
 This hook can also be used to find out which modules were cached and access their cached meta information.
 

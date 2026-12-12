@@ -141,7 +141,8 @@ function areArraysEqual<T>(a: readonly T[] | undefined, b: readonly T[] | undefi
 	if (a === b) return true;
 	if (!a || !b || a.length !== b.length) return false;
 	for (let index = 0; index < a.length; index++) {
-		if (a[index] !== b[index]) return false;
+		// JSON turns undefined entries and holes in sourcemap arrays into null.
+		if ((a[index] ?? null) !== (b[index] ?? null)) return false;
 	}
 	return true;
 }

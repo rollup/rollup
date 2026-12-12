@@ -78,6 +78,42 @@ describe('incremental', () => {
 			} = await bundle.generate({ format: 'es', sourcemap: true });
 			return map;
 		};
+		const trackMappingsReads = maps => {
+			const mappingsReads = maps.map(() => 0);
+			for (const [index, map] of maps.entries()) {
+				const { get } = Object.getOwnPropertyDescriptor(map, 'mappings');
+				Object.defineProperty(map, 'mappings', {
+					get() {
+						mappingsReads[index]++;
+						return get.call(this);
+					}
+				});
+			}
+			return mappingsReads;
+		};
+
+		it('does not decode the sourcemaps of cached modules', async () => {
+			modules.entry = "import foo from 'foo'; export default foo + 1;";
+			modules.foo = { code, map: loadMap };
+			const options = {
+				input: 'entry',
+				plugins: [{ ...plugin, transform: transformWithMap }]
+			};
+			const { cache } = await rollup.rollup(options);
+			// Return the same lazy map from load so we can track reads during the rebuild.
+			modules.foo.map = cache.modules.find(({ id }) => id === 'foo').originalSourcemap;
+			const mappingsReads = trackMappingsReads([
+				modules.foo.map,
+				...cache.modules.flatMap(module => module.sourcemapChain)
+			]);
+
+			const cachedBundle = await rollup.rollup({ ...options, cache });
+			assert.deepStrictEqual(mappingsReads, [0, 0, 0]);
+			const cachedMap = await getSourcemap(cachedBundle);
+			assert.ok(mappingsReads.every(reads => reads > 0));
+			const uncachedMap = await getSourcemap(await rollup.rollup(options));
+			assert.strictEqual(cachedMap.toString(), uncachedMap.toString());
+		});
 
 		it('keeps cached load and transform mappings lazy when a transform reads the load map', async () => {
 			const options = {
@@ -96,16 +132,7 @@ describe('incremental', () => {
 			};
 			const { cache } = await rollup.rollup(options);
 			const [{ originalSourcemap, sourcemapChain }] = cache.modules;
-			const mappingsReads = [0, 0];
-			for (const [index, map] of [originalSourcemap, ...sourcemapChain].entries()) {
-				const { get } = Object.getOwnPropertyDescriptor(map, 'mappings');
-				Object.defineProperty(map, 'mappings', {
-					get() {
-						mappingsReads[index]++;
-						return get.call(this);
-					}
-				});
-			}
+			const mappingsReads = trackMappingsReads([originalSourcemap, ...sourcemapChain]);
 
 			const cachedBundle = await rollup.rollup({ ...options, cache });
 			assert.strictEqual(transformCalls, 1);
@@ -125,9 +152,35 @@ describe('incremental', () => {
 			assert.strictEqual(jsonCachedMap.toString(), uncachedMap.toString());
 		});
 
+		const missingContent = [undefined];
+		missingContent.length = 2;
+		const mapWithMissingContent = {
+			...loadMap,
+			sources: ['a.js', 'b.js'],
+			sourcesContent: missingContent
+		};
 		for (const [description, firstMap, nextMap, expectedTransformCalls] of [
 			['reuses the cache for a JSON string map', loadMap, JSON.stringify(loadMap), 1],
 			['reuses the cache when an absent map becomes null', undefined, null, 1],
+			['reuses the cache for empty mappings', { mappings: '' }, { mappings: '' }, 1],
+			[
+				'reuses the cache for undefined and sparse source contents after a JSON round trip',
+				mapWithMissingContent,
+				mapWithMissingContent,
+				1
+			],
+			[
+				'invalidates the cache when missing source content becomes an empty string',
+				{ ...loadMap, sourcesContent: [null] },
+				{ ...loadMap, sourcesContent: [''] },
+				2
+			],
+			[
+				'invalidates the cache when source contents are added',
+				{ ...loadMap, sourcesContent: undefined },
+				loadMap,
+				2
+			],
 			['reuses the cache for an equivalent indexed map', loadMap, indexedMap(loadMap), 1],
 			[
 				'reuses the cache when only unused sourcemap fields change',
