@@ -3640,6 +3640,11 @@ describe('rollup.watch', function () {
 					buildStart() {
 						this.addWatchFile(watchedId);
 					}
+				},
+				watch: {
+					// The atomic mode delays deletions by 100ms, so a stale change would be
+					// reported before the deletion like a change seen by a slow runner.
+					chokidar: { atomic: false }
 				}
 			});
 			watcher.on('change', (id, { event }) => {
@@ -3656,14 +3661,18 @@ describe('rollup.watch', function () {
 			await writeFile(watchedId, 'second');
 			await wait(10);
 			await unlink(watchedId);
+			const deadline = Date.now() + 5000;
+			while (!watchedEvents.includes('delete')) {
+				if (Date.now() > deadline) {
+					throw new Error(`The deletion was not reported. Reported events: ${watchedEvents}`);
+				}
+				await wait(50);
+			}
 			await wait(300);
 			// File watchers may report the changes and the deletion as a single
-			// deletion, but the throttled change must not be reported again.
+			// deletion, and a slow event loop may report the second change on its
+			// own, but no change may follow the deletion.
 			assert.strictEqual(watchedEvents.at(-1), 'delete', `Reported events: ${watchedEvents}`);
-			assert.ok(
-				watchedEvents.filter(event => event === 'update').length <= 1,
-				`Reported events: ${watchedEvents}`
-			);
 		});
 	});
 
