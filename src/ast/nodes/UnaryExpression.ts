@@ -141,6 +141,6 @@ export default class UnaryExpression extends NodeBase {
 	}
 }
 
-const CHARACTERS_THAT_DO_NOT_REQUIRE_SPACE = /[\s([=%&*+-/<>^|,?:;]/;
+const CHARACTERS_THAT_DO_NOT_REQUIRE_SPACE = /[\s([=%&*+./<>^|,?:;]/;
 
 UnaryExpression.prototype.includeNode = onlyIncludeSelf;
