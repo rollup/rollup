@@ -1,8 +1,8 @@
 const { execFileSync } = require('node:child_process');
 
 module.exports = defineTest({
-	command: 'rollup main.js --format cjs --file _actual/bundle.cjs --silent',
-	description: 'uses a file URL for import.meta.url in Node when document is defined',
+	command: 'rollup --config --silent',
+	description: 'uses file URLs for import.meta.url and emitted assets in Node with a document',
 	test() {
 		execFileSync(process.execPath, ['check.cjs']);
 	}

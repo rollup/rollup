@@ -1,4 +1,5 @@
 import type { Bundle as MagicStringBundle } from 'magic-string';
+import { IS_NODE } from '../ast/nodes/MetaProperty';
 import type { ChunkDependency } from '../Chunk';
 import type { NormalizedOutputOptions } from '../rollup/types';
 import type { GenerateCodeSnippets } from '../utils/generateCodeSnippets';
@@ -60,7 +61,12 @@ export default function cjs(
 		snippets
 	);
 
-	magicString.prepend(`${useStrict}${intro}${namespaceMarkers}${importBlock}${interopBlock}`);
+	const nodeDetection = accessedGlobals.has(IS_NODE)
+		? `var ${IS_NODE}${_}=${_}typeof document${_}===${_}'undefined'${_}||${_}(typeof module${_}===${_}'object'${_}&&${_}module${_}!==${_}null${_}&&${_}typeof module.require${_}===${_}'function');${n}`
+		: '';
+	magicString.prepend(
+		`${useStrict}${intro}${namespaceMarkers}${importBlock}${interopBlock}${nodeDetection}`
+	);
 
 	const exportBlock = getExportBlock(
 		exports,
