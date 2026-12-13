@@ -18,6 +18,7 @@ import { NodeBase } from './shared/Node';
 const FILE_PREFIX = 'ROLLUP_FILE_URL_';
 const FILE_OBJ_PREFIX = 'ROLLUP_FILE_URL_OBJ_';
 const IMPORT = 'import';
+export const IS_NODE = '_isNode';
 
 export default class MetaProperty extends NodeBase {
 	declare meta: Identifier;
@@ -98,10 +99,13 @@ export default class MetaProperty extends NodeBase {
 			const fileName = pluginDriver.getFileName(referenceId);
 			const relativePath = normalize(relative(dirname(chunkId), fileName));
 			const isUrlObject = !!metaProperty?.startsWith(FILE_OBJ_PREFIX);
-			const replacement =
-				pluginDriver.hookFirstSync('resolveFileUrl', [
-					{ attributes, chunkId, fileName, format, moduleId, referenceId, relativePath }
-				]) || relativeUrlMechanisms[format](relativePath, isUrlObject);
+			let replacement = pluginDriver.hookFirstSync('resolveFileUrl', [
+				{ attributes, chunkId, fileName, format, moduleId, referenceId, relativePath }
+			]);
+			if (!replacement) {
+				replacement = relativeUrlMechanisms[format](relativePath, isUrlObject);
+				renderOptions.accessedIsNode ||= format === 'cjs';
+			}
 
 			code.overwrite(
 				(parent as MemberExpression).start,
@@ -118,6 +122,7 @@ export default class MetaProperty extends NodeBase {
 		]);
 		if (!replacement) {
 			replacement = importMetaMechanisms[format]?.(metaProperty, { chunkId, snippets });
+			renderOptions.accessedIsNode ||= format === 'cjs' && replacement !== 'undefined';
 			renderOptions.accessedDocumentCurrentScript ||=
 				formatsMaybeAccessDocumentCurrentScript.includes(format) && replacement !== 'undefined';
 		}
@@ -151,7 +156,7 @@ export const formatsMaybeAccessDocumentCurrentScript = ['cjs', 'iife', 'umd'];
 
 const accessedMetaUrlGlobals = {
 	amd: ['document', 'module', 'URL'],
-	cjs: ['document', 'require', 'URL', DOCUMENT_CURRENT_SCRIPT],
+	cjs: ['document', 'require', 'URL', DOCUMENT_CURRENT_SCRIPT, IS_NODE],
 	es: [],
 	iife: ['document', 'URL', DOCUMENT_CURRENT_SCRIPT],
 	system: ['module'],
@@ -160,7 +165,7 @@ const accessedMetaUrlGlobals = {
 
 const accessedFileUrlGlobals = {
 	amd: ['document', 'require', 'URL'],
-	cjs: ['document', 'require', 'URL'],
+	cjs: ['document', 'require', 'URL', IS_NODE],
 	es: [],
 	iife: ['document', 'URL'],
 	system: ['module', 'URL'],
@@ -211,7 +216,7 @@ const relativeUrlMechanisms: Record<
 		return getResolveUrl(`require.toUrl('${escapeId(relativePath)}'), document.baseURI`, asObject);
 	},
 	cjs: (relativePath, asObject: boolean) =>
-		`(typeof document === 'undefined' ? ${getFileUrlFromRelativePath(relativePath, asObject)} : ${getRelativeUrlFromDocument(relativePath, asObject)})`,
+		`(${IS_NODE} ? ${getFileUrlFromRelativePath(relativePath, asObject)} : ${getRelativeUrlFromDocument(relativePath, asObject)})`,
 	es: (relativePath, asObject: boolean) =>
 		getResolveUrl(`'${escapeId(relativePath)}', import.meta.url`, asObject),
 	iife: (relativePath, asObject: boolean) => getRelativeUrlFromDocument(relativePath, asObject),
@@ -228,7 +233,7 @@ const importMetaMechanisms: Record<
 	amd: getGenericImportMetaMechanism(() => getResolveUrl(`module.uri, document.baseURI`, false)),
 	cjs: getGenericImportMetaMechanism(
 		chunkId =>
-			`(typeof document === 'undefined' ? ${getFileUrlFromFullPath('__filename', false)} : ${getUrlFromDocument(chunkId)})`
+			`(${IS_NODE} ? ${getFileUrlFromFullPath('__filename', false)} : ${getUrlFromDocument(chunkId)})`
 	),
 	iife: getGenericImportMetaMechanism(chunkId => getUrlFromDocument(chunkId)),
 	system: (property, { snippets: { getPropertyAccess } }) =>

@@ -299,6 +299,7 @@ export default class Module {
 	private exportNamesByVariable: Map<Variable, string[]> | null = null;
 	private readonly exportShimVariable = new ExportShimVariable(this);
 	private indentExclusionRanges: ExclusionRange[] = [];
+	declare private loadSourcemap: TransformModuleJSON['loadSourcemap'];
 	private readonly namespaceReexportsByName = new Map<
 		string,
 		| [null]
@@ -942,6 +943,7 @@ export default class Module {
 		ast,
 		code,
 		customTransformCache,
+		loadSourcemap,
 		originalCode,
 		originalSourcemap,
 		resolvedIds,
@@ -962,6 +964,7 @@ export default class Module {
 
 		this.info.code = code;
 		this.info.safeVariableNames = safeVariableNames;
+		this.loadSourcemap = loadSourcemap;
 		this.originalCode = originalCode;
 
 		// We need to call decodedSourcemap on the input in case they were hydrated from json in the cache and don't
@@ -1074,6 +1077,7 @@ export default class Module {
 			customTransformCache: this.customTransformCache,
 			dependencies: Array.from(this.dependencies, getId),
 			id: this.id,
+			loadSourcemap: this.loadSourcemap,
 			meta: this.info.meta,
 			moduleSideEffects: this.info.moduleSideEffects,
 			originalCode: this.originalCode,
