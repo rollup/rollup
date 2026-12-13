@@ -1,5 +1,31 @@
 # rollup changelog
 
+## 4.71.0
+
+_2026-12-13_
+
+### Features
+
+- Extend CommonJS detection for import.meta.url and file urls (#6737)
+
+### Bug Fixes
+
+- Track changes in sourcemaps when using the cache (#6721)
+- Escape characters in the current working directory when using plugin filters (#6733)
+- Ensure referenced object keys are retained in the left value of logical assignments (#6739)
+- Avoid invalid code when a simplifying a unary expression after a minus (#6740)
+
+### Pull Requests
+
+- [#6721](https://github.com/rollup/rollup/pull/6721): fix: invalidate cached module when load sourcemap changes (@ShianMike)
+- [#6733](https://github.com/rollup/rollup/pull/6733): Fix plugin hook filter patterns for glob characters in the cwd and in the browser build (@lukastaegert)
+- [#6734](https://github.com/rollup/rollup/pull/6734): Update minor/patch updates (@renovate[bot])
+- [#6735](https://github.com/rollup/rollup/pull/6735): Lock file maintenance (@renovate[bot], @lukastaegert)
+- [#6737](https://github.com/rollup/rollup/pull/6737): Resolve CommonJS import.meta.url in Node with a DOM shim (@azizu06)
+- [#6739](https://github.com/rollup/rollup/pull/6739): Keep the previous left value of logical assignments (@sohan-bhat)
+- [#6740](https://github.com/rollup/rollup/pull/6740): Insert a space when a simplified unary expression follows a minus (@slaymed)
+- [#6741](https://github.com/rollup/rollup/pull/6741): Stop counting updates in the watch test for a deleted file (@vjuux, @lukastaegert)
+
 ## 4.70.2
 
 _2026-12-09_
