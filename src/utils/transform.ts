@@ -3,6 +3,7 @@ import type Module from '../Module';
 import type {
 	DecodedSourceMapOrMissing,
 	EmittedFile,
+	ExistingDecodedSourceMap,
 	LoggingFunctionWithPosition,
 	NormalizedInputOptions,
 	Plugin,
@@ -15,7 +16,7 @@ import type {
 	TransformResult
 } from '../rollup/types';
 import { collapseSourcemap } from './collapseSourcemaps';
-import { decodedSourcemap } from './decodedSourcemap';
+import { decodedSourcemap, getLoadSourcemapForCache } from './decodedSourcemap';
 import { LOGLEVEL_WARN } from './logging';
 import {
 	augmentCodeLocation,
@@ -32,6 +33,7 @@ import { URL_TRANSFORM } from './urls';
 
 export default async function transform(
 	source: SourceDescription,
+	loadSourcemap: ExistingDecodedSourceMap | null,
 	module: Module,
 	pluginDriver: PluginDriver,
 	options: NormalizedInputOptions
@@ -39,7 +41,8 @@ export default async function transform(
 	const id = module.id;
 	const sourcemapChain: DecodedSourceMapOrMissing[] = [];
 
-	let originalSourcemap = source.map === null ? null : decodedSourcemap(source.map);
+	let originalSourcemap = loadSourcemap;
+	let cachedLoadSourcemap: TransformModuleJSON['loadSourcemap'] = false;
 	const originalCode = source.code;
 	let ast = source.ast;
 	const transformDependencies: string[] = [];
@@ -146,6 +149,9 @@ export default async function transform(
 						return pluginContext.error(error_);
 					},
 					getCombinedSourcemap() {
+						if (cachedLoadSourcemap === false && options.cache !== false && !customTransformCache) {
+							cachedLoadSourcemap = loadSourcemap && getLoadSourcemapForCache(loadSourcemap);
+						}
 						const combinedMap = collapseSourcemap(
 							id,
 							originalCode,
@@ -188,6 +194,7 @@ export default async function transform(
 		ast,
 		code,
 		customTransformCache,
+		loadSourcemap: customTransformCache ? undefined : cachedLoadSourcemap,
 		originalCode,
 		originalSourcemap,
 		safeVariableNames: null,
