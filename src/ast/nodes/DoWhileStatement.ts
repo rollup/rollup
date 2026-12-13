@@ -1,3 +1,5 @@
+import type MagicString from 'magic-string';
+import type { RenderOptions } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
@@ -24,6 +26,13 @@ export default class DoWhileStatement extends NodeBase {
 		this.included = true;
 		this.test.include(context, includeChildrenRecursively);
 		includeLoopBody(context, this.body, includeChildrenRecursively);
+	}
+
+	render(code: MagicString, options: RenderOptions): void {
+		super.render(code, options);
+		if (code.original.charCodeAt(this.body.start - 1) === 111 /* o */) {
+			code.prependLeft(this.body.start, ' ');
+		}
 	}
 }
 
