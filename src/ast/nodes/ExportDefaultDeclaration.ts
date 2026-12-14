@@ -60,6 +60,11 @@ export default class ExportDefaultDeclaration extends NodeBase {
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
 		this.included = true;
+		// An anonymous default class is rendered with the name of its variable
+		// even if the variable is not included.
+		if (this.declaration instanceof ClassDeclaration && this.declaration.id === null) {
+			this.variable.alwaysRendered = true;
+		}
 		this.declaration.include(context, includeChildrenRecursively);
 		if (includeChildrenRecursively) {
 			this.scope.context.includeVariableInModule(this.variable, UNKNOWN_PATH, context);
