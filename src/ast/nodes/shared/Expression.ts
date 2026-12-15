@@ -8,7 +8,7 @@ import type {
 	UnknownWellKnown,
 	WellKnownSymbol
 } from '../../utils/PathTracker';
-import { UNKNOWN_PATH } from '../../utils/PathTracker';
+import { isAnyWellKnown, UNKNOWN_PATH } from '../../utils/PathTracker';
 import type { LiteralValue } from '../Literal';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
 import type FunctionBase from './FunctionBase';
@@ -17,6 +17,9 @@ import type { IncludeChildren } from './Node';
 export const UnknownValue = Symbol('Unknown Value');
 export const UnknownTruthyValue = Symbol('Unknown Truthy Value');
 export const UnknownFalsyValue = Symbol('Unknown Falsy Value');
+export const UnknownNonNullPrimitive = Symbol('Unknown Non-Null Primitive');
+export const UnknownNonConstructorObject = Symbol('Unknown Non-Constructor Object');
+export const UnknownSymbolValue = Symbol('Unknown Symbol Value');
 
 export type LiteralValueOrUnknown =
 	| LiteralValue
@@ -24,7 +27,22 @@ export type LiteralValueOrUnknown =
 	| typeof UnknownWellKnown
 	| typeof UnknownTruthyValue
 	| typeof UnknownFalsyValue
+	| typeof UnknownNonNullPrimitive
+	| typeof UnknownNonConstructorObject
+	| typeof UnknownSymbolValue
 	| WellKnownSymbol;
+
+export const isKnownNonNullPrimitive = (value: LiteralValueOrUnknown): boolean =>
+	typeof value === 'string' ||
+	typeof value === 'number' ||
+	typeof value === 'boolean' ||
+	value === undefined ||
+	value === UnknownNonNullPrimitive ||
+	value === UnknownSymbolValue ||
+	isAnyWellKnown(value);
+
+export const isKnownNonConstructorObject = (value: LiteralValueOrUnknown): boolean =>
+	value === UnknownNonConstructorObject;
 
 export interface InclusionOptions {
 	/**

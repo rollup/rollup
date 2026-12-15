@@ -11,6 +11,8 @@ import {
 	ExpressionEntity,
 	UNKNOWN_EXPRESSION,
 	UNKNOWN_RETURN_EXPRESSION,
+	UnknownNonNullPrimitive,
+	UnknownSymbolValue,
 	UnknownValue
 } from './nodes/shared/Expression';
 import {
@@ -55,6 +57,10 @@ const returnsUnknown: RawMemberDescription = {
 
 export const UNKNOWN_LITERAL_BOOLEAN: ExpressionEntity =
 	new (class UnknownBoolean extends ExpressionEntity {
+		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+			return path.length > 0 ? UnknownValue : UnknownNonNullPrimitive;
+		}
+
 		getReturnExpressionWhenCalledAtPath(
 			path: ObjectPath
 		): [expression: ExpressionEntity, isPure: boolean] {
@@ -88,6 +94,10 @@ const returnsBoolean: RawMemberDescription = {
 
 export const UNKNOWN_LITERAL_NUMBER: ExpressionEntity =
 	new (class UnknownNumber extends ExpressionEntity {
+		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+			return path.length > 0 ? UnknownValue : UnknownNonNullPrimitive;
+		}
+
 		getReturnExpressionWhenCalledAtPath(
 			path: ObjectPath
 		): [expression: ExpressionEntity, isPure: boolean] {
@@ -121,6 +131,10 @@ const returnsNumber: RawMemberDescription = {
 
 export const UNKNOWN_LITERAL_STRING: ExpressionEntity =
 	new (class UnknownString extends ExpressionEntity {
+		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+			return path.length > 0 ? UnknownValue : UnknownNonNullPrimitive;
+		}
+
 		getReturnExpressionWhenCalledAtPath(
 			path: ObjectPath
 		): [expression: ExpressionEntity, isPure: boolean] {
@@ -142,6 +156,13 @@ export const UNKNOWN_LITERAL_STRING: ExpressionEntity =
 				return hasMemberEffectWhenCalled(literalStringMembers, path[0], interaction, context);
 			}
 			return true;
+		}
+	})();
+
+export const UNKNOWN_LITERAL_SYMBOL: ExpressionEntity =
+	new (class UnknownSymbol extends ExpressionEntity {
+		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+			return path.length > 0 ? UnknownValue : UnknownSymbolValue;
 		}
 	})();
 

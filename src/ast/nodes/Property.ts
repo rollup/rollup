@@ -3,7 +3,7 @@ import type { RenderOptions } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { createHasEffectsContext } from '../ExecutionContext';
 import type { ObjectPath } from '../utils/PathTracker';
-import { UnknownKey } from '../utils/PathTracker';
+import { UNKNOWN_PATH, UnknownKey } from '../utils/PathTracker';
 import type LocalVariable from '../variables/LocalVariable';
 import Identifier from './Identifier';
 import type Literal from './Literal';
@@ -12,7 +12,6 @@ import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import { type ExpressionEntity } from './shared/Expression';
 import MethodBase from './shared/MethodBase';
 import type { ExpressionNode, IncludeChildren } from './shared/Node';
-import { doNotDeoptimize, onlyIncludeSelfNoDeoptimize } from './shared/Node';
 import type { DeclarationPatternNode, PatternNode } from './shared/Pattern';
 import type { VariableKind } from './shared/VariableKinds';
 
@@ -57,7 +56,7 @@ export default class Property extends MethodBase implements DeclarationPatternNo
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
-		return this.key.hasEffects(context) || this.value.hasEffects(context);
+		return super.hasEffects(context) || this.value.hasEffects(context);
 	}
 
 	hasEffectsWhenDestructuring(
@@ -98,12 +97,20 @@ export default class Property extends MethodBase implements DeclarationPatternNo
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren) {
 		this.included = true;
+		if (!this.deoptimized) this.applyDeoptimizations();
+		if (this.computed) {
+			this.key.includePath(UNKNOWN_PATH, context);
+		}
 		this.key.include(context, includeChildrenRecursively);
 		this.value.include(context, includeChildrenRecursively);
 	}
 
 	includePath(path: ObjectPath, context: InclusionContext) {
 		this.included = true;
+		if (!this.deoptimized) this.applyDeoptimizations();
+		if (this.computed) {
+			this.key.includePath(UNKNOWN_PATH, context);
+		}
 		this.value.includePath(path, context);
 	}
 
@@ -134,6 +141,3 @@ export default class Property extends MethodBase implements DeclarationPatternNo
 					: [...destructuredInitPath, String((this.key as Literal).value)];
 	}
 }
-
-Property.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
-Property.prototype.applyDeoptimizations = doNotDeoptimize;

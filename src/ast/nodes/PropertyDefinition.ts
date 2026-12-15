@@ -1,7 +1,9 @@
+import type { NormalizedTreeshakingOptions } from '../../rollup/types';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
 import { checkEffectForNodes } from '../utils/checkEffectForNodes';
+import { computedKeyHasConversionSideEffects } from '../utils/computedKeySideEffects';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
 import { UNKNOWN_PATH } from '../utils/PathTracker';
 import type Decorator from './Decorator';
@@ -12,9 +14,10 @@ import {
 	type ExpressionEntity,
 	type LiteralValueOrUnknown,
 	UNKNOWN_RETURN_EXPRESSION,
+	UnknownNonNullPrimitive,
 	UnknownValue
 } from './shared/Expression';
-import { doNotDeoptimize, type ExpressionNode, NodeBase } from './shared/Node';
+import { type ExpressionNode, NodeBase } from './shared/Node';
 
 export default class PropertyDefinition extends NodeBase {
 	declare key: ExpressionNode | PrivateIdentifier;
@@ -47,9 +50,10 @@ export default class PropertyDefinition extends NodeBase {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		return this.value
-			? this.value.getLiteralValueAtPath(path, recursionTracker, origin)
-			: UnknownValue;
+		if (this.value) {
+			return this.value.getLiteralValueAtPath(path, recursionTracker, origin);
+		}
+		return path.length === 0 ? UnknownNonNullPrimitive : UnknownValue;
 	}
 
 	getReturnExpressionWhenCalledAtPath(
@@ -63,9 +67,23 @@ export default class PropertyDefinition extends NodeBase {
 			: UNKNOWN_RETURN_EXPRESSION;
 	}
 
+	applyDeoptimizations(): void {
+		this.deoptimized = true;
+		if (this.computed) {
+			this.key.deoptimizePath(UNKNOWN_PATH);
+		}
+	}
+
 	hasEffects(context: HasEffectsContext): boolean {
+		if (!this.deoptimized) this.applyDeoptimizations();
 		return (
 			this.key.hasEffects(context) ||
+			(this.computed &&
+				computedKeyHasConversionSideEffects(
+					this.key,
+					(this.scope.context.options.treeshake as NormalizedTreeshakingOptions)
+						.propertyReadSideEffects
+				)) ||
 			(this.static && !!this.value?.hasEffects(context)) ||
 			checkEffectForNodes(this.decorators, context)
 		);
@@ -81,11 +99,13 @@ export default class PropertyDefinition extends NodeBase {
 
 	includeNode(context: InclusionContext) {
 		this.included = true;
+		if (!this.deoptimized) this.applyDeoptimizations();
+		if (this.computed) {
+			this.key.includePath(UNKNOWN_PATH, context);
+		}
 		this.value?.includePath(UNKNOWN_PATH, context);
 		for (const decorator of this.decorators) {
 			decorator.includePath(UNKNOWN_PATH, context);
 		}
 	}
 }
-
-PropertyDefinition.prototype.applyDeoptimizations = doNotDeoptimize;
