@@ -8,6 +8,7 @@ import type {
 	HasModuleSideEffects,
 	LoadResult,
 	ModuleInfo,
+	ModuleJSON,
 	ModuleOptions,
 	NormalizedInputOptions,
 	PartialNull,
@@ -61,7 +62,8 @@ export type ModuleLoaderResolveId = (
 	isEntry: boolean | undefined,
 	attributes: Record<string, string>,
 	importerAttributes: Record<string, string> | undefined,
-	skip?: readonly { importer: string | undefined; plugin: Plugin; source: string }[] | null
+	skip?: readonly { importer: string | undefined; plugin: Plugin; source: string }[] | null,
+	module?: Module
 ) => Promise<ResolvedId | null>;
 
 type NormalizedResolveIdWithoutDefaults = Partial<PartialNull<ModuleOptions>> & {
@@ -69,6 +71,8 @@ type NormalizedResolveIdWithoutDefaults = Partial<PartialNull<ModuleOptions>> & 
 	id: string;
 	resolvedBy?: string;
 };
+
+type ExternalChecks = NonNullable<ModuleJSON['externalChecks']>[string];
 
 type ResolveStaticDependencyPromise = Promise<readonly [source: string, resolvedId: ResolvedId]>;
 type ResolveDynamicDependencyPromise = Promise<
@@ -85,6 +89,7 @@ type PreloadType = boolean | 'resolveDependencies';
 const RESOLVE_DEPENDENCIES: PreloadType = 'resolveDependencies';
 
 export class ModuleLoader {
+	private readonly delegatedChecks = new WeakMap<object, ExternalChecks>();
 	private readonly hasModuleSideEffects: HasModuleSideEffects;
 	private readonly implicitEntryModules = new Set<Module>();
 	private readonly sortedEntryModules: Module[] = [];
@@ -200,30 +205,60 @@ export class ModuleLoader {
 		isEntry,
 		attributes,
 		importerAttributes,
-		skip = null
-	) =>
-		this.getResolvedIdWithDefaults(
-			this.getNormalizedResolvedIdWithoutDefaults(
-				this.options.external(source, importer, false)
-					? false
-					: await resolveId(
-							source,
-							importer,
-							this.options.preserveSymlinks,
-							this.pluginDriver,
-							this.resolveId,
-							skip,
-							customOptions,
-							typeof isEntry === 'boolean' ? isEntry : !importer,
-							attributes,
-							importerAttributes,
-							this.options.fs
-						),
-				importer,
-				source
-			),
+		skip = null,
+		module
+	) => {
+		const external = this.options.external(source, importer, false);
+		const cached = module && this.getCachedResolution(module, source, external);
+		if (cached) return cached;
+
+		const result = external
+			? false
+			: await resolveId(
+					source,
+					importer,
+					this.options.preserveSymlinks,
+					this.pluginDriver,
+					this.resolveId,
+					skip,
+					customOptions,
+					typeof isEntry === 'boolean' ? isEntry : !importer,
+					attributes,
+					importerAttributes,
+					this.options.fs
+				);
+		const resolvedId = this.getResolvedIdWithDefaults(
+			this.getNormalizedResolvedIdWithoutDefaults(result, importer, source),
 			attributes
 		);
+
+		const resolution = module
+			? this.handleInvalidResolvedId(resolvedId, source, module.id, attributes)
+			: resolvedId;
+		if (!resolution) return null;
+
+		// A plugin may forward this.resolve, including checks for a different importer.
+		const delegated =
+			result && typeof result === 'object' ? this.delegatedChecks.get(result) : undefined;
+		if (!module || resolution.external || delegated) {
+			const checks: ExternalChecks = [{ external, id: source, importer, resolved: false }];
+			if (delegated) checks.push(...delegated);
+			if (!external && result !== false && !(typeof result === 'object' && result?.external)) {
+				checks.push({
+					external: !!resolvedId?.external,
+					id: resolution.id,
+					importer,
+					resolved: true
+				});
+			}
+			if (module) {
+				(module.externalChecks ??= Object.create(null))[source] = checks;
+			} else {
+				this.delegatedChecks.set(resolution, checks);
+			}
+		}
+		return resolution;
+	};
 
 	private addEntryWithImplicitDependants(
 		unresolvedModule: UnresolvedModule,
@@ -356,6 +391,7 @@ export class ModuleLoader {
 				await module.setSource(
 					cached.loadSourcemap === false ? { ...cached, originalSourcemap: loadSourcemap } : cached
 				);
+				module.cachedResolutions = cached;
 				return;
 			}
 		}
@@ -566,6 +602,40 @@ export class ModuleLoader {
 		}
 	}
 
+	private getCachedResolution(
+		module: Module,
+		source: string,
+		external: boolean
+	): ResolvedId | null {
+		const cached = module.cachedResolutions;
+		if (!cached || !Object.hasOwn(cached.resolvedIds, source)) return null;
+
+		const resolution = cached.resolvedIds[source];
+		const { externalChecks } = cached;
+		if (externalChecks && Object.hasOwn(externalChecks, source)) {
+			const checks = externalChecks[source];
+			if (external !== checks[0].external) return null;
+			for (let index = 1; index < checks.length; index++) {
+				const check = checks[index];
+				if (this.options.external(check.id, check.importer, check.resolved) !== check.external) {
+					return null;
+				}
+			}
+			(module.externalChecks ??= Object.create(null))[source] = checks;
+		} else {
+			// Ordinary internal imports failed both checks. Older caches do not
+			// distinguish plugin externals from option matches.
+			if (
+				external ||
+				resolution.external ||
+				this.options.external(resolution.id, module.id, true)
+			) {
+				return null;
+			}
+		}
+		return resolution;
+	}
+
 	private getNormalizedResolvedIdWithoutDefaults(
 		resolveIdResult: ResolveIdResult,
 		importer: string | undefined,
@@ -635,24 +705,7 @@ export class ModuleLoader {
 		return Array.from(
 			module.sourcesWithAttributes,
 			async ([source, attributes]) =>
-				[
-					source,
-					(module.resolvedIds[source] =
-						module.resolvedIds[source] ||
-						this.handleInvalidResolvedId(
-							await this.resolveId(
-								source,
-								module.id,
-								EMPTY_OBJECT,
-								false,
-								attributes,
-								module.info.attributes
-							),
-							source,
-							module.id,
-							attributes
-						))
-				] as const
+				[source, await this.resolveDependency(module, source, attributes)] as const
 		);
 	}
 
@@ -773,6 +826,24 @@ export class ModuleLoader {
 		);
 	}
 
+	private async resolveDependency(
+		module: Module,
+		source: string,
+		attributes: Record<string, string>
+	): Promise<ResolvedId> {
+		const resolution = await this.resolveId(
+			source,
+			module.id,
+			EMPTY_OBJECT,
+			false,
+			attributes,
+			module.info.attributes,
+			null,
+			module
+		);
+		return (module.resolvedIds[source] = resolution!);
+	}
+
 	private async resolveDynamicImport(
 		module: Module,
 		specifier: string | AstNode,
@@ -814,19 +885,7 @@ export class ModuleLoader {
 				}
 				return existingResolution;
 			}
-			return (module.resolvedIds[specifier] = this.handleInvalidResolvedId(
-				await this.resolveId(
-					specifier,
-					module.id,
-					EMPTY_OBJECT,
-					false,
-					attributes,
-					module.info.attributes
-				),
-				specifier,
-				module.id,
-				attributes
-			));
+			return this.resolveDependency(module, specifier, attributes);
 		}
 		const normalizedResolution = this.getNormalizedResolvedIdWithoutDefaults(
 			resolution,
