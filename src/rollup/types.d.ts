@@ -69,6 +69,7 @@ export interface ExistingDecodedSourceMap {
 	file?: string | undefined;
 	readonly mappings: SourceMapSegment[][];
 	names: string[];
+	rangeMappings?: number[][] | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -80,6 +81,7 @@ export interface ExistingRawSourceMap {
 	file?: string | undefined;
 	mappings: string;
 	names: string[];
+	rangeMappings?: string | undefined;
 	sourceRoot?: string | undefined;
 	sources: (string | null)[];
 	sourcesContent?: (string | null)[] | undefined;
@@ -102,6 +104,7 @@ export interface SourceMap {
 	sourcesContent?: (string | null)[] | undefined;
 	version: number;
 	debugId?: string | undefined;
+	rangeMappings?: string | undefined;
 	toString(): string;
 	toUrl(): string;
 }
@@ -887,6 +890,7 @@ export interface OutputOptions {
 	sourcemapFileNames?: string | ((chunkInfo: PreRenderedChunk) => string) | undefined;
 	sourcemapIgnoreList?: boolean | SourcemapIgnoreListOption | undefined;
 	sourcemapPathTransform?: SourcemapPathTransformOption | undefined;
+	sourcemapRangeMappings?: boolean | undefined;
 	sourcemapDebugIds?: boolean | undefined;
 	strict?: boolean | undefined;
 	systemNullSetters?: boolean | undefined;
@@ -943,6 +947,7 @@ export interface NormalizedOutputOptions {
 	sourcemapFileNames: string | ((chunkInfo: PreRenderedChunk) => string) | undefined;
 	sourcemapIgnoreList: SourcemapIgnoreListOption;
 	sourcemapPathTransform: SourcemapPathTransformOption | undefined;
+	sourcemapRangeMappings: boolean;
 	sourcemapDebugIds: boolean;
 	strict: boolean;
 	systemNullSetters: boolean;

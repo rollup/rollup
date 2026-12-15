@@ -1881,6 +1881,20 @@ export default {
 };
 ```
 
+### output.sourcemapRangeMappings
+
+|          |                                                          |
+| -------: | :------------------------------------------------------- |
+|    Type: | `boolean`                                                |
+|     CLI: | `--sourcemapRangeMappings`/`--no-sourcemapRangeMappings` |
+| Default: | `false`                                                  |
+
+Emit the experimental `rangeMappings` sourcemap extension, which marks the mappings that cover a contiguous range of unmodified code. This lets a consumer resolve every position inside such a range exactly, without a mapping per character. For mostly unmodified code, this usually also makes the `mappings` field smaller than with the default.
+
+Only consumers that implement the extension benefit. Ones that do not will resolve a position inside a range to the range's start rather than the true position, so enabling this is a regression for tooling that has not been taught the format.
+
+Sourcemaps returned by plugins, e.g. from the [`transform`](../plugin-development/index.md#transform) hook, are composed range by range: where a plugin's sourcemap has range mappings as well, the range is kept, and otherwise it is split into the plugin's mappings. Positions inside a range that the plugin's sourcemap does not map stay unmapped. Range mappings in plugins' sourcemaps are taken into account even if this option is off, but the resulting sourcemap then only contains point mappings.
+
 ### output.validate
 
 |          |                              |
