@@ -225,6 +225,7 @@ const getTreeshake = (config: InputOptions): NormalizedInputOptions['treeshake']
 		moduleSideEffects: getHasModuleSideEffects(
 			configWithPreset.moduleSideEffects as ModuleSideEffectsOption | undefined
 		),
+		...(configWithPreset.preset === 'safest' && { preset: configWithPreset.preset }),
 		propertyReadSideEffects:
 			configWithPreset.propertyReadSideEffects === 'always'
 				? 'always'

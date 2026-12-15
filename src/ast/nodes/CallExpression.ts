@@ -10,6 +10,7 @@ import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { INTERACTION_CALLED } from '../NodeInteractions';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
 import { EMPTY_PATH, SHARED_RECURSION_TRACKER } from '../utils/PathTracker';
+import GlobalVariable from '../variables/GlobalVariable';
 import Identifier from './Identifier';
 import MemberExpression from './MemberExpression';
 import type * as NodeType from './NodeType';
@@ -17,7 +18,11 @@ import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import CallExpressionBase from './shared/CallExpressionBase';
 import { getChainElementLiteralValueAtPath } from './shared/chainElements';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
-import { UNKNOWN_RETURN_EXPRESSION } from './shared/Expression';
+import {
+	KnownSymbolValue,
+	SYMBOL_VALUE_QUERY,
+	UNKNOWN_RETURN_EXPRESSION
+} from './shared/Expression';
 import type { ChainElement, ExpressionNode, IncludeChildren, SkippedChain } from './shared/Node';
 import { INCLUDE_PARAMETERS, IS_SKIPPED_CHAIN } from './shared/Node';
 import type SpreadElement from './SpreadElement';
@@ -59,6 +64,25 @@ export default class CallExpression
 			type: INTERACTION_CALLED,
 			withNew: false
 		};
+	}
+
+	getLiteralValueAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker,
+		origin: DeoptimizableEntity
+	): LiteralValueOrUnknown {
+		if (
+			origin === SYMBOL_VALUE_QUERY &&
+			path.length === 0 &&
+			!this.optional &&
+			this.callee instanceof Identifier &&
+			this.callee.name === 'Symbol' &&
+			this.callee.variable instanceof GlobalVariable &&
+			!this.callee.variable.isTargetOfAssignment
+		) {
+			return KnownSymbolValue;
+		}
+		return super.getLiteralValueAtPath(path, recursionTracker, origin);
 	}
 
 	getLiteralValueAtPathAsChainElement(

@@ -112,6 +112,7 @@ export const treeshakePresets: Record<
 		correctVarValueBeforeDeclaration: false,
 		manualPureFunctions: EMPTY_ARRAY,
 		moduleSideEffects: () => true,
+		preset: 'recommended',
 		propertyReadSideEffects: true,
 		tryCatchDeoptimization: true,
 		unknownGlobalSideEffects: false
@@ -121,6 +122,7 @@ export const treeshakePresets: Record<
 		correctVarValueBeforeDeclaration: true,
 		manualPureFunctions: EMPTY_ARRAY,
 		moduleSideEffects: () => true,
+		preset: 'safest',
 		propertyReadSideEffects: true,
 		tryCatchDeoptimization: true,
 		unknownGlobalSideEffects: true
@@ -130,6 +132,7 @@ export const treeshakePresets: Record<
 		correctVarValueBeforeDeclaration: false,
 		manualPureFunctions: EMPTY_ARRAY,
 		moduleSideEffects: () => false,
+		preset: 'smallest',
 		propertyReadSideEffects: false,
 		tryCatchDeoptimization: false,
 		unknownGlobalSideEffects: false

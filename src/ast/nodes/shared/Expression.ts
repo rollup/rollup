@@ -1,3 +1,4 @@
+import { doNothing } from '../../../utils/doNothing';
 import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
 import type { WritableEntity } from '../../Entity';
 import type { HasEffectsContext, InclusionContext } from '../../ExecutionContext';
@@ -14,12 +15,18 @@ import { Flag, isFlagSet, setFlag } from './BitFlags';
 import type FunctionBase from './FunctionBase';
 import type { IncludeChildren } from './Node';
 
+// Only a Symbol-value query can see this marker. It describes a type, not
+// the identity of a runtime Symbol, so it must never participate in folding.
+export const KnownSymbolValue = Symbol('Known Symbol Value');
+export const SYMBOL_VALUE_QUERY: DeoptimizableEntity = { deoptimizeCache: doNothing };
+
 export const UnknownValue = Symbol('Unknown Value');
 export const UnknownTruthyValue = Symbol('Unknown Truthy Value');
 export const UnknownFalsyValue = Symbol('Unknown Falsy Value');
 
 export type LiteralValueOrUnknown =
 	| LiteralValue
+	| typeof KnownSymbolValue
 	| typeof UnknownValue
 	| typeof UnknownWellKnown
 	| typeof UnknownTruthyValue
