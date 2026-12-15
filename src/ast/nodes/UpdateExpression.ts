@@ -1,5 +1,6 @@
 import type MagicString from 'magic-string';
-import type { RenderOptions } from '../../utils/renderHelpers';
+import { BLANK } from '../../utils/blank';
+import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
 import {
 	renderSystemExportExpression,
 	renderSystemExportSequenceAfterExpression,
@@ -40,13 +41,19 @@ export default class UpdateExpression extends NodeBase {
 		this.argument.setAssignedValue(UNKNOWN_EXPRESSION);
 	}
 
-	render(code: MagicString, options: RenderOptions): void {
+	render(
+		code: MagicString,
+		options: RenderOptions,
+		{ renderedSurroundingElement }: NodeRenderOptions = BLANK
+	): void {
 		const {
 			exportNamesByVariable,
 			format,
 			snippets: { _ }
 		} = options;
-		this.argument.render(code, options);
+		this.argument.render(code, options, {
+			renderedSurroundingElement: this.prefix ? undefined : renderedSurroundingElement
+		});
 		if (format === 'system') {
 			const variable = this.argument.variable!;
 			const exportNames = exportNamesByVariable.get(variable);

@@ -32,6 +32,7 @@ export interface InclusionOptions {
 	 * statement.
 	 */
 	asSingleStatement?: boolean;
+	valueIsUnused?: boolean;
 }
 
 export class ExpressionEntity implements WritableEntity {

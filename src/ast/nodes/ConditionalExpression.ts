@@ -4,6 +4,7 @@ import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers
 import {
 	findFirstOccurrenceOutsideComment,
 	findNonWhiteSpace,
+	findRemovableWhitespaceBeforeOperator,
 	removeLineBreaks
 } from '../../utils/renderHelpers';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
@@ -15,7 +16,11 @@ import { EMPTY_PATH, SHARED_RECURSION_TRACKER, UNKNOWN_PATH } from '../utils/Pat
 import { tryCastLiteralValueToBoolean } from '../utils/tryCastLiteralValueToBoolean';
 import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
-import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
+import type {
+	ExpressionEntity,
+	InclusionOptions,
+	LiteralValueOrUnknown
+} from './shared/Expression';
 import {
 	includeInteraction,
 	UnknownFalsyValue,
@@ -169,15 +174,29 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 		return usedBranch.hasEffectsOnInteractionAtPath(path, interaction, context);
 	}
 
-	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
+	include(
+		context: InclusionContext,
+		includeChildrenRecursively: IncludeChildren,
+		inclusionOptions: InclusionOptions = BLANK
+	): void {
 		this.included = true;
 		const usedBranch = this.getUsedBranch();
+		if (
+			inclusionOptions.valueIsUnused &&
+			!includeChildrenRecursively &&
+			(usedBranch
+				? !usedBranch.shouldBeIncluded(context)
+				: !this.consequent.shouldBeIncluded(context) && !this.alternate.shouldBeIncluded(context))
+		) {
+			this.test.include(context, false, inclusionOptions);
+			return;
+		}
 		if (usedBranch === null || includeChildrenRecursively || this.test.shouldBeIncluded(context)) {
 			this.test.include(context, includeChildrenRecursively);
-			this.consequent.include(context, includeChildrenRecursively);
-			this.alternate.include(context, includeChildrenRecursively);
+			this.consequent.include(context, includeChildrenRecursively, inclusionOptions);
+			this.alternate.include(context, includeChildrenRecursively, inclusionOptions);
 		} else {
-			usedBranch.include(context, includeChildrenRecursively);
+			usedBranch.include(context, includeChildrenRecursively, inclusionOptions);
 		}
 	}
 
@@ -225,9 +244,23 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 		}: NodeRenderOptions = BLANK
 	): void {
 		if (this.test.included) {
-			this.test.render(code, options, { renderedSurroundingElement });
-			this.consequent.render(code, options);
-			this.alternate.render(code, options);
+			if (this.consequent.included || this.alternate.included) {
+				this.test.render(code, options, { renderedSurroundingElement });
+				this.consequent.render(code, options);
+				this.alternate.render(code, options);
+			} else {
+				const questionMark = findFirstOccurrenceOutsideComment(code.original, '?', this.test.end);
+				code.remove(
+					findRemovableWhitespaceBeforeOperator(code.original, this.test.end, questionMark),
+					this.end
+				);
+				this.test.render(code, options, {
+					isCalleeOfRenderedParent,
+					preventASI,
+					renderedParentType: renderedParentType || this.parent.type,
+					renderedSurroundingElement: renderedSurroundingElement || this.parent.type
+				});
+			}
 		} else {
 			const usedBranch = this.getUsedBranch();
 			const colonPos = findFirstOccurrenceOutsideComment(code.original, ':', this.consequent.end);

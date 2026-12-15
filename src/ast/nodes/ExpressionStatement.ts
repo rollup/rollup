@@ -7,6 +7,7 @@ import * as NodeType from './NodeType';
 import {
 	doNotDeoptimize,
 	type ExpressionNode,
+	type IncludeChildren,
 	onlyIncludeSelfNoDeoptimize,
 	StatementBase
 } from './shared/Node';
@@ -14,6 +15,11 @@ import {
 export default class ExpressionStatement extends StatementBase {
 	declare directive?: string;
 	declare expression: ExpressionNode;
+
+	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
+		this.included = true;
+		this.expression.include(context, includeChildrenRecursively, { valueIsUnused: true });
+	}
 
 	initialise(): void {
 		super.initialise();
