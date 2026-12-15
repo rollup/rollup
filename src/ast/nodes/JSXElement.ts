@@ -44,7 +44,7 @@ export default class JSXElement extends JSXElementBase {
 		const { mode, factory, importSource } = jsx;
 		if (mode === 'automatic') {
 			// In the case there is a key after a spread attribute, we fall back to
-			// classic mode, see https://github.com/facebook/react/issues/20031#issuecomment-710346866
+			// classic mode, see https://github.com/react/react/issues/20031#issuecomment-710346866
 			// for reasoning.
 			let hasSpread = false;
 			for (const attribute of this.openingElement.attributes) {
