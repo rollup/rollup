@@ -392,7 +392,7 @@ const knownGlobals: GlobalDescription = {
 	Object: {
 		__proto__: null,
 		[ValueProperties]: returningArguments(PURE),
-		create: PF_RETURNING_ARG_VALUES,
+		create: PF_RETURNING_ARGS,
 		// Technically those can throw in certain situations, but we ignore this as
 		// code that relies on this will hopefully wrap this in a try-catch, which
 		// deoptimizes everything anyway
@@ -403,7 +403,7 @@ const knownGlobals: GlobalDescription = {
 		getOwnPropertyDescriptors: PF_RETURNING_ARG_VALUES,
 		getOwnPropertyNames: PF,
 		getOwnPropertySymbols: PF,
-		getPrototypeOf: PF,
+		getPrototypeOf: PF_RETURNING_ARGS,
 		hasOwn: PF,
 		is: PF,
 		isExtensible: PF,

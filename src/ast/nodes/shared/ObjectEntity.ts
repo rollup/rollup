@@ -115,8 +115,8 @@ export class ObjectEntity extends ExpressionEntity {
 				property.deoptimizePath(UNKNOWN_PATH);
 			}
 		}
-		// While the prototype itself cannot be mutated, each property can
-		this.prototypeExpression?.deoptimizePath([UnknownKey, UnknownKey]);
+		// Unknown code can reach the prototype via Object.getPrototypeOf
+		this.prototypeExpression?.deoptimizePath(UNKNOWN_PATH);
 		this.deoptimizeCachedEntities();
 	}
 
