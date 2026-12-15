@@ -86,12 +86,6 @@ const PURE_RETURNING_SYMBOL: ValueDescription = {
 	returnExpression: UNKNOWN_LITERAL_SYMBOL
 };
 
-/* PURE FUNCTION RETURNING A STRING */
-const PF_RETURNING_STRING: GlobalDescription = {
-	__proto__: null,
-	[ValueProperties]: PURE_RETURNING_STRING
-};
-
 /* PURE FUNCTION RETURNING A SYMBOL */
 const PF_RETURNING_SYMBOL: GlobalDescription = {
 	__proto__: null,
@@ -517,7 +511,7 @@ const knownGlobals: GlobalDescription = {
 		__proto__: null,
 		[ValueProperties]: PURE_RETURNING_SYMBOL,
 		for: PF_RETURNING_SYMBOL,
-		keyFor: PF_RETURNING_STRING,
+		keyFor: PF,
 		prototype: O,
 		asyncDispose: getWellKnownSymbol(SymbolAsyncDispose),
 		dispose: getWellKnownSymbol(SymbolDispose),

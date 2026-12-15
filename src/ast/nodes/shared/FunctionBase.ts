@@ -19,8 +19,12 @@ import * as NodeType from '../NodeType';
 import RestElement from '../RestElement';
 import type VariableDeclarator from '../VariableDeclarator';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
-import type { ExpressionEntity, LiteralValueOrUnknown, ValueKind } from './Expression';
-import { UNKNOWN_EXPRESSION, UNKNOWN_RETURN_EXPRESSION } from './Expression';
+import type { ExpressionEntity, LiteralValueOrUnknown } from './Expression';
+import {
+	UNKNOWN_EXPRESSION,
+	UNKNOWN_RETURN_EXPRESSION,
+	UnknownNonConstructorObject
+} from './Expression';
 import {
 	doNotDeoptimize,
 	type ExpressionNode,
@@ -110,7 +114,22 @@ export default abstract class FunctionBase extends NodeBase {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
+		if (path.length === 0 && this.isNonConstructible()) {
+			return UnknownNonConstructorObject;
+		}
 		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
+	}
+
+	private isNonConstructible(): boolean {
+		if (this.type === NodeType.ArrowFunctionExpression || this.async || this.generator) {
+			return true;
+		}
+		const parent = this.parent as { kind?: string; method?: boolean; type?: string };
+		return (
+			(parent.type === NodeType.MethodDefinition && parent.kind !== 'constructor') ||
+			(parent.type === NodeType.Property &&
+				(parent.kind === 'get' || parent.kind === 'set' || !!parent.method))
+		);
 	}
 
 	getReturnExpressionWhenCalledAtPath(
@@ -136,19 +155,6 @@ export default abstract class FunctionBase extends NodeBase {
 			return UNKNOWN_RETURN_EXPRESSION;
 		}
 		return [this.scope.getReturnExpression(), false];
-	}
-
-	getValueKindAtPath(
-		path: ObjectPath,
-		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
-	): ValueKind {
-		if (path.length > 0) {
-			return this.getObjectEntity().getValueKindAtPath(path, recursionTracker, origin);
-		}
-		return this.type === NodeType.ArrowFunctionExpression || this.async || this.generator
-			? 'object'
-			: 'constructor';
 	}
 
 	hasEffectsOnInteractionAtPath(

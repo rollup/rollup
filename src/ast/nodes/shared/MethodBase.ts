@@ -1,3 +1,4 @@
+import type { NormalizedTreeshakingOptions } from '../../../rollup/types';
 import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
@@ -14,16 +15,16 @@ import {
 	SHARED_RECURSION_TRACKER,
 	UNKNOWN_PATH
 } from '../../utils/PathTracker';
+import { computedKeyHasConversionSideEffects } from '../../utils/computedKeySideEffects';
 import type PrivateIdentifier from '../PrivateIdentifier';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
 import {
 	type ExpressionEntity,
 	type LiteralValueOrUnknown,
-	UNKNOWN_RETURN_EXPRESSION,
-	type ValueKind
+	UNKNOWN_RETURN_EXPRESSION
 } from './Expression';
 import type FunctionBase from './FunctionBase';
-import { doNotDeoptimize, type ExpressionNode, NodeBase } from './Node';
+import { type ExpressionNode, NodeBase } from './Node';
 import type { DeclarationPatternNode } from './Pattern';
 
 export default class MethodBase extends NodeBase implements DeoptimizableEntity {
@@ -122,29 +123,32 @@ export default class MethodBase extends NodeBase implements DeoptimizableEntity 
 		);
 	}
 
-	getValueKindAtPath(
-		path: ObjectPath,
-		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
-	): ValueKind {
-		return this.getAccessedValue()[0].getValueKindAtPath(path, recursionTracker, origin);
-	}
-
-	includeNode(context: InclusionContext): void {
-		this.included = true;
+	applyDeoptimizations(): void {
+		this.deoptimized = true;
 		if (this.computed) {
-			this.key.includePath(UNKNOWN_PATH, context);
+			this.key.deoptimizePath(UNKNOWN_PATH);
 		}
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
+		if (!this.deoptimized) this.applyDeoptimizations();
 		return (
 			this.key.hasEffects(context) ||
 			(this.computed &&
-				['constructor', 'object'].includes(
-					this.key.getValueKindAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
+				computedKeyHasConversionSideEffects(
+					this.key,
+					(this.scope.context.options.treeshake as NormalizedTreeshakingOptions)
+						.propertyReadSideEffects
 				))
 		);
+	}
+
+	includeNode(context: InclusionContext): void {
+		this.included = true;
+		if (!this.deoptimized) this.applyDeoptimizations();
+		if (this.computed) {
+			this.key.includePath(UNKNOWN_PATH, context);
+		}
 	}
 
 	hasEffectsOnInteractionAtPath(
@@ -195,5 +199,3 @@ export default class MethodBase extends NodeBase implements DeoptimizableEntity 
 		return this.accessedValue;
 	}
 }
-
-MethodBase.prototype.applyDeoptimizations = doNotDeoptimize;

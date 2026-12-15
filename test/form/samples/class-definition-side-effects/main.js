@@ -18,6 +18,8 @@ class ExtendsRegExp extends /regex/ {}
 
 class ExtendsTemplate extends `template` {}
 
+class ExtendsTemplateWithExpression extends `a${'b'}` {}
+
 class ExtendsSequence extends (0, 42) {}
 
 class ExtendsNewObject extends new Object() {}
@@ -186,5 +188,33 @@ class ExtendsNewNumberValue extends new Number(42).valueOf() {}
 
 const newBoolean = new Boolean(true);
 class ExtendsNewBooleanValue extends newBoolean.valueOf() {}
+
+class ExtendsBigInt extends 1n {}
+
+class ExtendsNamespace extends namespace {}
+
+const objectWithMethod = {
+	method() {}
+};
+class ExtendsObjectMethod extends objectWithMethod.method {}
+
+const objectWithGetter = {
+	get value() {
+		return 42;
+	}
+};
+class ExtendsGetterValue extends objectWithGetter.value {}
+
+function returnsClass() {
+	return class {};
+}
+class ExtendsNewReturningClass extends new returnsClass() {}
+
+const unknownKey = globalThis.unknownKey;
+class ComputedUnknownKey {
+	[unknownKey]() {}
+}
+
+const objectWithComputedKey = { [key]: 1 };
 
 console.log('retained');

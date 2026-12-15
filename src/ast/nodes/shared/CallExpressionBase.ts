@@ -10,8 +10,7 @@ import {
 	type LiteralValueOrUnknown,
 	UNKNOWN_EXPRESSION,
 	UNKNOWN_RETURN_EXPRESSION,
-	UnknownValue,
-	type ValueKind
+	UnknownValue
 } from './Expression';
 import { NodeBase } from './Node';
 
@@ -101,26 +100,6 @@ export default abstract class CallExpressionBase extends NodeBase implements Deo
 				return returnExpression.getLiteralValueAtPath(path, recursionTracker, origin);
 			},
 			UnknownValue
-		);
-	}
-
-	getValueKindAtPath(
-		path: ObjectPath,
-		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
-	): ValueKind {
-		const [returnExpression] = this.getReturnExpression(recursionTracker);
-		if (returnExpression === UNKNOWN_EXPRESSION) {
-			return 'unknown';
-		}
-		return recursionTracker.withTrackedEntityAtPath(
-			path,
-			returnExpression,
-			() => {
-				this.deoptimizableDependentExpressions.push(origin);
-				return returnExpression.getValueKindAtPath(path, recursionTracker, origin);
-			},
-			'unknown'
 		);
 	}
 

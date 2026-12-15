@@ -17,8 +17,9 @@ import {
 	type ExpressionEntity,
 	type LiteralValueOrUnknown,
 	UNKNOWN_RETURN_EXPRESSION,
-	UnknownValue,
-	type ValueKind
+	UnknownNonConstructorObject,
+	UnknownNonNullPrimitive,
+	UnknownValue
 } from './shared/Expression';
 import { type GenericEsTreeNode, NodeBase, onlyIncludeSelf } from './shared/Node';
 
@@ -42,28 +43,24 @@ export default class Literal<
 	deoptimizeArgumentsOnInteractionAtPath(): void {}
 
 	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+		if (path.length > 0) {
+			return UnknownValue;
+		}
+		if (typeof this.value === 'bigint') {
+			return UnknownNonNullPrimitive;
+		}
+		if (this.value instanceof RegExp) {
+			return UnknownNonConstructorObject;
+		}
 		if (
-			path.length > 0 ||
 			// unknown literals can also be null but do not start with an "n"
 			(this.value === null && this.scope.context.code.charCodeAt(this.start) !== 110) ||
-			typeof this.value === 'bigint' ||
 			// to support shims for regular expressions
 			this.scope.context.code.charCodeAt(this.start) === 47
 		) {
 			return UnknownValue;
 		}
 		return this.value;
-	}
-
-	getValueKindAtPath(path: ObjectPath): ValueKind {
-		if (path.length > 0) {
-			return 'unknown';
-		}
-		if (this.value === null) {
-			// unknown literals can also be null but do not start with an "n"
-			return this.scope.context.code.charCodeAt(this.start) === 110 ? 'null' : 'unknown';
-		}
-		return this.value instanceof RegExp ? 'object' : 'primitive';
 	}
 
 	getReturnExpressionWhenCalledAtPath(

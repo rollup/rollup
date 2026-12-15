@@ -1,12 +1,15 @@
 const namespaceNumber = 42;
 
+var namespace = /*#__PURE__*/Object.freeze({
+	__proto__: null,
+	namespaceNumber: namespaceNumber
+});
+
 class ExtendsNumber extends 42 {}
 
 class ExtendsSymbol extends Symbol('symbol') {}
 
 class ExtendsSymbolFor extends Symbol.for('symbol') {}
-
-class ExtendsSymbolKeyFor extends Symbol.keyFor(Symbol.for('symbol')) {}
 
 class ExtendsStringCall extends String(42) {}
 
@@ -18,9 +21,9 @@ class ExtendsRegExp extends /regex/ {}
 
 class ExtendsTemplate extends `template` {}
 
-class ExtendsSequence extends (42) {}
+class ExtendsTemplateWithExpression extends `a${'b'}` {}
 
-class ExtendsNewObject extends new Object() {}
+class ExtendsSequence extends (42) {}
 
 const nonConstructor = {};
 class ExtendsObject extends nonConstructor {}
@@ -89,6 +92,8 @@ class ExtendsStaticNumber extends WithStaticMembers.number {}
 
 class ExtendsStaticEmpty extends WithStaticMembers.empty {}
 
+class ExtendsStaticMethod extends WithStaticMembers.method {}
+
 const key = {
 	toString() {
 		console.log('key');
@@ -101,10 +106,6 @@ class ComputedKey {
 
 class ComputedFieldKey {
 	[key] = 1;
-}
-
-class ComputedConstructorKey {
-	[Base]() {}
 }
 
 class ExtendsUndefined extends undefined {}
@@ -127,6 +128,8 @@ class ExtendsLogicalCallUnknown extends (unknownFunction() && 42) {}
 
 class ExtendsNewStringValue extends new String('text').valueOf() {}
 
+class ExtendsPrototype extends Base.prototype {}
+
 class ExtendsNamespaceNumber extends namespaceNumber {}
 
 class ExtendsNamespaceMissing extends undefined {}
@@ -139,5 +142,23 @@ class ExtendsNewNumberValue extends new Number(42).valueOf() {}
 
 const newBoolean = new Boolean(true);
 class ExtendsNewBooleanValue extends newBoolean.valueOf() {}
+
+class ExtendsBigInt extends 1n {}
+
+class ExtendsNamespace extends namespace {}
+
+const objectWithMethod = {
+	method() {}
+};
+class ExtendsObjectMethod extends objectWithMethod.method {}
+
+const objectWithGetter = {
+	get value() {
+		return 42;
+	}
+};
+class ExtendsGetterValue extends objectWithGetter.value {}
+
+({ [key]: 1 });
 
 console.log('retained');

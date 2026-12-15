@@ -49,8 +49,7 @@ import {
 	includeInteraction,
 	type LiteralValueOrUnknown,
 	UNKNOWN_RETURN_EXPRESSION,
-	UnknownValue,
-	type ValueKind
+	UnknownValue
 } from './shared/Expression';
 import type FunctionBase from './shared/FunctionBase';
 import type {
@@ -287,25 +286,6 @@ export default class MemberExpression
 			return this.object.getLiteralValueAtPath([propertyKey, ...path], recursionTracker, origin);
 		}
 		return UnknownValue;
-	}
-
-	getValueKindAtPath(
-		path: ObjectPath,
-		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
-	): ValueKind {
-		if (this.variable) {
-			return this.variable.getValueKindAtPath(path, recursionTracker, origin);
-		}
-		if (this.isUndefined) {
-			return path.length === 0 ? 'primitive' : 'unknown';
-		}
-		const propertyKey = this.getDynamicPropertyKey();
-		if (propertyKey !== UnknownKey && path.length < MAX_PATH_DEPTH) {
-			if (propertyKey !== this.propertyKey) this.expressionsToBeDeoptimized.push(origin);
-			return this.object.getValueKindAtPath([propertyKey, ...path], recursionTracker, origin);
-		}
-		return 'unknown';
 	}
 
 	getLiteralValueAtPathAsChainElement(

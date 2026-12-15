@@ -6,11 +6,13 @@ import {
 	NODE_INTERACTION_UNKNOWN_CALL
 } from './NodeInteractions';
 import type { LiteralValueOrBigInt } from './nodes/Literal';
-import type { LiteralValueOrUnknown, ValueKind } from './nodes/shared/Expression';
+import type { LiteralValueOrUnknown } from './nodes/shared/Expression';
 import {
 	ExpressionEntity,
 	UNKNOWN_EXPRESSION,
 	UNKNOWN_RETURN_EXPRESSION,
+	UnknownNonNullPrimitive,
+	UnknownSymbolValue,
 	UnknownValue
 } from './nodes/shared/Expression';
 import {
@@ -55,8 +57,8 @@ const returnsUnknown: RawMemberDescription = {
 
 export const UNKNOWN_LITERAL_BOOLEAN: ExpressionEntity =
 	new (class UnknownBoolean extends ExpressionEntity {
-		getValueKindAtPath(path: ObjectPath): ValueKind {
-			return path.length > 0 ? 'unknown' : 'primitive';
+		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+			return path.length > 0 ? UnknownValue : UnknownNonNullPrimitive;
 		}
 
 		getReturnExpressionWhenCalledAtPath(
@@ -92,8 +94,8 @@ const returnsBoolean: RawMemberDescription = {
 
 export const UNKNOWN_LITERAL_NUMBER: ExpressionEntity =
 	new (class UnknownNumber extends ExpressionEntity {
-		getValueKindAtPath(path: ObjectPath): ValueKind {
-			return path.length > 0 ? 'unknown' : 'primitive';
+		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+			return path.length > 0 ? UnknownValue : UnknownNonNullPrimitive;
 		}
 
 		getReturnExpressionWhenCalledAtPath(
@@ -129,8 +131,8 @@ const returnsNumber: RawMemberDescription = {
 
 export const UNKNOWN_LITERAL_STRING: ExpressionEntity =
 	new (class UnknownString extends ExpressionEntity {
-		getValueKindAtPath(path: ObjectPath): ValueKind {
-			return path.length > 0 ? 'unknown' : 'primitive';
+		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+			return path.length > 0 ? UnknownValue : UnknownNonNullPrimitive;
 		}
 
 		getReturnExpressionWhenCalledAtPath(
@@ -159,8 +161,8 @@ export const UNKNOWN_LITERAL_STRING: ExpressionEntity =
 
 export const UNKNOWN_LITERAL_SYMBOL: ExpressionEntity =
 	new (class UnknownSymbol extends ExpressionEntity {
-		getValueKindAtPath(path: ObjectPath): ValueKind {
-			return path.length > 0 ? 'unknown' : 'primitive';
+		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+			return path.length > 0 ? UnknownValue : UnknownSymbolValue;
 		}
 	})();
 

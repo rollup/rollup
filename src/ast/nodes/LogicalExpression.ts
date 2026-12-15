@@ -27,8 +27,7 @@ import {
 	type LiteralValueOrUnknown,
 	UnknownFalsyValue,
 	UnknownTruthyValue,
-	UnknownValue,
-	type ValueKind
+	UnknownValue
 } from './shared/Expression';
 import { MultiExpression } from './shared/MultiExpression';
 import {
@@ -135,32 +134,6 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 			}
 		}
 		return UnknownValue;
-	}
-
-	getValueKindAtPath(
-		path: ObjectPath,
-		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
-	): ValueKind {
-		if (origin === this) return 'unknown';
-		const usedBranch = this.getUsedBranch();
-		if (usedBranch) {
-			this.expressionsToBeDeoptimized.push(origin);
-			return usedBranch.getValueKindAtPath(path, recursionTracker, origin);
-		}
-		if (this.hasDeoptimizedCache) {
-			return 'unknown';
-		}
-		const leftKind = this.left.getValueKindAtPath(path, recursionTracker, origin);
-		if (leftKind === 'unknown') {
-			return 'unknown';
-		}
-		const rightKind = this.right.getValueKindAtPath(path, recursionTracker, origin);
-		if (leftKind !== rightKind) {
-			return 'unknown';
-		}
-		this.expressionsToBeDeoptimized.push(origin);
-		return leftKind;
 	}
 
 	getReturnExpressionWhenCalledAtPath(

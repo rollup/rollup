@@ -17,8 +17,9 @@ import type { IncludeChildren } from './Node';
 export const UnknownValue = Symbol('Unknown Value');
 export const UnknownTruthyValue = Symbol('Unknown Truthy Value');
 export const UnknownFalsyValue = Symbol('Unknown Falsy Value');
-
-export type ValueKind = 'constructor' | 'null' | 'object' | 'primitive' | 'unknown';
+export const UnknownNonNullPrimitive = Symbol('Unknown Non-Null Primitive');
+export const UnknownNonConstructorObject = Symbol('Unknown Non-Constructor Object');
+export const UnknownSymbolValue = Symbol('Unknown Symbol Value');
 
 export type LiteralValueOrUnknown =
 	| LiteralValue
@@ -26,7 +27,22 @@ export type LiteralValueOrUnknown =
 	| typeof UnknownWellKnown
 	| typeof UnknownTruthyValue
 	| typeof UnknownFalsyValue
+	| typeof UnknownNonNullPrimitive
+	| typeof UnknownNonConstructorObject
+	| typeof UnknownSymbolValue
 	| WellKnownSymbol;
+
+export const isKnownNonNullPrimitive = (value: LiteralValueOrUnknown): boolean =>
+	typeof value === 'string' ||
+	typeof value === 'number' ||
+	typeof value === 'boolean' ||
+	value === undefined ||
+	value === UnknownNonNullPrimitive ||
+	value === UnknownSymbolValue ||
+	isAnyWellKnown(value);
+
+export const isKnownNonConstructorObject = (value: LiteralValueOrUnknown): boolean =>
+	value === UnknownNonConstructorObject;
 
 export interface InclusionOptions {
 	/**
@@ -84,27 +100,6 @@ export class ExpressionEntity implements WritableEntity {
 		_origin: DeoptimizableEntity
 	): [expression: ExpressionEntity, isPure: boolean] {
 		return UNKNOWN_RETURN_EXPRESSION;
-	}
-
-	getValueKindAtPath(
-		path: ObjectPath,
-		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
-	): ValueKind {
-		const literalValue = this.getLiteralValueAtPath(path, recursionTracker, origin);
-		if (literalValue === null) {
-			return 'null';
-		}
-		if (
-			typeof literalValue === 'string' ||
-			typeof literalValue === 'number' ||
-			typeof literalValue === 'boolean' ||
-			literalValue === undefined ||
-			isAnyWellKnown(literalValue)
-		) {
-			return 'primitive';
-		}
-		return 'unknown';
 	}
 
 	hasEffectsOnInteractionAtPath(

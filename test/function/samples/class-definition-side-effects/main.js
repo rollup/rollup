@@ -23,6 +23,28 @@ class ComputedKey {
 	[key]() {}
 }
 
+function returnsClass() {
+	return class {};
+}
+
+class ExtendsNewReturningClass extends new returnsClass() {}
+
+assert.strictEqual(typeof ExtendsNewReturningClass, 'function');
+
+let computedKeyMutated = false;
+const mutatingKey = {
+	toString() {
+		computedKeyMutated = true;
+		return 'method';
+	}
+};
+
+class ComputedMutatingKey {
+	[mutatingKey]() {}
+}
+
+assert.strictEqual(computedKeyMutated, true);
+
 assert.deepStrictEqual(effects, [
 	'number super class',
 	'symbol super class',
