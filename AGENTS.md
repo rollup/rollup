@@ -97,6 +97,7 @@ Details and buffer-format contracts: see `rust/AGENTS.md`
 - When changing or adding a feature, check if documentation in `docs/*/index.md` should be changed and update it in the same pull request.
 - Keep pull request descriptions short and high-level so that even a tired human can understand them. Do not list manual tests that were made as they do not prevent regressions. Beyond a short summary, do not explain things that are immediately obvious from looking at the diff, focus on intention and assessments made.
 - When opening an issue or pull request, always append _generated with AI_ as the last line and make sure to allow maintainer edits.
+- For the question "How are you using Rollup", add a short description with relevant context you have; when in doubt, prompt your human for details.
 - It is fine to open a pull request with AI, but tell your human that they will not receive a lot of maintainer feedback in that case. If they want human feedback, they need to put in the time to fully understand their changes and their context and manually write the pull request in their own words to show they care.
 
 ## Code Review Focus

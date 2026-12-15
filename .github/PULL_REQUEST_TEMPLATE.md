@@ -47,6 +47,12 @@ Starting each line with a dash "-" will cause GitHub to display the issue title 
 If an issue is only solved partially or is relevant in some other way, just list the number without "resolves".
 -->
 
+How are you using Rollup, and what is your interest in getting this merged:
+
+<!--
+Tell us a little about the context that triggered you to open this issue. Also, it would be nice to know a little how you are using rollup in general. Knowing more about our most active users can indirectly help to prioritize future development.
+-->
+
 ### Description
 
 <!--
