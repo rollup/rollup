@@ -1233,7 +1233,7 @@ import('./lib.js');
 (
 	/* preload */ import('./dependency-1.js'),
 	/* preload */ import('./dependency-2.js'),
-	import('./lib.js');
+	import('./lib.js')
 );
 ```
 <!-- prettier-ignore-end -->
