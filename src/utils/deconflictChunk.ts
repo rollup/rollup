@@ -231,7 +231,7 @@ function deconflictTopLevelVariables(
 		module.info.safeVariableNames ||= {};
 		for (const variable of module.scope.variables.values()) {
 			if (
-				variable.included &&
+				(variable.included || variable.alwaysRendered) &&
 				// this will only happen for exports in some formats
 				!(
 					variable.renderBaseName ||

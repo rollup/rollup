@@ -855,7 +855,7 @@ pub(crate) fn swap_32_bit_fields(
 
 pub(crate) fn reverse_32_bit_words(bytes: &mut [u8]) {
   debug_assert!(bytes.len().is_multiple_of(4));
-  for word in bytes.chunks_exact_mut(4) {
+  for word in bytes.as_chunks_mut::<4>().0 {
     word.reverse();
   }
 }

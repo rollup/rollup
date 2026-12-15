@@ -1,5 +1,6 @@
 import type { Bundle as MagicStringBundle } from 'magic-string';
 import type { NormalizedOutputOptions } from '../rollup/types';
+import { escapeId } from '../utils/escapeId';
 import type { FinaliserOptions } from './index';
 import getCompleteAmdId from './shared/getCompleteAmdId';
 import { getExportBlock, getNamespaceMarkers } from './shared/getExportBlock';
@@ -62,7 +63,7 @@ export default function amd(
 
 	const completeAmdId = getCompleteAmdId(amd, id);
 	const defineParameters =
-		(completeAmdId ? `'${completeAmdId}',${_}` : ``) +
+		(completeAmdId ? `'${escapeId(completeAmdId)}',${_}` : ``) +
 		(deps.length > 0 ? `[${deps.join(`,${_}`)}],${_}` : ``);
 	const useStrict = strict ? `${_}'use strict';` : '';
 

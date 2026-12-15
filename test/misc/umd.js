@@ -215,6 +215,25 @@ for (const name of ['bundle', 'my.@nested/value.bundle'])
 			});
 	}
 
+describe('The UMD wrapper with an explicit amd.id', () => {
+	it('escapes backslashes and single quotes in the registered id', async () => {
+		let registeredId;
+		const amdExports = {};
+		const code = await getUmdCode('export const x = 42;', {
+			amd: { id: "quo\\'te" },
+			name: 'bundle'
+		});
+		const define = (id, _dependencies, factory) => {
+			registeredId = id;
+			factory(amdExports);
+		};
+		define.amd = true;
+		runTestCode(code, undefined, { define });
+		assert.equal(registeredId, "quo\\'te");
+		assert.equal(amdExports.x, 42);
+	});
+});
+
 describe('The UMD wrapper with output name as reserved keyword', () => {
 	it('Set output name as toString.value', () => {
 		getUmdCode('export const x = 42;', { name: 'toString.value' }).then(code => {

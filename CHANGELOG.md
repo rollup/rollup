@@ -1,5 +1,68 @@
 # rollup changelog
 
+## 4.71.1
+
+_2026-12-15_
+
+### Bug Fixes
+
+- Prevent accidental double-declarations from default exported unused anonymous classes with side effects (#6742)
+- Retain unary plus on BigInt as side effect (#6743)
+- Ensure AMD and SystemJS module ids are properly escaped (#6750)
+
+### Pull Requests
+
+- [#6742](https://github.com/rollup/rollup/pull/6742): Deconflict unused anonymous default classes (@sohan-bhat, @lukastaegert)
+- [#6743](https://github.com/rollup/rollup/pull/6743): Retain unary plus on BigInt literals as it throws a TypeError (@slaymed)
+- [#6747](https://github.com/rollup/rollup/pull/6747): Fix the preload output in the renderDynamicImport example (@Alind1007, @lukastaegert)
+- [#6748](https://github.com/rollup/rollup/pull/6748): docs: update moved React issue link (@seunggabi, @lukastaegert)
+- [#6750](https://github.com/rollup/rollup/pull/6750): Escape the AMD id and the SystemJS name in generated code (@lukastaegert)
+
+## 4.71.0
+
+_2026-12-13_
+
+### Features
+
+- Extend CommonJS detection for import.meta.url and file urls (#6737)
+
+### Bug Fixes
+
+- Track changes in sourcemaps when using the cache (#6721)
+- Escape characters in the current working directory when using plugin filters (#6733)
+- Ensure referenced object keys are retained in the left value of logical assignments (#6739)
+- Avoid invalid code when a simplifying a unary expression after a minus (#6740)
+
+### Pull Requests
+
+- [#6721](https://github.com/rollup/rollup/pull/6721): fix: invalidate cached module when load sourcemap changes (@ShianMike)
+- [#6733](https://github.com/rollup/rollup/pull/6733): Fix plugin hook filter patterns for glob characters in the cwd and in the browser build (@lukastaegert)
+- [#6734](https://github.com/rollup/rollup/pull/6734): Update minor/patch updates (@renovate[bot])
+- [#6735](https://github.com/rollup/rollup/pull/6735): Lock file maintenance (@renovate[bot], @lukastaegert)
+- [#6737](https://github.com/rollup/rollup/pull/6737): Resolve CommonJS import.meta.url in Node with a DOM shim (@azizu06)
+- [#6739](https://github.com/rollup/rollup/pull/6739): Keep the previous left value of logical assignments (@sohan-bhat)
+- [#6740](https://github.com/rollup/rollup/pull/6740): Insert a space when a simplified unary expression follows a minus (@slaymed)
+- [#6741](https://github.com/rollup/rollup/pull/6741): Stop counting updates in the watch test for a deleted file (@vjuux, @lukastaegert)
+
+## 4.70.2
+
+_2026-12-09_
+
+### Bug Fixes
+
+- Do not replace namespace member accesses with named imports for external namespaces that are reexported via an internal module (#6683)
+- Ensure namespace objects keep dynamic default exports dynamic (#6723)
+- Ensure the value of the export default declaration remains the value of the declaration if a reassigned variable is exported (#6726)
+- Support module ids with ":" for global values on the command line (#6728)
+
+### Pull Requests
+
+- [#6683](https://github.com/rollup/rollup/pull/6683): fix: keep external star reexports dynamic in namespace access (@BlueX888, @lukastaegert)
+- [#6723](https://github.com/rollup/rollup/pull/6723): Keep default declaration namespace exports live (@clean99)
+- [#6726](https://github.com/rollup/rollup/pull/6726): Preserve default export values read before reassignment (@anlonely, @lukastaegert)
+- [#6728](https://github.com/rollup/rollup/pull/6728): Split --globals pairs at the last colon so module ids may contain colons (@farisbasha, @lukastaegert)
+- [#6730](https://github.com/rollup/rollup/pull/6730): Document how moduleSideEffects applies to static imports (@cheezone, @lukastaegert)
+
 ## 4.70.1
 
 _2026-12-08_

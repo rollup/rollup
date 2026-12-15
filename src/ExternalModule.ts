@@ -70,14 +70,22 @@ export default class ExternalModule {
 
 	getVariableForExportName(
 		name: string,
-		{ importChain }: { importChain: string[] }
+		{ importChain, probe = false }: { importChain: string[]; probe?: boolean }
 	): [variable: ExternalVariable] {
 		const declaration = this.declarations.get(name);
-		for (const module of importChain) {
-			getOrCreate(this.importersByExportedName, name, getNewSet).add(module);
+		if (!probe) {
+			for (const module of importChain) {
+				getOrCreate(this.importersByExportedName, name, getNewSet).add(module);
+			}
+			if (declaration) {
+				declaration.probed = false;
+				return [declaration];
+			}
+		} else if (declaration) {
+			return [declaration];
 		}
-		if (declaration) return [declaration];
 		const externalVariable = new ExternalVariable(this, name);
+		externalVariable.probed = probe;
 
 		this.declarations.set(name, externalVariable);
 		this.exportedVariables.set(externalVariable, name);
@@ -98,7 +106,11 @@ export default class ExternalModule {
 		const unused = [...this.declarations]
 			.filter(
 				([name, declaration]) =>
-					name !== '*' && !declaration.included && !this.reexported && !declaration.referenced
+					name !== '*' &&
+					!declaration.included &&
+					!declaration.probed &&
+					!this.reexported &&
+					!declaration.referenced
 			)
 			.map(([name]) => name);
 

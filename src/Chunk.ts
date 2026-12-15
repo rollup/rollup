@@ -4,7 +4,7 @@ import ExportDefaultDeclaration from './ast/nodes/ExportDefaultDeclaration';
 import FunctionDeclaration from './ast/nodes/FunctionDeclaration';
 import Identifier from './ast/nodes/Identifier';
 import type ImportExpression from './ast/nodes/ImportExpression';
-import { formatsMaybeAccessDocumentCurrentScript } from './ast/nodes/MetaProperty';
+import { formatsMaybeAccessDocumentCurrentScript, IS_NODE } from './ast/nodes/MetaProperty';
 import VariableDeclaration from './ast/nodes/VariableDeclaration';
 import VariableDeclarator from './ast/nodes/VariableDeclarator';
 import type ChildScope from './ast/scopes/ChildScope';
@@ -1429,6 +1429,7 @@ export default class Chunk {
 
 		const renderOptions: RenderOptions = {
 			accessedDocumentCurrentScript: false,
+			accessedIsNode: false,
 			exportNamesByVariable,
 			format,
 			freeze,
@@ -1489,6 +1490,8 @@ export default class Chunk {
 				renderedLength
 			};
 		}
+
+		if (format === 'cjs' && !renderOptions.accessedIsNode) accessedGlobals.delete(IS_NODE);
 
 		if (hoistedSource) magicString.prepend(hoistedSource + n + n);
 

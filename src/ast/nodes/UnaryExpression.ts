@@ -12,7 +12,7 @@ import {
 } from '../utils/PathTracker';
 import { getRenderedLiteralValue } from '../utils/renderLiteralValue';
 import Identifier from './Identifier';
-import type { LiteralValue } from './Literal';
+import Literal, { type LiteralValue } from './Literal';
 import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import type { InclusionOptions } from './shared/Expression';
@@ -78,6 +78,10 @@ export default class UnaryExpression extends NodeBase {
 		if (this.operator === 'typeof' && this.argument instanceof Identifier) return false;
 		return (
 			this.argument.hasEffects(context) ||
+			// converting a BigInt to a number throws
+			(this.operator === '+' &&
+				this.argument instanceof Literal &&
+				typeof this.argument.value === 'bigint') ||
 			(this.operator === 'delete' &&
 				this.argument.hasEffectsOnInteractionAtPath(
 					EMPTY_PATH,
@@ -141,6 +145,6 @@ export default class UnaryExpression extends NodeBase {
 	}
 }
 
-const CHARACTERS_THAT_DO_NOT_REQUIRE_SPACE = /[\s([=%&*+-/<>^|,?:;]/;
+const CHARACTERS_THAT_DO_NOT_REQUIRE_SPACE = /[\s([=%&*+./<>^|,?:;]/;
 
 UnaryExpression.prototype.includeNode = onlyIncludeSelf;

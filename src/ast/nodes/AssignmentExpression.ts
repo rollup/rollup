@@ -72,7 +72,12 @@ export default class AssignmentExpression extends NodeBase {
 	): boolean {
 		return (
 			(interaction.type === INTERACTION_ASSIGNED && this.left.included) ||
-			this.right.hasEffectsOnInteractionAtPath(path, interaction, context)
+			this.right.hasEffectsOnInteractionAtPath(path, interaction, context) ||
+			!!this.getLeftIfItsValueCanBeTheResult()?.hasEffectsOnInteractionAtPath(
+				path,
+				interaction,
+				context
+			)
 		);
 	}
 
@@ -98,6 +103,15 @@ export default class AssignmentExpression extends NodeBase {
 		this.included = true;
 		if (!this.deoptimized) this.applyDeoptimizations();
 		this.right.includePath(UNKNOWN_PATH, context);
+	}
+
+	includePath(path: ObjectPath, context: InclusionContext): void {
+		if (!this.included) this.includeNode(context);
+		const left = this.getLeftIfItsValueCanBeTheResult();
+		if (left) {
+			left.includeAsAssignmentTarget(context, false, true);
+			left.includePath(path, context);
+		}
 	}
 
 	initialise(): void {
@@ -185,6 +199,13 @@ export default class AssignmentExpression extends NodeBase {
 		this.deoptimized = true;
 		this.left.deoptimizeAssignment(EMPTY_PATH, this.right);
 		this.scope.context.requestTreeshakingPass();
+	}
+
+	private getLeftIfItsValueCanBeTheResult(): (PatternNode & ExpressionNode) | null {
+		const { left, operator } = this;
+		return operator === '&&=' || operator === '||=' || operator === '??='
+			? (left as PatternNode & ExpressionNode)
+			: null;
 	}
 }
 

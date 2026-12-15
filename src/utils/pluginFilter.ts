@@ -2,6 +2,7 @@ import picomatch from 'picomatch';
 import type { StringFilter, StringOrRegExp } from '../rollup/types';
 import { ensureArray } from './ensureArray';
 import { isAbsolute, normalize, resolve } from './path';
+import process from './process';
 
 export type PluginFilter = (input: string) => boolean;
 export type TransformHookFilter = (id: string, code: string) => boolean;
@@ -11,13 +12,42 @@ interface NormalizedStringFilter {
 	exclude?: StringOrRegExp[];
 }
 
-function getMatcherString(glob: string, cwd: string) {
+const DRIVE_PREFIX_REGEX = /^[A-Za-z]:/;
+const GLOB_CHARACTERS_REGEX = /[-^$*+?.()|[\]{}]/g;
+
+function countWrittenSegments(normalizedGlob: string) {
+	let writtenSegmentCount = 0;
+	// A drive-relative pattern glues the drive to its first segment.
+	for (const segment of normalizedGlob.replace(DRIVE_PREFIX_REGEX, '').split('/')) {
+		if (segment === '..') {
+			writtenSegmentCount = Math.max(writtenSegmentCount - 1, 0);
+		} else if (segment !== '.' && segment !== '') {
+			writtenSegmentCount++;
+		}
+	}
+	return writtenSegmentCount;
+}
+
+function escapeGlobCharacters(pathSegment: string) {
+	return pathSegment.replace(GLOB_CHARACTERS_REGEX, '\\$&');
+}
+
+function getMatcherString(glob: string) {
 	if (glob.startsWith('**') || isAbsolute(glob)) {
 		return normalize(glob);
 	}
 
-	const resolved = resolve(cwd, glob);
-	return normalize(resolved);
+	const normalizedGlob = normalize(glob);
+	// Resolve against the native cwd (backslashes are valid in POSIX names),
+	// then escape after normalizing (`\` is both a glob escape and a Windows separator).
+	// Surviving pattern segments form the tail; cwd segments before them are matched literally.
+	const matcherSegments = normalize(resolve(process.cwd(), normalizedGlob)).split('/');
+	const inheritedSegmentCount = matcherSegments.length - countWrittenSegments(normalizedGlob);
+	return matcherSegments
+		.map((segment, index) =>
+			index < inheritedSegmentCount ? escapeGlobCharacters(segment) : segment
+		)
+		.join('/');
 }
 
 function patternToIdFilter(pattern: StringOrRegExp): PluginFilter {
@@ -29,9 +59,7 @@ function patternToIdFilter(pattern: StringOrRegExp): PluginFilter {
 			return result;
 		};
 	}
-	const cwd = process.cwd();
-	const glob = getMatcherString(pattern, cwd);
-	const matcher = picomatch(glob, { dot: true });
+	const matcher = picomatch(getMatcherString(pattern), { dot: true });
 	return (id: string) => {
 		const normalizedId = normalize(id);
 		return matcher(normalizedId);

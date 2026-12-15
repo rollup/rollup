@@ -145,7 +145,7 @@ Instead of a function, hooks can also be objects. In that case, the actual hook 
   }
   ```
 
-- `filter`<br> Run this plugin hook only when the specified filter returns true. This property is only available for `resolveId`, `load`, `transform`. The `code` filter is only available for `transform` hook. The `id` filter supports [picomatch patterns](https://github.com/micromatch/picomatch#globbing-features) except for `resolveId` hook.
+- `filter`<br> Run this plugin hook only when the specified filter returns true. This property is only available for `resolveId`, `load`, `transform`. The `code` filter is only available for `transform` hook. The `id` filter supports [picomatch patterns](https://github.com/micromatch/picomatch#globbing-features) except for `resolveId` hook. Relative `id` patterns for `load` and `transform` are resolved against the current working directory (`/` in the browser build), unless they start with `**`.
 
   ```ts
   type StringOrRegExp = string | RegExp;
@@ -340,7 +340,7 @@ Notifies a plugin when the watcher process will close so that all open resources
 | Type: | `(id: string, options: Options) => LoadResult` |
 | Kind: | async, first |
 | Previous: | [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport) where the loaded id was resolved. Additionally, this hook can be triggered at any time from plugin hooks by calling [`this.load`](#this-load) to preload the module corresponding to an id |
-| Next: | [`transform`](#transform) to transform the loaded file if no cache was used, or there was no cached copy with the same `code`, otherwise [`shouldTransformCachedModule`](#shouldtransformcachedmodule) |
+| Next: | [`shouldTransformCachedModule`](#shouldtransformcachedmodule) if Rollup can reuse a cached transform, otherwise [`transform`](#transform) |
 
 ```typescript
 type Options = {
@@ -670,7 +670,7 @@ In watch mode or when using the cache explicitly, the resolved imports of a cach
 | --: | :-- |
 | Type: | `ShouldTransformCachedModuleHook` |
 | Kind: | async, first |
-| Previous: | [`load`](#load) where the cached file was loaded to compare its code with the cached version |
+| Previous: | [`load`](#load) where Rollup loads the current code and sourcemap |
 | Next: | [`moduleParsed`](#moduleparsed) if no plugin returns `true`, otherwise [`transform`](#transform) |
 
 ```typescript
@@ -685,7 +685,9 @@ type ShouldTransformCachedModuleHook = (options: {
 }) => boolean | NullValue;
 ```
 
-If the Rollup cache is used (e.g. in watch mode or explicitly via the JavaScript API), Rollup will skip the [`transform`](#transform) hook of a module if after the [`load`](#transform) hook, the loaded `code` is identical to the code of the cached copy. To prevent this, discard the cached copy and instead transform a module, plugins can implement this hook and return `true`.
+If Rollup has a cached copy of a module (e.g. in watch mode or via the JavaScript API), it can reuse the transform when the loaded code matches. If a transform called [`this.getCombinedSourcemap()`](#this-getcombinedsourcemap), changes to the load sourcemap's mappings, sources, source contents, source root, or names also cause Rollup to run the transform again. Otherwise, Rollup can reuse the transform with the latest load sourcemap.
+
+Rollup calls this hook only if it can reuse the cached transform. Plugins can return `true` to discard the cached copy and run [`transform`](#transform) again.
 
 This hook can also be used to find out which modules were cached and access their cached meta information.
 
@@ -719,7 +721,7 @@ interface SourceDescription {
 
 Can be used to transform individual modules. `options.attributes` contain the import attributes that were used when this module was imported, which is determined by the first `resolveId` hook that resolved this module or the attributes present in the first import. To prevent additional parsing overhead in case e.g. this hook already used [`this.parse`](#this-parse) to generate an AST for some reason, this hook can optionally return a `{ code, ast, map }` object. The `ast` must be a standard ESTree AST with `start` and `end` properties for each node. If the transformation does not move code, you can preserve existing sourcemaps by setting `map` to `null`. Otherwise, you might need to generate the source map. See [the section on source code transformations](#source-code-transformations).
 
-Note that in watch mode or when using the cache explicitly, the result of this hook is cached when rebuilding and the hook is only triggered again for a module `id` if either the `code` of the module has changed or a file has changed that was added via `this.addWatchFile` or `this.emitFile` the last time the hook was triggered for this module.
+In watch mode or when using the cache explicitly, Rollup caches the result of this hook. Rollup can run the hook again when the loaded code changes, the load sourcemap changes as described in [`shouldTransformCachedModule`](#shouldtransformcachedmodule), or a file tracked with `this.addWatchFile` or `this.emitFile` changes.
 
 In all other cases, the [`shouldTransformCachedModule`](#shouldtransformcachedmodule) hook is triggered instead, which gives access to the cached module. Returning `true` from `shouldTransformCachedModule` will remove the module from cache and instead call `transform` again.
 
@@ -1231,7 +1233,7 @@ import('./lib.js');
 (
 	/* preload */ import('./dependency-1.js'),
 	/* preload */ import('./dependency-2.js'),
-	import('./lib.js');
+	import('./lib.js')
 );
 ```
 <!-- prettier-ignore-end -->

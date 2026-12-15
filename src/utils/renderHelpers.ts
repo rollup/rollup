@@ -8,6 +8,7 @@ import { treeshakeNode } from './treeshakeNode';
 
 export interface RenderOptions {
 	accessedDocumentCurrentScript: boolean;
+	accessedIsNode: boolean;
 	exportNamesByVariable: Map<Variable, string[]>;
 	format: InternalModuleFormat;
 	freeze: boolean;

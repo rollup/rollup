@@ -1,6 +1,7 @@
 import type { Bundle as MagicStringBundle } from 'magic-string';
 import type { ChunkDependency, ChunkExports, ModuleDeclarations } from '../Chunk';
 import type { NormalizedOutputOptions } from '../rollup/types';
+import { escapeId } from '../utils/escapeId';
 import { unescapeExportName } from '../utils/exportNames';
 import type { GenerateCodeSnippets } from '../utils/generateCodeSnippets';
 import { stringifyObjectKeyIfNeeded } from '../utils/identifierHelpers';
@@ -40,7 +41,7 @@ export default function system(
 		t,
 		snippets
 	);
-	const registeredName = name ? `'${name}',${_}` : '';
+	const registeredName = name ? `'${escapeId(name)}',${_}` : '';
 	const wrapperParameters = accessedGlobals.has('module')
 		? ['exports', 'module']
 		: hasExports

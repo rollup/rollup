@@ -58,8 +58,9 @@ export default class NamespaceVariable extends Variable {
 	) {
 		if (path.length > 1 || (path.length === 1 && interaction.type === INTERACTION_CALLED)) {
 			const key = path[0];
-			if (typeof key === 'string') {
-				this.getMemberVariable(key)?.deoptimizeArgumentsOnInteractionAtPath(
+			const memberVariable = typeof key === 'string' ? this.getMemberVariable(key) : undefined;
+			if (memberVariable) {
+				memberVariable.deoptimizeArgumentsOnInteractionAtPath(
 					interaction,
 					path.slice(1),
 					recursionTracker

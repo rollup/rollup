@@ -1,5 +1,6 @@
 import type { Bundle as MagicStringBundle } from 'magic-string';
 import type { NormalizedOutputOptions } from '../rollup/types';
+import { escapeId } from '../utils/escapeId';
 import type { GenerateCodeSnippets } from '../utils/generateCodeSnippets';
 import { error, logMissingNameOptionForUmdExport } from '../utils/logs';
 import type { FinaliserOptions } from './index';
@@ -112,7 +113,7 @@ export default function umd(
 
 	const completeAmdId = getCompleteAmdId(amd, id);
 	const amdParameters =
-		(completeAmdId ? `'${completeAmdId}',${_}` : ``) +
+		(completeAmdId ? `'${escapeId(completeAmdId)}',${_}` : ``) +
 		(amdDependencies.length > 0 ? `[${amdDependencies.join(`,${_}`)}],${_}` : ``);
 
 	const define = amd.define;

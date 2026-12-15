@@ -39,7 +39,7 @@ Details and buffer-format contracts: see `rust/AGENTS.md`
 - The browser bundle must have zero external dependencies; the build throws on any warning (browser `onwarn` in `rollup.config.ts`)
 - For browser builds, only these `src/utils/` modules are replaced by `browser/src/` shims: `fs`, `hookActions`, `path`, `performance`, `process`, `initWasm`, plus `native.js` → `browser/src/wasm.ts` (registry in `build-plugins/replace-browser-modules.ts`). New node-builtin usage in `src/utils/` needs BOTH a shim in `browser/src/` AND an entry in that list
 - `browser/src/fs.ts` must keep satisfying `RollupFsModule` — adding an fs method to the type requires adding a stub
-- Shims are minimal (e.g. `process` only implements `memoryUsage`); calling a missing method fails at browser runtime, not build time
+- Shims are minimal — calling a method a shim does not implement fails at browser runtime, not build time
 - `src/utils/relativeId.ts` imports `relative` **directly** from `../../browser/src/path` (not via `src/utils/path.ts`) so it works in both builds — normal imports go through `src/utils/path.ts`, which the browser build replaces transparently
 - `watch` is exported from `src/node-entry.ts` only — never from browser-reachable code
 
