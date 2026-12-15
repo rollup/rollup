@@ -144,6 +144,10 @@ export default defineConfig({
 						text: 'Security'
 					},
 					{
+						link: '/rollup-5-announcement/',
+						text: 'Rollup 5 Announcement'
+					},
+					{
 						link: '/migration/',
 						text: 'Migrating to Rollup 5'
 					},

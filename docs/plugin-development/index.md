@@ -8,7 +8,7 @@ title: Plugin Development
 
 ## Plugins Overview
 
-A Rollup plugin is an object with one or more of the [properties](#properties), [build hooks](#build-hooks), and [output generation hooks](#output-generation-hooks) described below, and which follows our [conventions](#conventions). A plugin should be distributed as a package which exports a function that can be called with plugin specific options and returns such an object.
+A Rollup plugin is an object with one or more of the [properties](#properties), [build hooks](#build-hooks), and [output generation hooks](#output-generation-hooks) described below, and which follows our [conventions and best practices](#conventions-and-best-practices). A plugin should be distributed as a package which exports a function that can be called with plugin specific options and returns such an object.
 
 Plugins allow you to customise Rollup's behaviour by, for example, transpiling code before bundling, or finding third-party modules in your `node_modules` folder. For an example on how to use them, see [Using plugins](../tutorial/index.md#using-plugins).
 
@@ -56,15 +56,33 @@ export default ({
 });
 ```
 
-## Conventions
+## Conventions and Best Practices
 
-- Plugins should have a clear name with `rollup-plugin-` prefix.
-- Include `rollup-plugin` keyword in `package.json`.
-- Plugins should be tested. We recommend [mocha](https://github.com/mochajs/mocha) or [ava](https://github.com/avajs/ava) which support Promises out of the box.
-- Perform all file operations through [`this.fs`](#this-fs) instead of importing `node:fs`. This keeps plugins compatible with custom and browser file systems, and Rollup can limit parallel operations via [`maxParallelFileOps`](../configuration-options/index.md#maxparallelfileops).
-- Document your plugin in English.
-- Make sure your plugin outputs correct source mappings if appropriate.
-- If your plugin uses 'virtual modules' (e.g. for helper functions), prefix the module ID with `\0`. This prevents other plugins from trying to process it, as hook `id` filters never match such ids.
+### Hook filters
+
+Use the object hook form with `filter` rather than filtering inside the hook handler, so Rollup skips invoking the hook for unmatched modules. When your plugin exposes `options.include` and `options.exclude`, pass them through the hook `filter`; see [Build Hooks](#build-hooks) for per-hook filter semantics and [Transformers](#transformers) for an example.
+
+### Module identity and virtual modules
+
+Prefix virtual module ids with `\0` so other plugins and hook `id` filters leave them untouched. When matching paths or file extensions in hooks, inspect `rawId` (and its counterparts such as `importerRawId`, `moduleRawId`, or `RenderedModule.rawId`) together with the corresponding `attributes` object rather than the composite `id`, and never construct or parse the `?attributes=` suffix by hand; see [Module identity](#module-identity).
+
+Delegate module resolution through [`this.resolve`](#this-resolve) (passing through the hook options) and feed the resulting resolution directly into [`this.load`](#this-load) instead of reimplementing resolution. If you forward a `ResolvedImport` from [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport), return `{ ...resolution, id: resolution.rawId }` so Rollup does not encode the attributes twice.
+
+### File system, watch mode, and output
+
+Perform all file operations through [`this.fs`](#this-fs) instead of importing `node:fs`. This keeps plugins compatible with custom, in-memory, and browser file systems and lets Rollup throttle parallel operations via [`maxParallelFileOps`](../configuration-options/index.md#maxparallelfileops).
+
+Call [`this.addWatchFile`](#this-addwatchfile) for every file your [`load`](#load) hook reads from disk, as Rollup does not automatically watch plugin-loaded ids. When emitting an asset that exists on disk via [`this.emitFile`](#this-emitfile), set `originalFileName` instead—that watches the file and exposes its path to other plugins. Prefer [`generateBundle`](#generatebundle) over [`writeBundle`](#writebundle) for adding or removing output files so in-memory builds work and other plugins can see the changes.
+
+### Parsing, ASTs, and code editing
+
+Return code rather than an AST from [`load`](#load) and [`transform`](#transform); returning an AST forces Rollup to serialize it into its internal binary format with significant overhead (see [Returning ASTs from Hooks](#returning-asts-from-hooks)). When you only need selected node types, prefer [`this.parseAndWalk`](#this-parseandwalk) (with `collectScopes: true` if you need scope information) so only visited nodes are materialized. When you need most or all of the AST, use [`this.parse`](#this-parse) with `{ async: true }` in async hooks and avoid synchronous parsing there. Treat `moduleInfo.ast` as lazy, read-only, and fresh on each access; see [Working with ASTs](#working-with-asts).
+
+For source edits, use Rollup's built-in code editor instead of adding `magic-string` as a dependency: request `{ codeEditor: true }` from [`this.parse`](#this-parse) or [`this.parseAndWalk`](#this-parseandwalk) when you already parse the code (which maps all node positions), or call [`this.createCodeEditor`](#this-createcodeeditor) for unparsed code. Return `map: codeEditor.generateMap()` after editing, or `map: null` if the transformation does not move code; see [Source Code Transformations](#source-code-transformations).
+
+### Logging
+
+Report warnings and diagnostic messages through [`this.warn`](#this-warn), [`this.info`](#this-info), and [`this.debug`](#this-debug) with a distinctive `pluginCode`, passing a function when constructing the log payload is expensive.
 
 ## Properties
 
@@ -2536,9 +2554,9 @@ const urlObject = import.meta.ROLLUP_FILE_URL_OBJ_referenceId;
 
 ## Transformers
 
-Transformer plugins (i.e. those that return a `transform` function for e.g. transpiling non-JS files) should support `options.include` and `options.exclude`, both of which can be a minimatch pattern or an array of minimatch patterns. If `options.include` is omitted or of zero length, files should be included by default; otherwise they should only be included if the ID matches one of the patterns. Implement this with the hook `filter` so Rollup can skip the hook entirely for unmatched modules; see [Build Hooks](#build-hooks).
+Transformer plugins (i.e. those that return a `transform` function for e.g. transpiling non-JS files) should support `options.include` and `options.exclude`, both of which can be a minimatch pattern or an array of minimatch patterns. If `options.include` is omitted or of zero length, files should be included by default; otherwise they should only be included if the ID matches one of the patterns. Implement this with the hook `filter` as described in [Hook filters](#hook-filters).
 
-The `transform` hook can also return an `ast` property, but do not do so merely because you already have an AST: Rollup must serialize it into its binary format. Return code and let Rollup parse it. See [Returning ASTs from Hooks](#returning-asts-from-hooks). Note that only the last AST in a chain of transforms will be used (and if there are transforms, any ASTs generated by the `load` hook will be discarded for the transformed modules.) Returning an AST might become fully deprecated in a future version.
+Return transformed code and a source map rather than an `ast`; see [Parsing, ASTs, and code editing](#parsing-asts-and-code-editing) and [Returning ASTs from Hooks](#returning-asts-from-hooks).
 
 ### Example Transformer
 
@@ -2572,7 +2590,7 @@ function transformCodePlugin(options = {}) {
 
 ### Source Code Transformations
 
-If a plugin transforms source code, it should generate a sourcemap automatically, unless there's a specific `sourceMap: false` option. Rollup reads the `mappings` property (or, for an index source map, its `sections`), the `names` those mappings refer to and, for the bottom-most map of a module, the `scopes` of its regular source maps; everything else is handled automatically, and the `scopes` and `ranges` of the bundle are generated from that. Do not add [magic-string](https://github.com/Rich-Harris/magic-string) as a dependency for simple edits: use the `codeEditor` returned by [`this.parse`](#this-parse) or [`this.parseAndWalk`](#this-parseandwalk) with `{ codeEditor: true }` when you parse an AST, or [`this.createCodeEditor`](#this-createcodeeditor) for code Rollup does not parse. Both are based on the magic-string version that Rollup bundles and also map the parts of the code you did not edit.
+If a plugin transforms source code, it should generate a sourcemap automatically, unless there's a specific `sourceMap: false` option. Rollup reads the `mappings` property (or, for an index source map, its `sections`), the `names` those mappings refer to and, for the bottom-most map of a module, the `scopes` of its regular source maps; everything else is handled automatically, and the `scopes` and `ranges` of the bundle are generated from that. For simple edits, use Rollup's built-in code editor (see [Parsing, ASTs, and code editing](#parsing-asts-and-code-editing)), which also maps the parts of the code you did not edit.
 
 If it doesn't make sense to generate a sourcemap, (e.g. [rollup-plugin-string](https://github.com/TrySound/rollup-plugin-string)), return an empty sourcemap:
 
@@ -2651,7 +2669,7 @@ When using TypeScript, all Rollup ASTs will be fully typed. Valid node types are
 
 ::: warning CHANGED RECOMMENDATION In contrast to previous versions of Rollup, where it was recommended to return an AST if you had already generated one to avoid double parsing, **this recommendation has been reversed**. You should now avoid returning ASTs from the [`load`](#load) and [`transform`](#transform) hooks even if you have already generated one, as Rollup must serialize the AST into its internal binary format before it can be used, which carries significant overhead. :::
 
-The [`load`](#load) and [`transform`](#transform) hooks allow you to return an `ast` property alongside the transformed code. However, **this should only be done in exceptional cases** where you need a hand-crafted AST to e.g. make Rollup consume otherwise unparseable code.
+The [`load`](#load) and [`transform`](#transform) hooks allow you to return an `ast` property alongside the transformed code. However, **this should only be done in exceptional cases** where you need a hand-crafted AST to e.g. make Rollup consume otherwise unparseable code. Note that only the last AST in a chain of transforms is used, and any AST returned by `load` is discarded once a `transform` hook transforms the module.
 
 - **Additional properties** on AST nodes that are unknown to Rollup will not be serialized and will be lost
 - **Missing properties** that Rollup expects are only acceptable if they are optional in Rollup's AST format, or if they are arrays, in which case Rollup will treat them as empty.
@@ -2737,7 +2755,6 @@ A common use case is to handle assets like JSON or stylesheets differently based
 
 ```js twoslash
 import { resolve, dirname } from 'node:path';
-import { readFile } from 'node:fs/promises';
 
 // ---cut-start---
 /** @returns {import('rollup').Plugin} */
@@ -2745,14 +2762,17 @@ import { readFile } from 'node:fs/promises';
 function customAssetsPlugin() {
 	return {
 		name: 'custom-assets',
-		resolveId(source, importer, options) {
-			if (options.attributes.type === 'json') {
-				return resolve(dirname(importer), source);
+		resolveId(source, _importer, options) {
+			if (options.attributes.type === 'json' && options.importerRawId) {
+				return resolve(dirname(options.importerRawId), source);
 			}
 		},
-		async load(id, options) {
+		async load(_id, options) {
 			if (options.attributes.type === 'json') {
-				const content = await readFile(id, 'utf-8');
+				this.addWatchFile(options.rawId);
+				const content = await this.fs.readFile(options.rawId, {
+					encoding: 'utf8'
+				});
 				return `export default ${content}`;
 			}
 			return null;

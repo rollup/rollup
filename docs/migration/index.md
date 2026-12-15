@@ -2,11 +2,11 @@
 title: Migrating to Rollup 5
 ---
 
-# {{ $frontmatter.title }}
+# <img src="/rollup-5.svg" alt="" class="heading-icon" /> {{ $frontmatter.title }}
 
 [[toc]]
 
-This guide lists all breaking changes and deprecations in Rollup 5 and explains what to do instead.
+This guide lists all breaking changes and deprecations in Rollup 5 and explains what to do instead. [Read the announcement](../rollup-5-announcement/index.md) for an overview of what is new.
 
 For a full list of all changes including features and bug fixes, see the
 
@@ -191,13 +191,13 @@ This is a list of the most important topics you may encounter when migrating fro
 
 For how to migrate from earlier versions, [see below](#migrating-to-rollup-3).
 
-## Prerequisites
+### Prerequisites
 
 Make sure you run at least Node 18.0.0 and update all your Rollup plugins to their latest versions.
 
 For larger configs, it can make sense to update to `rollup@3.29.4` first, add the [`strictDeprecations`](../configuration-options/index.md#strictdeprecations) option to your config and resolve any errors that pop up. That way you can make sure you do not rely on features that may have been removed in Rollup 4. If you have errors in your plugins, please contact the plugin author.
 
-## General Changes
+### General Changes
 
 Rollup now includes native code that is automatically installed (and removed) as an [optional npm dependency](https://docs.npmjs.com/cli/v10/configuring-npm/package-json#optionaldependencies) if your platform and architecture is supported. More precisely, Rollup has a list of `optionalDependencies`, each of which only install on a specific [`os`](https://docs.npmjs.com/cli/v10/configuring-npm/package-json#os) and [`cpu`](https://docs.npmjs.com/cli/v10/configuring-npm/package-json#cpu). If your system is not supported, you will receive an error message when starting Rollup that will tell you about your platform and architecture and gives you a list of supported ones. In that case, you can instead use `@rollup/wasm-node` as a platform-independent drop-in replacement.
 
@@ -209,11 +209,11 @@ When bundling CLI apps, Rollup will now automatically preserve shebang comments 
 
 Last, you may see some new warnings about invalid annotation positions. Rollup will now warn if it finds a [`@__PURE__`](../configuration-options/index.md#pure) or [`@__NO_SIDE_EFFECTS__`](../configuration-options/index.md#no-side-effects) comment that it cannot interpret as it is in an invalid location. These warnings are meant to help debugging. To silence them, the [`--filter-logs`](../command-line-interface/index.md#filterlogs-filter) CLI option can help you.
 
-## Configuration Changes
+### Configuration Changes
 
 While some options that were already deprecated in Rollup 3 have been removed, the only major change here is that we no longer have the `acorn` and `acornInjectPlugin` options available. This means, unfortunately, that you can no longer add plugins for unsupported syntax. Depending on demand, we consider supporting JSX syntax again as the SWC parser would support that.
 
-## Changes to the Plugin API
+### Changes to the Plugin API
 
 An important change is that [`this.resolve()`](../plugin-development/index.md#this-resolve) will now by default add `skipSelf: true`. That means when calling `this.resolve()` from a [`resolveId`](../plugin-development/index.md#resolveid) hook, this hook will not be called again by this or further nested `this.resolve()` calls from other plugins unless they use a different `source` or `importer`. We found that this is a reasonable default for most plugins that prevents unintended infinite loops. To get the old behaviour, you can manually add `skipSelf: false`.
 
