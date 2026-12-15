@@ -1,5 +1,23 @@
 # rollup changelog
 
+## 4.71.1
+
+_2026-12-15_
+
+### Bug Fixes
+
+- Prevent accidental double-declarations from default exported unused anonymous classes with side effects (#6742)
+- Retain unary plus on BigInt as side effect (#6743)
+- Ensure AMD and SystemJS module ids are properly escaped (#6750)
+
+### Pull Requests
+
+- [#6742](https://github.com/rollup/rollup/pull/6742): Deconflict unused anonymous default classes (@sohan-bhat, @lukastaegert)
+- [#6743](https://github.com/rollup/rollup/pull/6743): Retain unary plus on BigInt literals as it throws a TypeError (@slaymed)
+- [#6747](https://github.com/rollup/rollup/pull/6747): Fix the preload output in the renderDynamicImport example (@Alind1007, @lukastaegert)
+- [#6748](https://github.com/rollup/rollup/pull/6748): docs: update moved React issue link (@seunggabi, @lukastaegert)
+- [#6750](https://github.com/rollup/rollup/pull/6750): Escape the AMD id and the SystemJS name in generated code (@lukastaegert)
+
 ## 4.71.0
 
 _2026-12-13_
