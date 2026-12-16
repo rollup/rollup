@@ -44,7 +44,7 @@
 
 ## Lifecycle Errors
 
-- On build failure, `buildEnd(err)` runs first, then `closeBundle(err)` receives the error; if `buildEnd` itself throws, a compound error is passed to `closeBundle`. `catchUnfinishedHookActions` surfaces unresolved plugin promises so a bad exit never happens silently — preserve this ordering
+- On build failure, `buildEnd(err)` runs first, then `closeBundle(err)` receives the error; if `buildEnd` itself throws, a compound error is passed to `closeBundle`. A failed `generate`/`write` is remembered as well and passed to `closeBundle` by `bundle.close()`, which swallows errors from `closeBundle` in that case so the earlier error is never replaced. `catchUnfinishedHookActions` surfaces unresolved plugin promises so a bad exit never happens silently — preserve this ordering
 
 ## Watch Mode
 
