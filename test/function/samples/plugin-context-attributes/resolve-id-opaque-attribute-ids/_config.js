@@ -5,13 +5,17 @@ const opaqueIds = [
 	`opaque-unsorted?attributes=${encodeURIComponent('{"b":"x","a":"y"}')}`,
 	`opaque-array?attributes=${encodeURIComponent('["type"]')}`,
 	`opaque-non-terminal?attributes=${encodeURIComponent('{"type":"custom"}')}&foo=bar`,
-	`opaque-empty?attributes=${encodeURIComponent('{}')}`
+	`opaque-empty?attributes=${encodeURIComponent('{}')}`,
+	'opaque-null?attributes=null',
+	'opaque-malformed?attributes=%7B',
+	'opaque-bad-encoding?attributes=%'
 ];
 const opaqueIdBySource = new Map(opaqueIds.map((id, index) => [`opaque-${index}`, id]));
 const loadedIds = new Set();
 
 module.exports = defineTest({
-	description: 'treats non-canonical or non-string attribute suffixes in resolved ids as opaque',
+	description:
+		'treats non-canonical, non-string or unparsable attribute suffixes in resolved ids as opaque',
 	options: {
 		plugins: [
 			{

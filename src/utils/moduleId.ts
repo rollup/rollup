@@ -63,6 +63,9 @@ export function normalizeModuleIdAndAttributes(
 }
 
 export function normalizeResolveIdObject<T extends PartialResolvedId>(resolveIdResult: T): T {
+	if (typeof resolveIdResult.id !== 'string' || !resolveIdResult.id.includes('attributes=')) {
+		return resolveIdResult;
+	}
 	const { attributes, rawId } = normalizeModuleIdAndAttributes(
 		resolveIdResult.id,
 		resolveIdResult.attributes
@@ -77,6 +80,9 @@ export function normalizeResolveIdResult(
 	resolveIdResult: string | false | PartialResolvedId
 ): string | false | PartialResolvedId {
 	if (typeof resolveIdResult === 'string') {
+		if (!resolveIdResult.includes('attributes=')) {
+			return resolveIdResult;
+		}
 		const { attributes, rawId } = normalizeModuleIdToObject(resolveIdResult);
 		return attributes ? { attributes, id: rawId } : rawId;
 	}
@@ -111,7 +117,7 @@ function getRawIdAndAttributes(id: string): Omit<NormalizedModuleId, 'id'> {
 	return { rawId: id };
 }
 
-function isAttributesRecord(attributes: unknown): attributes is Record<string, string> {
+export function isAttributesRecord(attributes: unknown): attributes is Record<string, string> {
 	return (
 		typeof attributes === 'object' &&
 		attributes !== null &&
