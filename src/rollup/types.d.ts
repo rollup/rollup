@@ -599,12 +599,12 @@ export type ResolvedIdMap = Record<string, ResolvedImport>;
 
 export interface PartialResolvedId extends Partial<PartialNull<ModuleOptions>> {
 	/**
-	 * Import attributes for the resolved module. For a plain `id`, omitting this uses the import attributes and an empty object clears them. For a composite `id`, omitting this uses the encoded attributes, while provided attributes must match them.
+	 * Import attributes for the resolved module. For a plain `id`, defaults to the import attributes; pass an empty object to clear them. For a composite `id`, provided attributes must match the encoded attributes.
 	 */
 	attributes?: Record<string, string>;
 	external?: boolean | 'absolute' | 'relative' | undefined;
 	/**
-	 * The resolved module id. This can be a composite id like `moduleInfo.id`; Rollup extracts the raw id and attributes from it and ignores any separate `rawId` property.
+	 * The resolved module id. Composite ids like `moduleInfo.id` are normalized to their raw id and attributes; any `rawId` property is ignored.
 	 */
 	id: string;
 	resolvedBy?: string | undefined;

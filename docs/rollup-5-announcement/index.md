@@ -12,7 +12,7 @@ We did everything we could to ensure that most setups will "just work" after the
 
 However, at one point someone decided that it would be so much cooler if you could use _different_ attributes for the _same_ module. And apparently this person was so persuasive that the whole specification was reworked, even [renamed](https://github.com/tc39/proposal-import-attributes). But this did not answer at all [the question](https://github.com/rollup/rollup/issues/5694) of how a bundler with a big plugin ecosystem behind it should actually handle it without alienating everyone.
 
-In the end, our solution was for the vast majority of builds that do not use import attributes to not change anything at all, neither in config nor in plugins. But if an import _does_ use attributes, there is now a `rawId`, which is usually the filename, and a unique `id`, which has something like `?attributes=%7B%22type%22%3A%22json%22%7D` appended to it. To avoid collisions with existing setups as much as possible, this is only recognized as import attributes if it is the last part of the id and if the right-hand side correctly decodes to a JSON object.
+In the end, our solution was for the vast majority of builds that do not use import attributes to not change anything at all, neither in config nor in plugins. But if an import _does_ use attributes, there is now a `rawId`, which is usually the filename, and a unique `id`, which has something like `?attributes=%7B%22type%22%3A%22json%22%7D` appended to it. To avoid collisions with existing setups as much as possible, this is only recognized as import attributes if it is the last part of the id and if the right-hand side correctly decodes to a JSON object with string values.
 
 ### This Is Nice, but Where Is the Cool Stuff?
 
