@@ -695,7 +695,7 @@ If `false` is returned for `moduleSideEffects` in the first hook that resolves a
 
 If you return a value for `attributes` for an external module, this will determine how imports of this module will be rendered when generating `"es"` output. E.g. `{id: "foo", external: true, attributes: {type: "json"}}` will cause imports of this module appear as `import "foo" with { type: "json" }`. For a plain `id`, returning `attributes` overrides the `attributes` input parameter, while omitting it uses those import attributes; pass an empty object to remove any attributes. For bundled modules, attributes are part of the module identity: importing the same resolved raw id with different attributes will create distinct modules with distinct module ids.
 
-If `id` is a composite id like `moduleInfo.id` (see [Module identity](#module-identity)) or you return a `ResolvedImport`, Rollup extracts the raw id and encoded attributes and ignores any `rawId` property on the returned object. The encoded attributes take precedence over the `attributes` input parameter; if you also return `attributes`, they must match the encoded attributes, otherwise Rollup throws a `CONFLICTING_MODULE_ATTRIBUTES` error.
+If `id` is a composite id like `moduleInfo.id` (see [Module identity](#module-identity)) or you return a `ResolvedImport`, Rollup extracts the raw id and encoded attributes and ignores any `rawId` property on the returned object. The encoded attributes take precedence over the `attributes` input parameter; if you also return `attributes`, they must match the encoded attributes, otherwise Rollup throws a `CONFLICTING_MODULE_ATTRIBUTES` error. To override the encoded attributes, return the raw id with the new attributes instead, e.g. `{ id: moduleInfo.rawId, attributes: { type: "json" } }`.
 
 See [synthetic named exports](#synthetic-named-exports) for the effect of the `syntheticNamedExports` option. If `null` is returned or the flag is omitted, then `syntheticNamedExports` will default to `false`. The `load` and `transform` hooks can override this.
 
@@ -705,7 +705,7 @@ Note that while `resolveId` will be called for each import of a module and can t
 
 ::: warning Do not use `?attributes=` in your own module ids
 
-Module ids that your plugin creates itself, e.g. for virtual modules returned from this hook, must not contain an `attributes` query parameter, as Rollup would mistake them for composite ids. See [Module identity](#module-identity) for details. :::
+Module ids that your plugin creates itself, e.g. for virtual modules returned from this hook, must not contain an `attributes` search parameter, as Rollup would mistake them for composite ids. See [Module identity](#module-identity) for details. :::
 
 When triggering this hook from a plugin via [`this.resolve`](#this-resolve), it is possible to pass a custom options object to this hook. While this object will be passed unmodified, plugins should follow the convention of adding a `custom` property with an object where the keys correspond to the names of the plugins that the options are intended for. For details see [custom resolver options](#custom-resolver-options).
 

@@ -582,7 +582,7 @@ export interface HookFilter {
 
 export interface ResolvedId extends ModuleOptions {
 	external: boolean | 'absolute';
-	/** The resolved id of the imported module without import attributes */
+	/** The resolved module id without import attributes */
 	id: string;
 	attributes: Record<string, string>;
 	resolvedBy: string;
