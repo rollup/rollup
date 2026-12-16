@@ -116,7 +116,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - The function form of the `external` option now receives the `attributes`, `importerAttributes` and `importerRawId` in a fourth argument while the function forms of `output.globals` and `output.paths` now receive the import `attributes` in an additional argument (#6266)
 - The object and function forms of `output.globals` and `output.paths` continue to use the id without import attributes (`rawId`) of external modules, so existing entries also match modules with import attributes (#6266)
 - Rollup now emits an `AMBIGUOUS_GLOBAL_NAME` warning when the object form of `output.globals` maps several import attribute variants of the same external module to a single global name as only the function form can distinguish them (#6266)
-- `this.resolve`, `this.load`, `this.getModuleInfo` and the `importer` and `implicitlyLoadedAfterOneOf` options of `this.emitFile` now also accept `{ rawId, attributes }` objects besides module ids, and `EmittedChunk` gained an `attributes` option (#6266)
+- `this.resolve`, `this.load`, `this.getModuleInfo` and the `id`, `importer` and `implicitlyLoadedAfterOneOf` options of `this.emitFile` now also accept `{ rawId, attributes }` objects besides module ids, and `EmittedChunk` gained an `attributes` option (#6266, #6756)
 - `RenderedModule` gained `rawId` and `attributes` while `PreRenderedChunk` gained `facadeModuleRawId` and `facadeModuleAttributes` (#6266)
 - Manual chunks that are only loaded via dynamic imports now behave like dynamic entries, so modules that are already loaded when the manual chunk is imported stay in the importing chunk (#6533)
 - The `CIRCULAR_CHUNK` warning now only gives manual chunk advice when a manual chunk is part of the cycle, and that advice depends on `onlyExplicitManualChunks` (#6533)
@@ -173,6 +173,7 @@ See the [migration guide](https://rollupjs.org/migration/) for upgrade instructi
 - [#6722](https://github.com/rollup/rollup/pull/6722): [v5.0] Allow this.parse to parse asynchronously (@lukastaegert)
 - [#6732](https://github.com/rollup/rollup/pull/6732): [v5.0] Add `this.createCodeEditor` for code that Rollup did not parse (@lukastaegert)
 - [#6736](https://github.com/rollup/rollup/pull/6736): [v5.0] Do not match virtual modules in plugin hook filters (@lukastaegert)
+- [#6756](https://github.com/rollup/rollup/pull/6756): [v5.0] Normalize composite module ids in resolve hooks and emitted chunks (@lukastaegert)
 
 For previous changelogs, see
 

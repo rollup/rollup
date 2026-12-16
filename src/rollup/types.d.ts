@@ -179,7 +179,7 @@ export interface EmittedAsset {
 
 export interface EmittedChunk {
 	fileName?: string | undefined;
-	id: string;
+	id: UniqueModuleId;
 	attributes?: Record<string, string>;
 	implicitlyLoadedAfterOneOf?: UniqueModuleId[] | undefined;
 	importer?: UniqueModuleId | undefined;
@@ -582,6 +582,7 @@ export interface HookFilter {
 
 export interface ResolvedId extends ModuleOptions {
 	external: boolean | 'absolute';
+	/** The resolved module id without import attributes */
 	id: string;
 	attributes: Record<string, string>;
 	resolvedBy: string;
@@ -597,8 +598,14 @@ export interface ResolvedImport extends ResolvedId {
 export type ResolvedIdMap = Record<string, ResolvedImport>;
 
 export interface PartialResolvedId extends Partial<PartialNull<ModuleOptions>> {
+	/**
+	 * Import attributes for the resolved module. For a plain `id`, defaults to the import attributes; pass an empty object to clear them. For a composite `id`, provided attributes must match the encoded attributes.
+	 */
 	attributes?: Record<string, string>;
 	external?: boolean | 'absolute' | 'relative' | undefined;
+	/**
+	 * The resolved module id. Composite ids like `moduleInfo.id` are normalized to their raw id and attributes; any `rawId` property is ignored.
+	 */
 	id: string;
 	resolvedBy?: string | undefined;
 }

@@ -1,4 +1,4 @@
-import type { UniqueModuleId } from '../rollup/types';
+import type { PartialResolvedId, UniqueModuleId } from '../rollup/types';
 import { error, logConflictingModuleAttributes } from './logs';
 
 export interface NormalizedModuleId {
@@ -62,6 +62,36 @@ export function normalizeModuleIdAndAttributes(
 	return normalizedModuleId;
 }
 
+export function normalizeResolveIdObject<T extends PartialResolvedId>(resolveIdResult: T): T {
+	if (typeof resolveIdResult.id !== 'string' || !resolveIdResult.id.includes('attributes=')) {
+		return resolveIdResult;
+	}
+	const { attributes, rawId } = normalizeModuleIdAndAttributes(
+		resolveIdResult.id,
+		resolveIdResult.attributes
+	);
+	if (rawId === resolveIdResult.id && attributes === resolveIdResult.attributes) {
+		return resolveIdResult;
+	}
+	return { ...resolveIdResult, attributes, id: rawId };
+}
+
+export function normalizeResolveIdResult(
+	resolveIdResult: string | false | PartialResolvedId
+): string | false | PartialResolvedId {
+	if (typeof resolveIdResult === 'string') {
+		if (!resolveIdResult.includes('attributes=')) {
+			return resolveIdResult;
+		}
+		const { attributes, rawId } = normalizeModuleIdToObject(resolveIdResult);
+		return attributes ? { attributes, id: rawId } : rawId;
+	}
+	if (!resolveIdResult) {
+		return resolveIdResult;
+	}
+	return normalizeResolveIdObject(resolveIdResult);
+}
+
 function getRawIdAndAttributes(id: string): Omit<NormalizedModuleId, 'id'> {
 	const attributesMarkerIndex = Math.max(
 		id.lastIndexOf('?attributes='),
@@ -72,14 +102,26 @@ function getRawIdAndAttributes(id: string): Omit<NormalizedModuleId, 'id'> {
 	}
 	try {
 		const rawId = id.slice(0, attributesMarkerIndex);
-		const attributes = JSON.parse(
+		const attributes: unknown = JSON.parse(
 			decodeURIComponent(id.slice(attributesMarkerIndex + ATTRIBUTES_MARKER_LENGTH))
 		);
-		if (generateIdByRawIdAndAttributes(rawId, attributes) === id) {
+		if (
+			isAttributesRecord(attributes) &&
+			generateIdByRawIdAndAttributes(rawId, attributes) === id
+		) {
 			return { attributes, rawId };
 		}
 	} catch {
 		// fall through to treat the id as opaque
 	}
 	return { rawId: id };
+}
+
+export function isAttributesRecord(attributes: unknown): attributes is Record<string, string> {
+	return (
+		typeof attributes === 'object' &&
+		attributes !== null &&
+		!Array.isArray(attributes) &&
+		Object.values(attributes).every(attribute => typeof attribute === 'string')
+	);
 }

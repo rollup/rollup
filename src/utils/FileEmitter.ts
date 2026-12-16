@@ -1,6 +1,7 @@
 import type Chunk from '../Chunk';
 import type Graph from '../Graph';
 import type Module from '../Module';
+import type { NormalizedEmittedChunk } from '../ModuleLoader';
 import type {
 	EmittedAsset,
 	EmittedChunk,
@@ -10,7 +11,9 @@ import type {
 	NormalizedOutputOptions,
 	OutputAsset,
 	OutputChunk,
-	PreRenderedAsset
+	PreRenderedAsset,
+	PreserveEntrySignaturesOption,
+	UniqueModuleId
 } from '../rollup/types';
 import { BuildPhase } from './buildPhase';
 import type { GetHash } from './crypto';
@@ -31,7 +34,11 @@ import {
 	logNoAssetSourceSet,
 	warnDeprecation
 } from './logs';
-import { normalizeModuleIdAndAttributes } from './moduleId';
+import {
+	generateIdByRawIdAndAttributes,
+	isAttributesRecord,
+	normalizeModuleIdAndAttributes
+} from './moduleId';
 import type { OutputBundleWithPlaceholders } from './outputBundle';
 import { FILE_PLACEHOLDER, lowercaseBundleKeys } from './outputBundle';
 import { extname } from './path';
@@ -419,33 +426,48 @@ export class FileEmitter {
 		if (this.graph.phase > BuildPhase.LOAD_AND_PARSE) {
 			return error(logInvalidRollupPhaseForChunkEmission());
 		}
-		if (typeof emittedChunk.id !== 'string') {
+		const { attributes: emittedAttributes, id: emittedId } = emittedChunk;
+		if (!isUniqueModuleId(emittedId)) {
 			return error(
 				logFailedValidation(
-					`Emitted chunks need to have a valid string id, received "${emittedChunk.id}"`
+					`Emitted chunks need to have a valid module id, received ${formatEmittedFileValue(emittedId)}`
 				)
 			);
 		}
-		const { attributes, rawId } = normalizeModuleIdAndAttributes(
-			emittedChunk.id,
-			emittedChunk.attributes as EmittedChunk['attributes']
-		);
+		if (emittedAttributes != null && !isAttributesRecord(emittedAttributes)) {
+			return error(
+				logFailedValidation(
+					`Emitted chunks need to have valid attributes, received ${formatEmittedFileValue(emittedAttributes)}`
+				)
+			);
+		}
+		const { attributes, rawId } = normalizeModuleIdAndAttributes(emittedId, emittedAttributes);
 		const consumedChunk: ConsumedChunk = {
 			fileName: emittedChunk.fileName,
 			module: null,
-			name: emittedChunk.name || emittedChunk.id,
+			name: emittedChunk.name || rawId,
 			referenceId: '',
 			type: 'chunk'
 		};
+		const normalizedEmittedChunk: NormalizedEmittedChunk = {
+			attributes,
+			fileName: emittedChunk.fileName,
+			id: rawId,
+			implicitlyLoadedAfterOneOf: emittedChunk.implicitlyLoadedAfterOneOf as
+				UniqueModuleId[] | undefined,
+			importer: emittedChunk.importer as UniqueModuleId | undefined,
+			name: emittedChunk.name,
+			preserveSignature: emittedChunk.preserveSignature as PreserveEntrySignaturesOption | undefined
+		};
 		this.graph.moduleLoader
-			.emitChunk({ ...(emittedChunk as unknown as EmittedChunk), attributes, id: rawId })
+			.emitChunk(normalizedEmittedChunk)
 			.then(module => (consumedChunk.module = module))
 			.catch(() => {
 				// Avoid unhandled Promise rejection as the error will be thrown later
 				// once module loading has finished
 			});
 
-		return this.assignReferenceId(consumedChunk, emittedChunk.id);
+		return this.assignReferenceId(consumedChunk, generateIdByRawIdAndAttributes(rawId, attributes));
 	}
 
 	private emitPrebuiltChunk(
@@ -620,6 +642,21 @@ export class FileEmitter {
 			type: 'asset'
 		} satisfies OutputAsset);
 	}
+}
+
+function isUniqueModuleId(moduleId: unknown): moduleId is UniqueModuleId {
+	if (typeof moduleId === 'string') {
+		return true;
+	}
+	if (typeof moduleId !== 'object' || moduleId === null) {
+		return false;
+	}
+	const { attributes, rawId } = moduleId as { attributes?: unknown; rawId?: unknown };
+	return typeof rawId === 'string' && (attributes == null || isAttributesRecord(attributes));
+}
+
+function formatEmittedFileValue(value: unknown): string {
+	return JSON.stringify(value) ?? String(value);
 }
 
 function makeDeprecatedAssetPropertiesNonEnumerable<T extends PreRenderedAsset | OutputAsset>(

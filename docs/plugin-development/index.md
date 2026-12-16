@@ -66,7 +66,7 @@ Use the object hook form with `filter` rather than filtering inside the hook han
 
 Prefix virtual module ids with `\0` so other plugins and hook `id` filters leave them untouched. When matching paths or file extensions in hooks, inspect `rawId` (and its counterparts such as `importerRawId`, `moduleRawId`, or `RenderedModule.rawId`) together with the corresponding `attributes` object rather than the composite `id`, and never construct or parse the `?attributes=` suffix by hand; see [Module identity](#module-identity).
 
-Delegate module resolution through [`this.resolve`](#this-resolve) (passing through the hook options) and feed the resulting resolution directly into [`this.load`](#this-load) instead of reimplementing resolution. If you forward a `ResolvedImport` from [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport), return `{ ...resolution, id: resolution.rawId }` so Rollup does not encode the attributes twice.
+Delegate module resolution through [`this.resolve`](#this-resolve) (passing through the hook options) and feed the resulting resolution directly into [`this.load`](#this-load) instead of reimplementing resolution.
 
 ### File system, watch mode, and output
 
@@ -693,7 +693,9 @@ If `false` is returned for `moduleSideEffects` in the first hook that resolves a
 
 `resolvedBy` can be explicitly declared in the returned object. It will replace the corresponding field returned by [`this.resolve`](#this-resolve).
 
-If you return a value for `attributes` for an external module, this will determine how imports of this module will be rendered when generating `"es"` output. E.g. `{id: "foo", external: true, attributes: {type: "json"}}` will cause imports of this module appear as `import "foo" with { type: "json" }`. If you do not pass a value, the value of the `attributes` input parameter will be used. Pass an empty object to remove any attributes. For bundled modules, attributes are part of the module identity: importing the same resolved raw id with different attributes will create distinct modules with distinct module ids.
+If you return a value for `attributes` for an external module, this will determine how imports of this module will be rendered when generating `"es"` output. E.g. `{id: "foo", external: true, attributes: {type: "json"}}` will cause imports of this module appear as `import "foo" with { type: "json" }`. For a plain `id`, returning `attributes` overrides the `attributes` input parameter, while omitting it uses those import attributes; pass an empty object to remove any attributes. For bundled modules, attributes are part of the module identity: importing the same resolved raw id with different attributes will create distinct modules with distinct module ids.
+
+If `id` is a composite id like `moduleInfo.id` (see [Module identity](#module-identity)) or you return a `ResolvedImport`, Rollup extracts the raw id and encoded attributes and ignores any `rawId` property on the returned object. The encoded attributes take precedence over the `attributes` input parameter; if you also return `attributes`, they must match the encoded attributes, otherwise Rollup throws a `CONFLICTING_MODULE_ATTRIBUTES` error. To override the encoded attributes, return the raw id with the new attributes instead, e.g. `{ id: moduleInfo.rawId, attributes: { type: "json" } }`.
 
 See [synthetic named exports](#synthetic-named-exports) for the effect of the `syntheticNamedExports` option. If `null` is returned or the flag is omitted, then `syntheticNamedExports` will default to `false`. The `load` and `transform` hooks can override this.
 
@@ -701,9 +703,9 @@ See [custom module meta-data](#custom-module-meta-data) for how to use the `meta
 
 Note that while `resolveId` will be called for each import of a module and can therefore resolve to the same `id` many times, `id` and `attributes` together determine which module is loaded. Values for `external`, `meta`, `moduleSideEffects` or `syntheticNamedExports` can only be set once before the module is loaded. The reason is that after this call, Rollup will continue with the [`load`](#load) and [`transform`](#transform) hooks for that module that may override these values and should take precedence if they do so.
 
-::: warning Do not use `?attributes=` in the returned id
+::: warning Do not use `?attributes=` in your own module ids
 
-Since Rollup encodes import attributes as an `attributes` query parameter, ids returned from this hook must not contain an `attributes=`, `?attributes=`, or `&attributes=` segment, as Rollup would interpret it as part of the module identity and strip it from the `rawId`. See [Module identity](#module-identity) for details. :::
+Module ids that your plugin creates itself, e.g. for virtual modules returned from this hook, must not contain an `attributes` search parameter, as Rollup would mistake them for composite ids. See [Module identity](#module-identity) for details. :::
 
 When triggering this hook from a plugin via [`this.resolve`](#this-resolve), it is possible to pass a custom options object to this hook. While this object will be passed unmodified, plugins should follow the convention of adding a `custom` property with an object where the keys correspond to the names of the plugins that the options are intended for. For details see [custom resolver options](#custom-resolver-options).
 
@@ -1506,7 +1508,7 @@ function plugin() {
 ```typescript
 interface EmittedChunk {
 	type: 'chunk';
-	id: string;
+	id: UniqueModuleId;
 	attributes?: Record<string, string>;
 	name?: string;
 	fileName?: string;
@@ -1547,7 +1549,7 @@ The generated code that replaces `import.meta.ROLLUP_FILE_URL_referenceId` can b
 - chunk file names that do not contain a hash are available as soon as chunks are created after the `renderStart` hook.
 - if a chunk file name would contain a hash, using `getFileName` in any hook before [`generateBundle`](#generatebundle) will return a name containing a placeholder instead of the actual name. If you use this file name or parts of it in a chunk you transform in [`renderChunk`](#renderchunk), Rollup will replace the placeholder with the actual hash before `generateBundle`, making sure the hash reflects the actual content of the final generated chunk including all referenced file hashes.
 
-If the `type` is _`chunk`_, then this emits a new chunk with the given module `id` as entry point. The `attributes` property is used as the entry module's import attributes. If the `id` is a composite id like `moduleInfo.id` (see [Module identity](#module-identity)), its raw id is resolved with the attributes it encodes; in that case, `attributes` must either be omitted or specify the same attributes, otherwise Rollup throws a `CONFLICTING_MODULE_ATTRIBUTES` error. To resolve it, the `id` will be passed through build hooks just like regular entry points, starting with [`resolveId`](#resolveid). If an `importer` is provided, this acts as the second parameter of `resolveId` and is important to properly resolve relative paths. The `importer` can be either a module id string or an object with `rawId` and `attributes` to identify a module that was imported with attributes. If it is not provided, paths will be resolved relative to the current working directory. If a value for `preserveSignature` is provided, this will override [`preserveEntrySignatures`](../configuration-options/index.md#preserveentrysignatures) for this particular chunk.
+If the `type` is _`chunk`_, then this emits a new chunk with the given module `id` as entry point. The `id` can be a plain module id, a composite id like `moduleInfo.id` or an object with `rawId` and `attributes` (see [Module identity](#module-identity)). The `attributes` property is used as the entry module's import attributes. If the `id` specifies attributes, i.e. it is a composite id or an object with an `attributes` property, its raw id is resolved with those attributes and the `attributes` property must either be omitted or match them, otherwise Rollup throws a `CONFLICTING_MODULE_ATTRIBUTES` error. To resolve it, the `id` will be passed through build hooks just like regular entry points, starting with [`resolveId`](#resolveid). If an `importer` is provided, this acts as the second parameter of `resolveId` and is important to properly resolve relative paths. The `importer` can be a module id string or an object with `rawId` and `attributes`. If it is not provided, paths will be resolved relative to the current working directory. If a value for `preserveSignature` is provided, this will override [`preserveEntrySignatures`](../configuration-options/index.md#preserveentrysignatures) for this particular chunk.
 
 This will not result in duplicate modules in the graph, instead if necessary, existing chunks will be split or a facade chunk with reexports will be created. Chunks with a specified `fileName` will always generate separate chunks while other emitted chunks may be deduplicated with existing chunks even if the `name` does not match. If such a chunk is not deduplicated, the [`output.chunkFileNames`](../configuration-options/index.md#output-chunkfilenames) name pattern will be used.
 
@@ -1801,7 +1803,7 @@ interface ResolvedImport extends ResolvedId {
 
 Returns additional information about the module in question. See [Working with ASTs](#working-with-asts) for important details about the `ast` property.
 
-The `id` of a `ResolvedImport` is the module id of the imported module, which also encodes its import attributes (see [Module identity](#module-identity)) and matches the entries of `importedIds` and `dynamicallyImportedIds`, while its `rawId` is the resolved id without import attributes. In contrast, the `id` of the `ResolvedId` returned by [`this.resolve`](#this-resolve) does not contain import attributes. Like the result of `this.resolve`, a `ResolvedImport` that is not external can be passed directly to [`this.load`](#this-load). If you want to return such a resolution from a [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport) hook, however, use `{ ...resolution, id: resolution.rawId }` as Rollup would otherwise encode the attributes a second time.
+The `id` of a `ResolvedImport` is the module id of the imported module, which also encodes its import attributes (see [Module identity](#module-identity)) and matches the entries of `importedIds` and `dynamicallyImportedIds`, while its `rawId` is the resolved id without import attributes. In contrast, the `id` of the `ResolvedId` returned by [`this.resolve`](#this-resolve) does not contain import attributes. Like the result of `this.resolve`, a `ResolvedImport` that is not external can be passed directly to [`this.load`](#this-load).
 
 During the build, this object represents currently available information about the module which may be inaccurate before the [`buildEnd`](#buildend) hook:
 
@@ -2731,9 +2733,11 @@ Internally, Rollup tracks three different identifiers for each module:
 
 Because the `importer` parameter may contain the `?attributes=` suffix, plugins that compare, parse, or pattern-match the importer should prefer the `importerRawId` option (which is always the id without attributes) when they need the underlying file or virtual id. Use `importerAttributes` to get the importing module's own import attributes.
 
+Default chunk names are derived from `rawId` so encoded import attributes do not become part of generated file names.
+
 ::: warning Do not use `?attributes=` in your own module ids
 
-Module ids that your plugin creates itself, e.g. for virtual modules returned from [`resolveId`](#resolveid), must not contain an `attributes` search parameter (use a different name such as `?my-plugin=...` for plugin-specific metadata), as Rollup would mistake them for composite ids. This does not apply to ids that Rollup produced, such as `moduleInfo.id`, which can be passed as they are to e.g. [`this.load`](#this-load) or [`this.emitFile`](#this-emitfile). :::
+Module ids that your plugin creates itself, e.g. for virtual modules returned from [`resolveId`](#resolveid), must not contain an `attributes` search parameter (use a different name such as `?my-plugin=...` for plugin-specific metadata), as Rollup would mistake them for composite ids. This does not apply to composite ids that Rollup produced, such as `moduleInfo.id` or a `ResolvedImport`, which can be passed as they are to e.g. [`this.load`](#this-load) or [`this.emitFile`](#this-emitfile) and returned from [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport). :::
 
 ### Accessing import attributes in plugins
 

@@ -548,7 +548,7 @@ export default class Chunk {
 				this.facadeChunkByModule.set(module, this);
 				this.strictFacade = true;
 				this.dynamicName =
-					getPredefinedChunkNameFromModule(module) ?? getDynamicAliasName(module.id);
+					getPredefinedChunkNameFromModule(module) ?? getDynamicAliasName(module.rawId);
 			} else if (
 				this.facadeModule === module &&
 				!this.strictFacade &&
@@ -1123,7 +1123,7 @@ export default class Chunk {
 		if (this.fileName) {
 			return getAliasName(this.fileName);
 		}
-		return getAliasName(this.orderedModules[this.orderedModules.length - 1].id);
+		return getAliasName(this.orderedModules[this.orderedModules.length - 1].rawId);
 	}
 
 	private getImportSpecifiers(): Map<Chunk | ExternalChunk, ImportSpecifier[]> {
@@ -1785,7 +1785,7 @@ function getRenderedVariable(variable: Variable): Variable {
 }
 
 function getChunkNameFromModule(module: Module): string {
-	return getPredefinedChunkNameFromModule(module) ?? getAliasName(module.id);
+	return getPredefinedChunkNameFromModule(module) ?? getAliasName(module.rawId);
 }
 
 function cannotBeRenderedAsExportsMember(variable: Variable): boolean {
