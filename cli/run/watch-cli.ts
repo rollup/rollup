@@ -8,6 +8,7 @@ import { onExit } from 'signal-exit';
 import * as rollup from '../../src/node-entry';
 import type { MergedRollupOptions, RollupWatcher } from '../../src/rollup/types';
 import { bold, cyan, green, underline } from '../../src/utils/colors';
+import { getWatch } from '../../src/utils/options/mergeOptions';
 import relativeId from '../../src/utils/relativeId';
 import { handleError, stderr } from '../logging';
 import { getConfigPath } from './getConfigPath';
@@ -22,6 +23,7 @@ export async function watch(command: Record<string, any>): Promise<void> {
 	process.env.ROLLUP_WATCH = 'true';
 	const isTTY = process.stderr.isTTY;
 	const silent = command.silent;
+	const logFileEvents = !silent && getWatch({}, command)?.logFileEvents;
 	let watcher: RollupWatcher;
 	let configWatcher: FSWatcher;
 	let resetScreen: (heading: string) => void;
@@ -73,6 +75,11 @@ export async function watch(command: Record<string, any>): Promise<void> {
 
 	async function start(configs: MergedRollupOptions[], warnings: BatchWarnings): Promise<void> {
 		watcher = rollup.watch(configs as any);
+		if (logFileEvents) {
+			watcher.on('change', (id, { event }) => {
+				stderr(`[${dateTime()}] ${event}: ${relativeId(id)}`);
+			});
+		}
 
 		watcher.on('event', event => {
 			switch (event.code) {
@@ -86,7 +93,7 @@ export async function watch(command: Record<string, any>): Promise<void> {
 				case 'START': {
 					if (!silent) {
 						if (!resetScreen) {
-							resetScreen = getResetScreen(configs, isTTY);
+							resetScreen = getResetScreen(configs, isTTY && !logFileEvents);
 						}
 						resetScreen(underline(`rollup v${rollup.VERSION}`));
 					}

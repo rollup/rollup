@@ -109,6 +109,7 @@ Options:
 --no-watch.clearScreen      Do not clear the screen when rebuilding
 --watch.exclude <files>     Exclude files from being watched
 --watch.include <files>     Limit watching to specified files
+--watch.logFileEvents       Log watched file changes without clearing the screen
 --watch.onBundleEnd <cmd>   Shell command to run on `"BUNDLE_END"` event
 --watch.onBundleStart <cmd> Shell command to run on `"BUNDLE_START"` event
 --watch.onEnd <cmd>         Shell command to run on `"END"` event
