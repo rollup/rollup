@@ -10,7 +10,8 @@ import type {
 	NormalizedOutputOptions,
 	OutputAsset,
 	OutputChunk,
-	PreRenderedAsset
+	PreRenderedAsset,
+	UniqueModuleId
 } from '../rollup/types';
 import { BuildPhase } from './buildPhase';
 import type { GetHash } from './crypto';
@@ -31,7 +32,7 @@ import {
 	logNoAssetSourceSet,
 	warnDeprecation
 } from './logs';
-import { normalizeModuleIdAndAttributes } from './moduleId';
+import { generateIdByRawIdAndAttributes, normalizeModuleIdAndAttributes } from './moduleId';
 import type { OutputBundleWithPlaceholders } from './outputBundle';
 import { FILE_PLACEHOLDER, lowercaseBundleKeys } from './outputBundle';
 import { extname } from './path';
@@ -419,10 +420,10 @@ export class FileEmitter {
 		if (this.graph.phase > BuildPhase.LOAD_AND_PARSE) {
 			return error(logInvalidRollupPhaseForChunkEmission());
 		}
-		if (typeof emittedChunk.id !== 'string') {
+		if (!isUniqueModuleId(emittedChunk.id)) {
 			return error(
 				logFailedValidation(
-					`Emitted chunks need to have a valid string id, received "${emittedChunk.id}"`
+					`Emitted chunks need to have a valid module id, received "${emittedChunk.id}"`
 				)
 			);
 		}
@@ -433,7 +434,7 @@ export class FileEmitter {
 		const consumedChunk: ConsumedChunk = {
 			fileName: emittedChunk.fileName,
 			module: null,
-			name: emittedChunk.name || emittedChunk.id,
+			name: emittedChunk.name || rawId,
 			referenceId: '',
 			type: 'chunk'
 		};
@@ -445,7 +446,7 @@ export class FileEmitter {
 				// once module loading has finished
 			});
 
-		return this.assignReferenceId(consumedChunk, emittedChunk.id);
+		return this.assignReferenceId(consumedChunk, generateIdByRawIdAndAttributes(rawId, attributes));
 	}
 
 	private emitPrebuiltChunk(
@@ -620,6 +621,15 @@ export class FileEmitter {
 			type: 'asset'
 		} satisfies OutputAsset);
 	}
+}
+
+function isUniqueModuleId(moduleId: unknown): moduleId is UniqueModuleId {
+	return (
+		typeof moduleId === 'string' ||
+		(typeof moduleId === 'object' &&
+			moduleId !== null &&
+			typeof (moduleId as { rawId?: unknown }).rawId === 'string')
+	);
 }
 
 function makeDeprecatedAssetPropertiesNonEnumerable<T extends PreRenderedAsset | OutputAsset>(

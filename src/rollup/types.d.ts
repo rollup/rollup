@@ -179,7 +179,7 @@ export interface EmittedAsset {
 
 export interface EmittedChunk {
 	fileName?: string | undefined;
-	id: string;
+	id: UniqueModuleId;
 	attributes?: Record<string, string>;
 	implicitlyLoadedAfterOneOf?: UniqueModuleId[] | undefined;
 	importer?: UniqueModuleId | undefined;

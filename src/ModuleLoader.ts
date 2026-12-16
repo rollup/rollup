@@ -190,7 +190,7 @@ export class ModuleLoader {
 		implicitlyLoadedAfterOneOf,
 		preserveSignature,
 		attributes
-	}: EmittedChunk): Promise<Module> {
+	}: Omit<EmittedChunk, 'id'> & { id: string }): Promise<Module> {
 		const unresolvedModule: UnresolvedModule = {
 			attributes,
 			fileName: fileName || null,

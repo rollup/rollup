@@ -1508,7 +1508,7 @@ function plugin() {
 ```typescript
 interface EmittedChunk {
 	type: 'chunk';
-	id: string;
+	id: UniqueModuleId;
 	attributes?: Record<string, string>;
 	name?: string;
 	fileName?: string;
@@ -1549,7 +1549,7 @@ The generated code that replaces `import.meta.ROLLUP_FILE_URL_referenceId` can b
 - chunk file names that do not contain a hash are available as soon as chunks are created after the `renderStart` hook.
 - if a chunk file name would contain a hash, using `getFileName` in any hook before [`generateBundle`](#generatebundle) will return a name containing a placeholder instead of the actual name. If you use this file name or parts of it in a chunk you transform in [`renderChunk`](#renderchunk), Rollup will replace the placeholder with the actual hash before `generateBundle`, making sure the hash reflects the actual content of the final generated chunk including all referenced file hashes.
 
-If the `type` is _`chunk`_, then this emits a new chunk with the given module `id` as entry point. The `attributes` property is used as the entry module's import attributes. If the `id` is a composite id like `moduleInfo.id` (see [Module identity](#module-identity)), its raw id is resolved with the attributes it encodes; in that case, `attributes` must either be omitted or specify the same attributes, otherwise Rollup throws a `CONFLICTING_MODULE_ATTRIBUTES` error. To resolve it, the `id` will be passed through build hooks just like regular entry points, starting with [`resolveId`](#resolveid). If an `importer` is provided, this acts as the second parameter of `resolveId` and is important to properly resolve relative paths. The `importer` can be either a module id string or an object with `rawId` and `attributes` to identify a module that was imported with attributes. If it is not provided, paths will be resolved relative to the current working directory. If a value for `preserveSignature` is provided, this will override [`preserveEntrySignatures`](../configuration-options/index.md#preserveentrysignatures) for this particular chunk.
+If the `type` is _`chunk`_, then this emits a new chunk with the given module `id` as entry point. The `id` can be a plain module id, a composite id like `moduleInfo.id` or an object with `rawId` and `attributes` (see [Module identity](#module-identity)). The `attributes` property is used as the entry module's import attributes. If the `id` encodes attributes, either as a composite id or in the object, its raw id is resolved with those attributes; in that case, the `attributes` property must either be omitted or specify the same attributes, otherwise Rollup throws a `CONFLICTING_MODULE_ATTRIBUTES` error. To resolve it, the `id` will be passed through build hooks just like regular entry points, starting with [`resolveId`](#resolveid). If an `importer` is provided, this acts as the second parameter of `resolveId` and is important to properly resolve relative paths. The `importer` can be either a module id string or an object with `rawId` and `attributes` to identify a module that was imported with attributes. If it is not provided, paths will be resolved relative to the current working directory. If a value for `preserveSignature` is provided, this will override [`preserveEntrySignatures`](../configuration-options/index.md#preserveentrysignatures) for this particular chunk.
 
 This will not result in duplicate modules in the graph, instead if necessary, existing chunks will be split or a facade chunk with reexports will be created. Chunks with a specified `fileName` will always generate separate chunks while other emitted chunks may be deduplicated with existing chunks even if the `name` does not match. If such a chunk is not deduplicated, the [`output.chunkFileNames`](../configuration-options/index.md#output-chunkfilenames) name pattern will be used.
 
@@ -2732,6 +2732,8 @@ Internally, Rollup tracks three different identifiers for each module:
 - **`id`**: the composite module identifier (also called composite id) Rollup uses internally, derived from `rawId` and `attributes` as described above, so importing the same `rawId` with different `attributes` yields different `id` values and thus different modules. It appears in [`moduleInfo.id`](#this-getmoduleinfo), `moduleInfo.importers` and `moduleInfo.dynamicImporters`, `importedIds` / `dynamicallyImportedIds` as well as the `id` of the entries of `importedIdResolutions` / `dynamicallyImportedIdResolutions`, `moduleIds` on the output chunk (see [`generateBundle`](#generatebundle)), and in error and warning messages. It is also what the `importer` parameter of the [`resolveId`](#resolveid) and [`resolveDynamicImport`](#resolvedynamicimport) hooks receives for modules that were themselves imported with attributes.
 
 Because the `importer` parameter may contain the `?attributes=` suffix, plugins that compare, parse, or pattern-match the importer should prefer the `importerRawId` option (which is always the id without attributes) when they need the underlying file or virtual id. Use `importerAttributes` to get the importing module's own import attributes.
+
+Default chunk names are derived from `rawId` so encoded import attributes do not become part of generated file names.
 
 ::: warning Do not use `?attributes=` in your own module ids
 
