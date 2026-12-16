@@ -13,7 +13,7 @@ module.exports = defineTest({
 	error: {
 		code: 'PLUGIN_ERROR',
 		hook: 'buildStart',
-		message: 'Emitted chunks need to have a valid module id, received "[object Object]"',
+		message: 'Emitted chunks need to have a valid module id, received {"attributes":{}}',
 		plugin: 'test-plugin',
 		pluginCode: 'VALIDATION_ERROR'
 	}

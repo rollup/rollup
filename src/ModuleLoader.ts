@@ -68,6 +68,10 @@ export interface UnresolvedModule {
 	name: string | null;
 }
 
+export interface NormalizedEmittedChunk extends Omit<EmittedChunk, 'id' | 'type'> {
+	id: string;
+}
+
 export type ModuleLoaderResolveId = (
 	source: string,
 	importer: string | undefined,
@@ -190,7 +194,7 @@ export class ModuleLoader {
 		implicitlyLoadedAfterOneOf,
 		preserveSignature,
 		attributes
-	}: Omit<EmittedChunk, 'id'> & { id: string }): Promise<Module> {
+	}: NormalizedEmittedChunk): Promise<Module> {
 		const unresolvedModule: UnresolvedModule = {
 			attributes,
 			fileName: fileName || null,
