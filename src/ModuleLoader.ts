@@ -46,7 +46,9 @@ import {
 	generateIdByRawIdAndAttributes,
 	normalizeModuleId,
 	normalizeModuleIdAndAttributes,
-	normalizeModuleIdToObject
+	normalizeModuleIdToObject,
+	normalizeResolveIdObject,
+	normalizeResolveIdResult
 } from './utils/moduleId';
 import { deserializeLazyAst } from './utils/parseAst';
 import { isAbsolute, isRelative, resolve } from './utils/path';
@@ -897,7 +899,10 @@ export class ModuleLoader {
 			}
 			return this.toResolvedImport(
 				this.getResolvedIdWithDefaults(
-					withDefaultResolvedBy(resolution as NormalizedResolveIdWithoutDefaults, resolvedBy),
+					withDefaultResolvedBy(
+						normalizeResolveIdObject(resolution as NormalizedResolveIdWithoutDefaults),
+						resolvedBy
+					),
 					attributes
 				) as ResolvedId
 			);
@@ -926,7 +931,7 @@ export class ModuleLoader {
 			return module.resolvedIds[id];
 		}
 		const normalizedResolution = this.getNormalizedResolvedIdWithoutDefaults(
-			resolution,
+			normalizeResolveIdResult(resolution),
 			importer,
 			specifier,
 			attributes,

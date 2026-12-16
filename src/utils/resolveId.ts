@@ -6,6 +6,7 @@ import type {
 	ResolveIdResult,
 	RollupFsModule
 } from '../rollup/types';
+import { normalizeResolveIdObject } from './moduleId';
 import { basename, dirname, isAbsolute, resolve } from './path';
 import type { PluginDriver } from './PluginDriver';
 import { resolveIdViaPlugins } from './resolveIdViaPlugins';
@@ -40,10 +41,10 @@ export async function resolveId(
 	if (pluginResult != null) {
 		const [resolveIdResult, plugin] = pluginResult;
 		if (typeof resolveIdResult === 'string') {
-			return { id: resolveIdResult, resolvedBy: plugin.name };
+			return normalizeResolveIdObject({ id: resolveIdResult, resolvedBy: plugin.name });
 		}
 		return typeof resolveIdResult === 'object'
-			? withDefaultResolvedBy(resolveIdResult, plugin.name)
+			? withDefaultResolvedBy(normalizeResolveIdObject(resolveIdResult), plugin.name)
 			: resolveIdResult;
 	}
 

@@ -582,6 +582,7 @@ export interface HookFilter {
 
 export interface ResolvedId extends ModuleOptions {
 	external: boolean | 'absolute';
+	/** The resolved id of the imported module without import attributes */
 	id: string;
 	attributes: Record<string, string>;
 	resolvedBy: string;
@@ -597,8 +598,14 @@ export interface ResolvedImport extends ResolvedId {
 export type ResolvedIdMap = Record<string, ResolvedImport>;
 
 export interface PartialResolvedId extends Partial<PartialNull<ModuleOptions>> {
+	/**
+	 * Import attributes for the resolved module. For a plain `id`, omitting this uses the import attributes and an empty object clears them. For a composite `id`, omitting this uses the encoded attributes, while provided attributes must match them.
+	 */
 	attributes?: Record<string, string>;
 	external?: boolean | 'absolute' | 'relative' | undefined;
+	/**
+	 * The resolved module id. This can be a composite id like `moduleInfo.id`; Rollup extracts the raw id and attributes from it and ignores any separate `rawId` property.
+	 */
 	id: string;
 	resolvedBy?: string | undefined;
 }
