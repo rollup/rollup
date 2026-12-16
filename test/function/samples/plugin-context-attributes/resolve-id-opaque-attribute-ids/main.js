@@ -15,3 +15,5 @@ assert.equal(empty, 'opaque');
 assert.equal(nullAttributes, 'opaque');
 assert.equal(malformed, 'opaque');
 assert.equal(badEncoding, 'opaque');
+
+export const loadOpaqueDynamic = () => import('opaque-dynamic').then(module => module.default);

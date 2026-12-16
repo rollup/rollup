@@ -10,7 +10,9 @@ const opaqueIds = [
 	'opaque-malformed?attributes=%7B',
 	'opaque-bad-encoding?attributes=%'
 ];
+const opaqueDynamicId = 'opaque-dynamic?attributes=%7B';
 const opaqueIdBySource = new Map(opaqueIds.map((id, index) => [`opaque-${index}`, id]));
+const expectedLoadedIds = [...opaqueIds, opaqueDynamicId];
 const loadedIds = new Set();
 
 module.exports = defineTest({
@@ -26,8 +28,13 @@ module.exports = defineTest({
 				resolveId(source) {
 					return opaqueIdBySource.get(source);
 				},
+				resolveDynamicImport(specifier) {
+					if (specifier === 'opaque-dynamic') {
+						return opaqueDynamicId;
+					}
+				},
 				load(id, { attributes, rawId }) {
-					if (opaqueIds.includes(rawId)) {
+					if (expectedLoadedIds.includes(rawId)) {
 						assert.equal(id, rawId);
 						assert.deepEqual(attributes, {});
 						loadedIds.add(rawId);
@@ -35,9 +42,12 @@ module.exports = defineTest({
 					}
 				},
 				buildEnd() {
-					assert.deepEqual([...loadedIds].sort(), [...opaqueIds].sort());
+					assert.deepEqual([...loadedIds].sort(), [...expectedLoadedIds].sort());
 				}
 			}
 		]
+	},
+	async exports(exports) {
+		assert.equal(await exports.loadOpaqueDynamic(), 'opaque');
 	}
 });
