@@ -8,7 +8,7 @@ import {
 } from '../../utils/renderHelpers';
 import { getSystemExportStatement } from '../../utils/systemJsRendering';
 import { treeshakeNode } from '../../utils/treeshakeNode';
-import type { InclusionContext } from '../ExecutionContext';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type ModuleScope from '../scopes/ModuleScope';
 import type { ObjectPath } from '../utils/PathTracker';
 import { UNKNOWN_PATH } from '../utils/PathTracker';
@@ -59,6 +59,12 @@ export default class ExportDefaultDeclaration extends NodeBase {
 		this.variable.name = this.scope.variables.get(name) ? `${name}_default` : name;
 	}
 
+	hasEffects(context: HasEffectsContext): boolean {
+		const hasEffects = this.declaration.hasEffects(context);
+		this.variable.initReached = true;
+		return hasEffects;
+	}
+
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
 		this.included = true;
 		// An anonymous default class is rendered with the name of its variable
@@ -67,6 +73,7 @@ export default class ExportDefaultDeclaration extends NodeBase {
 			this.variable.alwaysRendered = true;
 		}
 		this.declaration.include(context, includeChildrenRecursively);
+		this.variable.initReached = true;
 		if (includeChildrenRecursively) {
 			this.scope.context.includeVariableInModule(this.variable, UNKNOWN_PATH, context);
 		}

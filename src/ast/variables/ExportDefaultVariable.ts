@@ -23,7 +23,7 @@ export default class ExportDefaultVariable extends LocalVariable {
 			exportDefaultDeclaration.declaration,
 			EMPTY_PATH,
 			context,
-			'other'
+			exportDefaultDeclaration.declaration instanceof FunctionDeclaration ? 'function' : 'const'
 		);
 		const declaration = exportDefaultDeclaration.declaration;
 		if (
@@ -74,6 +74,7 @@ export default class ExportDefaultVariable extends LocalVariable {
 		return this.originalId &&
 			(this.hasId ||
 				!(
+					this.module.cycles.size > 0 ||
 					this.originalId.isPossibleTDZ() ||
 					this.originalId.variable.isReassigned ||
 					this.originalId.variable.isTargetOfAssignment ||

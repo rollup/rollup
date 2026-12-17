@@ -17,6 +17,7 @@ import GlobalVariable from '../../variables/GlobalVariable';
 import LocalVariable from '../../variables/LocalVariable';
 import type Variable from '../../variables/Variable';
 import type * as nodes from '../node-unions';
+import * as NodeType from '../NodeType';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './Expression';
 import { UNKNOWN_EXPRESSION } from './Expression';
@@ -185,7 +186,10 @@ export default class IdentifierBase extends NodeBase {
 			// We ignore modules that did not receive a treeshaking pass yet as that
 			// causes many false positives due to circular dependencies or disabled
 			// moduleSideEffects.
-			this.variable.module.hasTreeShakingPassStarted
+			(this.variable.module.hasTreeShakingPassStarted ||
+				(this.variable.module.cycles.size > 0 &&
+					this.variable.module.execIndex > this.scope.context.getModuleExecIndex() &&
+					this.variable.declarations[0]?.type === NodeType.ExportDefaultDeclaration))
 		)) {
 			return (this.isTDZAccess = false);
 		}
