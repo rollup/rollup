@@ -1,5 +1,17 @@
 # rollup changelog
 
+## 5.0.1
+
+_2026-12-17_
+
+### Bug Fixes
+
+- Remove accidentally included native artifacts from the JavaScript package (#6760)
+
+### Pull Requests
+
+- [#6760](https://github.com/rollup/rollup/pull/6760): Keep native binaries out of published packages (@lukastaegert)
+
 ## 5.0.0
 
 _2026-10-02_
