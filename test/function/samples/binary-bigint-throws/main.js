@@ -1,0 +1,17 @@
+assert.throws(() => {
+	1n + 1;
+}, TypeError);
+
+assert.throws(() => {
+	1 * 1n;
+}, TypeError);
+
+assert.throws(() => {
+	1n >>> 1n;
+}, TypeError);
+
+assert.throws(() => {
+	1n / 0n;
+}, RangeError);
+
+assert.throws(() => void (1n % 0n), RangeError);

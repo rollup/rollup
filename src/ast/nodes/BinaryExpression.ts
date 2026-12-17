@@ -19,7 +19,7 @@ import ExternalVariable from '../variables/ExternalVariable';
 import NamespaceVariable from '../variables/NamespaceVariable';
 import SyntheticNamedExportVariable from '../variables/SyntheticNamedExportVariable';
 import ExpressionStatement from './ExpressionStatement';
-import type { LiteralValue } from './Literal';
+import Literal, { type LiteralValue } from './Literal';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import {
@@ -57,6 +57,9 @@ const binaryOperators: Record<
 	instanceof: () => UnknownValue,
 	'|': (left: any, right: any) => left | right
 };
+
+// operators that convert number and BigInt operands to numeric values
+const numericOperators = new Set(['-', '*', '/', '%', '**', '&', '|', '^', '<<', '>>', '>>>', '+']);
 
 const UNASSIGNED = Symbol('Unassigned');
 
@@ -124,7 +127,25 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 		) {
 			return true;
 		}
-		return super.hasEffects(context);
+		return this.throwsOnBigIntLiterals() || super.hasEffects(context);
+	}
+
+	private throwsOnBigIntLiterals(): boolean {
+		const { left, operator, right } = this;
+		if (!(left instanceof Literal && right instanceof Literal && numericOperators.has(operator))) {
+			return false;
+		}
+		const leftType = typeof left.value;
+		const rightType = typeof right.value;
+		if (leftType === 'bigint' && rightType === 'bigint') {
+			// BigInts have no unsigned right shift and cannot be divided by zero
+			return operator === '>>>' || ((operator === '/' || operator === '%') && right.value === 0n);
+		}
+		// mixing BigInts and numbers throws a TypeError
+		return (
+			(leftType === 'bigint' && rightType === 'number') ||
+			(leftType === 'number' && rightType === 'bigint')
+		);
 	}
 
 	hasEffectsOnInteractionAtPath(path: ObjectPath, { type }: NodeInteraction): boolean {
