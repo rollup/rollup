@@ -1,5 +1,7 @@
 import { describe, it } from 'mocha';
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
 	captureConsoleLogs,
 	ENTRY_4_8_0,
@@ -75,6 +77,23 @@ describe('prepublish', () => {
 			]);
 			assert.equal(await workspace.readFileInWorkspace('CHANGELOG.md'), 'Unparseable.\n');
 		});
+	});
+
+	it('fails without publishing anything when dist contains native binaries', async () => {
+		await withWorkspace(
+			{ releases: [{ changelog: SINGLE_ENTRY_CHANGELOG, version: '4.9.1' }] },
+			async workspace => {
+				await writeFile(
+					path.join(workspace.repoPath, 'dist', 'rollup.linux-x64-gnu.node'),
+					'native binary'
+				);
+				await assert.rejects(
+					async () => importPrepublish(workspace),
+					/Refusing to publish because "dist" contains native binaries: rollup\.linux-x64-gnu\.node/
+				);
+				assert.deepEqual(await workspace.readNpmLog(), []);
+			}
+		);
 	});
 
 	it('fails without publishing anything when the changelog entry is missing for a regular release', async () => {
