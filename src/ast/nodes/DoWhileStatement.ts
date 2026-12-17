@@ -1,6 +1,8 @@
+import type MagicString from 'magic-string';
+import type { RenderOptions } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type * as nodes from './node-unions';
-import type * as NodeType from './NodeType';
+import * as NodeType from './NodeType';
 import { hasLoopBodyEffects, includeLoopBody } from './shared/loops';
 import {
 	doNotDeoptimize,
@@ -24,6 +26,16 @@ export default class DoWhileStatement extends NodeBase {
 		this.included = true;
 		this.test.include(context, includeChildrenRecursively);
 		includeLoopBody(context, this.body, includeChildrenRecursively);
+	}
+
+	render(code: MagicString, options: RenderOptions): void {
+		super.render(code, options);
+		if (
+			this.body.type === NodeType.ExpressionStatement &&
+			this.body.start === this.start + 2 /* 'do'.length */
+		) {
+			code.prependLeft(this.body.start, ' ');
+		}
 	}
 }
 
