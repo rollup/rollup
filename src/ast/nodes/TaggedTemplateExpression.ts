@@ -53,9 +53,8 @@ export default class TaggedTemplateExpression extends CallExpressionBase {
 		}
 	}
 
-	initialise(): void {
-		super.initialise();
-		this.args = [UNKNOWN_EXPRESSION, ...this.quasi.expressions];
+	bind(): void {
+		super.bind();
 		this.interaction = {
 			args: [
 				this.tag instanceof MemberExpression && !this.tag.variable ? this.tag.object : null,
@@ -64,6 +63,11 @@ export default class TaggedTemplateExpression extends CallExpressionBase {
 			type: INTERACTION_CALLED,
 			withNew: false
 		};
+	}
+
+	initialise(): void {
+		super.initialise();
+		this.args = [UNKNOWN_EXPRESSION, ...this.quasi.expressions];
 	}
 
 	render(code: MagicString, options: RenderOptions): void {
