@@ -2248,7 +2248,7 @@ The editor is the same as the one returned by [`this.parse`](#this-parse) with `
 Unknown node type "InvalidType" when calling "parseAndWalk".
 ```
 
-Valid node types are any [ESTree-compatible](https://github.com/estree/estree) AST node types known to Rollup. A full list of supported type names can be found at [src/ast/nodeTypeStrings.ts](https://github.com/rollup/rollup/blob/main/src/ast/nodeTypeStrings.ts). See also [Working with ASTs](#working-with-asts) for details about the AST structure.
+Valid node types are any [ESTree-compatible](https://github.com/estree/estree) AST node types known to Rollup. A full list of supported type names can be found at [src/ast/nodeTypeStrings.ts](https://github.com/rollup/rollup/blob/master/src/ast/nodeTypeStrings.ts). See also [Working with ASTs](#working-with-asts) for details about the AST structure.
 
 #### Scope collection
 
@@ -2665,7 +2665,7 @@ function examplePlugin() {
 
 ### Known AST nodes and TypeScript support
 
-When using TypeScript, all Rollup ASTs will be fully typed. Valid node types are any [ESTree-compatible](https://github.com/estree/estree) AST node types known to Rollup. Lazy ASTs are typed as `ast.LazyNode<T>`, and `ast.ParentOf<T>` is the union of node types that can contain a `T`. Each node type also has a named lazy interface such as `ast.LazyIdentifier`, which is what emitted declaration files refer to. See [src/rollup/ast-types.d.ts](https://github.com/rollup/rollup/blob/main/src/rollup/ast-types.d.ts) for a full list of all node types and interfaces currently supported by Rollup.
+When using TypeScript, all Rollup ASTs will be fully typed. Valid node types are any [ESTree-compatible](https://github.com/estree/estree) AST node types known to Rollup. Lazy ASTs are typed as `ast.LazyNode<T>`, and `ast.ParentOf<T>` is the union of node types that can contain a `T`. Each node type also has a named lazy interface such as `ast.LazyIdentifier`, which is what emitted declaration files refer to. See [src/rollup/ast-types.d.ts](https://github.com/rollup/rollup/blob/master/src/rollup/ast-types.d.ts) for a full list of all node types and interfaces currently supported by Rollup.
 
 ### Returning ASTs from Hooks
 
