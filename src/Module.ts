@@ -641,6 +641,10 @@ export default class Module {
 		return (this.exportNamesByVariable = exportNamesByVariable);
 	}
 
+	getFirstStatementStart(): number | undefined {
+		return this.ast!.body[0]?.start;
+	}
+
 	getRenderedExports(): { removedExports: string[]; renderedExports: string[] } {
 		// only direct exports are counted here, not reexports at all
 		const renderedExports: string[] = [];
