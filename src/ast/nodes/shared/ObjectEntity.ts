@@ -98,11 +98,17 @@ export class ObjectEntity extends ExpressionEntity {
 	}
 
 	deoptimizeAllProperties(noAccessors?: boolean): void {
-		const isDeoptimized = this.hasLostTrack || this.hasUnknownDeoptimizedProperty;
+		const hadLostTrack = this.hasLostTrack;
+		const isDeoptimized = hadLostTrack || this.hasUnknownDeoptimizedProperty;
 		if (noAccessors) {
 			this.hasUnknownDeoptimizedProperty = true;
 		} else {
 			this.hasLostTrack = true;
+			if (!hadLostTrack) {
+				// Unknown code can reach the prototype via Object.getPrototypeOf. This
+				// also runs if a deoptimization without accessors happened before.
+				this.prototypeExpression?.deoptimizePath(UNKNOWN_PATH);
+			}
 		}
 		if (isDeoptimized) {
 			return;
@@ -115,8 +121,10 @@ export class ObjectEntity extends ExpressionEntity {
 				property.deoptimizePath(UNKNOWN_PATH);
 			}
 		}
-		// Unknown code can reach the prototype via Object.getPrototypeOf
-		this.prototypeExpression?.deoptimizePath(UNKNOWN_PATH);
+		if (noAccessors) {
+			// While the prototype itself cannot be mutated, each property can
+			this.prototypeExpression?.deoptimizePath([UnknownKey, UnknownKey]);
+		}
 		this.deoptimizeCachedEntities();
 	}
 
