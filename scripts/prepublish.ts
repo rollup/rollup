@@ -14,6 +14,8 @@ chdir(fileURLToPath(new URL('..', import.meta.url)));
 
 const BUILD_ONLY_OPTIONAL_DEPENDENCY = '@napi-rs/lzma-linux-x64-gnu';
 
+await verifyDistributionHasNoNativeBinaries();
+
 const version = await getCurrentCommitMessage();
 const matched = /^\d+\.\d+\.\d+(-\d+)?$/.exec(version);
 
@@ -62,6 +64,15 @@ async function copyLicenseFileToPlatformPackages() {
 			.filter(entry => entry.isDirectory())
 			.map(entry => cp('LICENSE.md', path.join('npm', entry.name, 'LICENSE.md')))
 	);
+}
+
+async function verifyDistributionHasNoNativeBinaries(): Promise<void> {
+	const nativeBinaries = (await readdir('dist')).filter(file => file.endsWith('.node'));
+	if (nativeBinaries.length > 0) {
+		throw new Error(
+			`Refusing to publish because "dist" contains native binaries: ${nativeBinaries.join(', ')}`
+		);
+	}
 }
 
 async function verifyChangelogEntry(version: string): Promise<void> {
