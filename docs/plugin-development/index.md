@@ -770,6 +770,16 @@ interface SourceDescription {
 
 Can be used to transform individual modules. `options.rawId` is the resolved id, while `options.attributes` contains the import attributes for this module. Together, `rawId` and `attributes` determine the unique module id that is passed as the second parameter to this hook.
 
+In TypeScript, annotate the plugin object with `Plugin` to type an async hook. If you define the `transform` function separately, use `NonNullable<Plugin['transform']>`. The `TransformHook` type does not accept promise returns.
+
+```typescript
+import type { Plugin } from 'rollup';
+
+const transform: NonNullable<Plugin['transform']> = async code => code;
+
+export default { name: 'example', transform } satisfies Plugin;
+```
+
 ::: warning CHANGED RECOMMENDATION In contrast to previous versions of Rollup, **it is no longer recommended to return an AST** from this hook even if you have already generated one. Rollup needs to convert the AST into its internal binary format before it can be used. This carries a significant performance cost. Instead, you should only return the code and let Rollup handle parsing internally. :::
 
 While this hook can optionally return an `ast` property, this should only be done in exceptional cases where you need a hand-crafted AST. Note also that it will only be considered if there are no other `transform` hooks changing the code afterward. An `ast` must be a standard ESTree AST with `start` and `end` properties for each node. See [Working with ASTs](#working-with-asts) for important details about returning ASTs.
