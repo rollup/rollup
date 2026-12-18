@@ -635,11 +635,13 @@ jobs:
           cp -R artifacts/bindings-wasm/wasm .
           mkdir -p npm/${{ matrix.settings.package }}
           cp artifacts/bindings-${{ matrix.settings.target }}/*.node npm/${{ matrix.settings.package }}/
-          npm run build:cjs
           if [ "${{ matrix.node }}" = "24" ]; then
+            npm run build:cjs
             cp artifacts/bindings-${{ matrix.settings.target }}/*.node dist/
             npm run build:bootstrap
             rm -f dist/*.node
+          else
+            npm run build:js:node
           fi
       - name: Test install
         shell: bash
