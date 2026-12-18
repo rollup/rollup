@@ -242,11 +242,15 @@ jobs:
         if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
         with:
           msystem: ${{ matrix.settings.msystem }}
-          install: mingw-w64-${{ matrix.settings.toolchain }}-gcc mingw-w64-${{ matrix.settings.toolchain }}-nodejs
+          install: mingw-w64-${{ matrix.settings.toolchain }}-gcc
           update: false
           cache: false
           path-type: inherit
           release: false
+      - name: Install MSYS2 libnode
+        if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
+        shell: msys2 {0}
+        run: pacman --noconfirm -Sdd --needed mingw-w64-ucrt-x86_64-nodejs
       - name: Install Toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -256,8 +260,6 @@ jobs:
       - name: Setup OpenHarmony SDK
         if: ${{ contains(matrix.settings.target, 'ohos') }}
         uses: openharmony-rs/setup-ohos-sdk@b312caf8a43bb836aa24c08f65f97e1f09a89cad # v1.0.1
-        with:
-          cache: false
       - name: Restore Cargo cache
         id: cargo-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
