@@ -244,6 +244,7 @@ jobs:
           msystem: ${{ matrix.settings.msystem }}
           install: mingw-w64-${{ matrix.settings.toolchain }}-gcc mingw-w64-${{ matrix.settings.toolchain }}-nodejs
           update: false
+          cache: false
           path-type: inherit
           release: false
       - name: Install Toolchain
