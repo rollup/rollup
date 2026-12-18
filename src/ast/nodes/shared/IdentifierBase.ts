@@ -17,14 +17,11 @@ import GlobalVariable from '../../variables/GlobalVariable';
 import LocalVariable from '../../variables/LocalVariable';
 import type Variable from '../../variables/Variable';
 import type * as nodes from '../node-unions';
-import * as NodeType from '../NodeType';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './Expression';
 import { UNKNOWN_EXPRESSION } from './Expression';
 import type FunctionBase from './FunctionBase';
 import { type IncludeChildren, NodeBase } from './Node';
-
-const tdzVariableKinds = new Set(['class', 'const', 'let', 'var', 'using', 'await using']);
 
 export default class IdentifierBase extends NodeBase {
 	declare parent: nodes.IdentifierParent | nodes.JSXIdentifierParent;
@@ -178,42 +175,7 @@ export default class IdentifierBase extends NodeBase {
 		// return cached value to avoid issues with the next tree-shaking pass
 		const cachedTdzAccess = this.isTDZAccess;
 		if (cachedTdzAccess !== null) return cachedTdzAccess;
-
-		if (!(
-			this.variable instanceof LocalVariable &&
-			this.variable.kind &&
-			tdzVariableKinds.has(this.variable.kind) &&
-			// We ignore modules that did not receive a treeshaking pass yet as that
-			// causes many false positives due to circular dependencies or disabled
-			// moduleSideEffects.
-			(this.variable.module.hasTreeShakingPassStarted ||
-				(this.variable.module.cycles.size > 0 &&
-					this.variable.module.execIndex > this.scope.context.getModuleExecIndex() &&
-					this.variable.declarations[0]?.type === NodeType.ExportDefaultDeclaration))
-		)) {
-			return (this.isTDZAccess = false);
-		}
-
-		let declaration_id;
-		if (
-			this.variable.declarations &&
-			this.variable.declarations.length === 1 &&
-			(declaration_id = this.variable.declarations[0] as any) &&
-			this.start < declaration_id.start &&
-			closestParentFunctionOrProgram(this) === closestParentFunctionOrProgram(declaration_id)
-		) {
-			// a variable accessed before its declaration
-			// in the same function or at top level of module
-			return (this.isTDZAccess = true);
-		}
-
-		if (!this.variable.initReached) {
-			// Either a const/let TDZ violation or
-			// var use before declaration was encountered.
-			return (this.isTDZAccess = true);
-		}
-
-		return (this.isTDZAccess = false);
+		return (this.isTDZAccess = this.variable?.isPossibleTDZ(this) ?? false);
 	}
 
 	applyDeoptimizations() {
@@ -262,12 +224,4 @@ export default class IdentifierBase extends NodeBase {
 		}
 		return currentPureFunction?.[PureFunctionKey] as boolean;
 	}
-}
-
-function closestParentFunctionOrProgram(node: any): any {
-	while (node && !/^Program|Function/.test(node.type)) {
-		node = node.parent;
-	}
-	// one of: ArrowFunctionExpression, FunctionDeclaration, FunctionExpression or Program
-	return node;
 }

@@ -182,6 +182,7 @@ export default class MemberExpression
 				this.isUndefined = true;
 			} else {
 				this.variable = resolvedVariable;
+				resolvedVariable.markReferencedFrom(this);
 				this.scope.addNamespaceMemberAccess(getStringFromPath(path!), resolvedVariable);
 			}
 		} else {

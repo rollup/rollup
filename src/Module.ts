@@ -250,6 +250,9 @@ export default class Module {
 	readonly dynamicImports: DynamicImport[] = [];
 	excludeFromSourcemap: boolean;
 	execIndex = Infinity;
+	// Unlike cycles, which tracks reported cycle paths, this is the earliest execution
+	// index of the module's cycle, or its own execution index outside cycles.
+	firstExecIndexInCycle = Infinity;
 	hasTreeShakingPassStarted = false;
 	readonly implicitlyLoadedAfter = new Set<Module>();
 	readonly implicitlyLoadedBefore = new Set<Module>();
