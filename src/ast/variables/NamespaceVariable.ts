@@ -12,7 +12,11 @@ import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
 import { INTERACTION_ASSIGNED, INTERACTION_CALLED } from '../NodeInteractions';
 import type { LiteralValueOrUnknown } from '../nodes/shared/Expression';
-import { deoptimizeInteraction, UnknownValue } from '../nodes/shared/Expression';
+import {
+	deoptimizeInteraction,
+	UnknownNonConstructorObject,
+	UnknownValue
+} from '../nodes/shared/Expression';
 import type IdentifierBase from '../nodes/shared/IdentifierBase';
 import type ChildScope from '../scopes/ChildScope';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
@@ -85,6 +89,9 @@ export default class NamespaceVariable extends Variable {
 	}
 
 	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+		if (path.length === 0) {
+			return UnknownNonConstructorObject;
+		}
 		if (path[0] === SymbolToStringTag) {
 			return 'Module';
 		}

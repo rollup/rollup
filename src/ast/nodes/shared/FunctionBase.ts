@@ -18,7 +18,7 @@ import type * as nodes from '../node-unions';
 import * as NodeType from '../NodeType';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './Expression';
-import { UNKNOWN_RETURN_EXPRESSION } from './Expression';
+import { UNKNOWN_RETURN_EXPRESSION, UnknownNonConstructorObject } from './Expression';
 import {
 	doNotDeoptimize,
 	type IncludeChildren,
@@ -109,6 +109,9 @@ export default abstract class FunctionBase extends NodeBase {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
+		if (path.length === 0 && this.isNonConstructible()) {
+			return UnknownNonConstructorObject;
+		}
 		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
 	}
 
@@ -246,6 +249,26 @@ export default abstract class FunctionBase extends NodeBase {
 				comment => comment.type === 'noSideEffects'
 			);
 		}
+	}
+
+	private isNonConstructible(): boolean {
+		if (this.type === NodeType.ArrowFunctionExpression || this.async || this.generator) {
+			return true;
+		}
+		const parent = this.parent as {
+			kind?: string;
+			method?: boolean;
+			type?: string;
+			value?: unknown;
+		};
+		return (
+			(parent.type === NodeType.MethodDefinition &&
+				parent.value === this &&
+				parent.kind !== 'constructor') ||
+			(parent.type === NodeType.Property &&
+				parent.value === this &&
+				(parent.kind === 'get' || parent.kind === 'set' || !!parent.method))
+		);
 	}
 
 	protected abstract getObjectEntity(): ObjectEntity;

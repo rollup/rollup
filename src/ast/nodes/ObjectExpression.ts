@@ -20,7 +20,11 @@ import Literal from './Literal';
 import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
 import type Property from './Property';
-import { type ExpressionEntity, type LiteralValueOrUnknown } from './shared/Expression';
+import {
+	type ExpressionEntity,
+	type LiteralValueOrUnknown,
+	UnknownNonConstructorObject
+} from './shared/Expression';
 import type FunctionBase from './shared/FunctionBase';
 import type { IncludeChildren } from './shared/Node';
 import { doNotDeoptimize, NodeBase } from './shared/Node';
@@ -68,7 +72,9 @@ export default class ObjectExpression extends NodeBase implements DeoptimizableE
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
+		return path.length === 0
+			? UnknownNonConstructorObject
+			: this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
 	}
 
 	getReturnExpressionWhenCalledAtPath(

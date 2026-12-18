@@ -1,4 +1,5 @@
 import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
+import { NOOP_DEOPTIMIZABLE_ENTITY } from '../../DeoptimizableEntity';
 import { type HasEffectsContext, type InclusionContext } from '../../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
 import { INTERACTION_CALLED } from '../../NodeInteractions';
@@ -21,7 +22,12 @@ import MethodDefinition from '../MethodDefinition';
 import type * as nodes from '../node-unions';
 import * as NodeType from '../NodeType';
 import PropertyDefinition from '../PropertyDefinition';
-import { type ExpressionEntity, type LiteralValueOrUnknown } from './Expression';
+import {
+	type ExpressionEntity,
+	isKnownNonConstructorObject,
+	isKnownNonNullPrimitive,
+	type LiteralValueOrUnknown
+} from './Expression';
 import type { ExpressionNode } from './Node';
 import { type IncludeChildren, NodeBase, onlyIncludeSelf } from './Node';
 import { ObjectEntity, type ObjectProperty } from './ObjectEntity';
@@ -86,7 +92,10 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (!this.deoptimized) this.applyDeoptimizations();
-		const initEffect = this.superClass?.hasEffects(context) || this.body.hasEffects(context);
+		const initEffect =
+			this.superClass?.hasEffects(context) ||
+			this.superClassHasDefinitionSideEffects() ||
+			this.body.hasEffects(context);
 		this.id?.markDeclarationReached();
 		return initEffect || super.hasEffects(context) || checkEffectForNodes(this.decorators, context);
 	}
@@ -147,6 +156,18 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 			}
 		}
 		this.scope.context.requestTreeshakingPass();
+	}
+
+	private superClassHasDefinitionSideEffects(): boolean {
+		if (!this.superClass) {
+			return false;
+		}
+		const superClassValue = this.superClass.getLiteralValueAtPath(
+			EMPTY_PATH,
+			SHARED_RECURSION_TRACKER,
+			NOOP_DEOPTIMIZABLE_ENTITY
+		);
+		return isKnownNonNullPrimitive(superClassValue) || isKnownNonConstructorObject(superClassValue);
 	}
 
 	private hasEffectsOnInstanceFieldInitialization(context: HasEffectsContext): boolean {
