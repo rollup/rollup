@@ -24,6 +24,9 @@ export function primeSourcemapLocations(
 	if (!sourcemapLocations) {
 		throw corruptedBufferError('the sourcemap locations section is missing');
 	}
+	// Ensures MagicString's internal BitSet exists; it must be a real BitSet as
+	// clone() relies on its prototype.
+	magicString.addSourcemapLocation(0);
 	(magicString as MagicStringWithSourcemapLocations).sourcemapLocations.bits = sourcemapLocations;
 }
 
