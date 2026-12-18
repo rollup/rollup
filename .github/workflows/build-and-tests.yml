@@ -100,26 +100,21 @@ jobs:
           # Windows
           - host: windows-latest
             target: x86_64-pc-windows-msvc
+            cache-cargo: true
             env:
               RUSTFLAGS: -Ctarget-feature=+crt-static
           - host: windows-latest
             target: i686-pc-windows-msvc
+            cache-cargo: true
           - host: windows-latest
             target: aarch64-pc-windows-msvc
+            cache-cargo: true
           - host: windows-latest
             target: x86_64-pc-windows-gnu
             msystem: ucrt64
             toolchain: ucrt-x86_64
-            setup: |
-              rustup default
-              rustVersion=$(sed -n 's/channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
-              rustup install "$rustVersion"
-              rustup set default-host x86_64-pc-windows-gnu
-              rustup show
+            cache-cargo: true
             build: >-
-              set -e &&
-              which rustup &&
-              rustup target add x86_64-pc-windows-gnu &&
               npm run build:napi -- --release --target x86_64-pc-windows-gnu
             env:
               MINGW_ARCH: ucrt64
@@ -127,8 +122,10 @@ jobs:
           # MacOS
           - host: macos-latest
             target: x86_64-apple-darwin
+            cache-cargo: true
           - host: macos-latest
             target: aarch64-apple-darwin
+            cache-cargo: true
 
           # Linux
           - host: ubuntu-latest
@@ -239,21 +236,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: ${{ matrix.settings.target != 'x86_64-pc-windows-gnu' }}
         with:
           node-version: 24.10.0
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        id: msys2
         if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
         with:
           msystem: ${{ matrix.settings.msystem }}
-          install: mingw-w64-${{ matrix.settings.toolchain }}-toolchain base-devel binutils
-          pacboy: >-
-            rustup:p
-            nodejs:p
-            rust-wasm:p
-          update: true
+          install: mingw-w64-${{ matrix.settings.toolchain }}-gcc
+          update: false
+          cache: false
           path-type: inherit
           release: false
+      - name: Install MSYS2 libnode
+        if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
+        shell: msys2 {0}
+        run: pacman --noconfirm -Sdd --needed mingw-w64-ucrt-x86_64-nodejs
       - name: Install Toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -264,14 +262,12 @@ jobs:
         if: ${{ contains(matrix.settings.target, 'ohos') }}
         uses: openharmony-rs/setup-ohos-sdk@b312caf8a43bb836aa24c08f65f97e1f09a89cad # v1.0.1
       - name: Restore Cargo cache
+        id: cargo-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.settings.cache-cargo != false
+        if: ${{ matrix.settings.cache-cargo == true }}
         with:
-          path: |
-            .cargo-cache
-            rust/target/
-          key: ${{ matrix.settings.target }}-cargo-${{ matrix.settings.host }}-${{ hashFiles('rust/Cargo.lock') }}
-          restore-keys: ${{ matrix.settings.target }}-cargo-${{ matrix.settings.host }}
+          path: rust/target/
+          key: ${{ matrix.settings.target }}-cargo-${{ matrix.settings.host }}-${{ hashFiles('rust/Cargo.lock', 'rust-toolchain.toml') }}
       - uses: goto-bus-stop/setup-zig@abea47f85e598557f500fa1fd2ab7464fcb39406 # v2.2.1
         if: ${{ matrix.settings.cross == 'zig' }}
         with:
@@ -283,11 +279,24 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         with:
           tool: cargo-zigbuild
-      - name: Install cross
+      - name: Restore cross cache
+        id: cross-cache
         if: ${{ matrix.settings.cross == 'cross' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cross
+          key: cross-e281947ca900da425e4ecea7483cfde646c8a1ea-${{ matrix.settings.host }}
+      - name: Install cross
+        if: ${{ matrix.settings.cross == 'cross' && steps.cross-cache.outputs.cache-hit != 'true' }}
         # 0.2.5 is getting old, aarch64-unknown-freebsd support added since then...
         run: cargo install --git https://github.com/cross-rs/cross --rev e281947ca900da425e4ecea7483cfde646c8a1ea cross
         shell: bash
+      - name: Save cross cache
+        if: ${{ matrix.settings.cross == 'cross' && steps.cross-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cross
+          key: cross-e281947ca900da425e4ecea7483cfde646c8a1ea-${{ matrix.settings.host }}
       - name: Setup toolchain
         run: ${{ matrix.settings.setup }}
         if: ${{ matrix.settings.setup }}
@@ -296,8 +305,12 @@ jobs:
         uses: ./.github/actions/install-and-cache-node-deps
       - name: Msys2 build
         if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
-        run: ${{ matrix.settings.build }}
-        shell: msys2 {0}
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        shell: bash
+        run: |
+          export PATH="$PATH:$(cygpath -u "$MSYS2_LOCATION")/ucrt64/bin"
+          ${{ matrix.settings.build }}
       - name: Build (Matrix override)
         env: ${{ matrix.settings.env || fromJSON('{}') }}
         run: ${{ matrix.settings.build }}
@@ -365,14 +378,19 @@ jobs:
             exit 1
           fi
         shell: bash
+      - name: Trim Cargo cache
+        if: github.ref == 'refs/heads/master' && matrix.settings.cache-cargo == true && steps.cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          rm -rf rust/target/debug rust/target/*/debug
+          find rust/target -type d -name incremental -prune -exec rm -rf {} +
+          du -sh rust/target
       - name: Save Cargo cache
-        if: github.ref == 'refs/heads/master' && matrix.settings.cache-cargo != false
+        if: github.ref == 'refs/heads/master' && matrix.settings.cache-cargo == true && steps.cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            .cargo-cache
-            rust/target/
-          key: ${{ matrix.settings.target }}-cargo-${{ matrix.settings.host }}-${{ hashFiles('rust/Cargo.lock') }}
+          path: rust/target/
+          key: ${{ matrix.settings.target }}-cargo-${{ matrix.settings.host }}-${{ hashFiles('rust/Cargo.lock', 'rust-toolchain.toml') }}
       - name: Upload wasm artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -403,11 +421,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Restore Cargo cache
+        id: cargo-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            .cargo-cache
-            rust/target/
+          path: rust/target/
           key: x86_64-unknown-openbsd-cargo-ubuntu-latest-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: x86_64-unknown-openbsd-cargo-ubuntu-latest
 
@@ -430,13 +447,18 @@ jobs:
             sed -i 's^rustflags.*^^g' rust/bindings_napi/.cargo/config.toml
             npm run build:napi -- --release
 
+      - name: Trim Cargo cache
+        if: github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          rm -rf rust/target/debug rust/target/*/debug
+          find rust/target -type d -name incremental -prune -exec rm -rf {} +
+          du -sh rust/target
       - name: Save Cargo cache
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            .cargo-cache
-            rust/target/
+          path: rust/target/
           key: x86_64-unknown-openbsd-cargo-ubuntu-latest-${{ hashFiles('rust/Cargo.lock') }}
 
       - name: Upload napi artifact
@@ -457,9 +479,9 @@ jobs:
       fail-fast: false
       matrix:
         settings:
-          - arch: aarch64
-            distro: alpine_latest
+          - host: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
+            native: true
           #          - arch: armv7
           #            distro: ubuntu_latest
           #            target: armv7-unknown-linux-gnueabihf
@@ -483,7 +505,7 @@ jobs:
           #          - arch: riscv64
           #            distro: ubuntu_latest
           #            target: riscv64gc-unknown-linux-gnu
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.settings.host || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
       - name: Checkout Commit
@@ -512,7 +534,22 @@ jobs:
         run: |
           cp -r dist/. dist-wasm/
           cp native.wasm.js dist-wasm/native.js
+      - name: Run Smoke Test natively
+        if: ${{ matrix.settings.native }}
+        shell: bash
+        run: |
+          docker run --rm \
+            -e HOME=/tmp \
+            -v "$PWD:$PWD" -w "$PWD" \
+            alpine:latest sh -c '
+              apk add --no-cache nodejs npm git
+              git config --global --add safe.directory "$(pwd)"
+              echo "Node: $(node -v)"
+              echo "npm: $(npm -v)"
+              npm run test:smoke
+            '
       - name: Run Smoke Test
+        if: ${{ !matrix.settings.native }}
         uses: uraimo/run-on-arch-action@9893a0f995e5148dcc313ba661820f3992cffcc1 # v3.3
         with:
           arch: ${{ matrix.settings.arch }}
@@ -548,7 +585,6 @@ jobs:
     name: Test Node ${{ matrix.node }} (${{ matrix.settings.target }})
     needs:
       - build
-      - build-openbsd
     strategy:
       fail-fast: false
       matrix:
@@ -570,7 +606,7 @@ jobs:
             package: win32-arm64-msvc
         node:
           - '22.22.0'
-          - 24
+          - '24'
     runs-on: ${{ matrix.settings.host }}
     timeout-minutes: 30
     steps:
@@ -583,8 +619,30 @@ jobs:
           check-latest: true
       - name: Install and Cache Node Dependencies
         uses: ./.github/actions/install-and-cache-node-deps
+      - name: Download wasm artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bindings-wasm
+          path: artifacts/bindings-wasm
+      - name: Download platform artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bindings-${{ matrix.settings.target }}
+          path: artifacts/bindings-${{ matrix.settings.target }}
       - name: Prepare Build Artifacts
-        uses: ./.github/actions/prepare-build-artifacts
+        shell: bash
+        run: |
+          cp -R artifacts/bindings-wasm/wasm .
+          mkdir -p npm/${{ matrix.settings.package }}
+          cp artifacts/bindings-${{ matrix.settings.target }}/*.node npm/${{ matrix.settings.package }}/
+          if [ "${{ matrix.node }}" = "24" ]; then
+            npm run build:cjs
+            cp artifacts/bindings-${{ matrix.settings.target }}/*.node dist/
+            npm run build:bootstrap
+            rm -f dist/*.node
+          else
+            npm run build:js:node
+          fi
       - name: Test install
         shell: bash
         run: |
@@ -600,7 +658,7 @@ jobs:
           node -e "console.log(require('rollup'))"
       - name: Test Rollup
         shell: bash
-        run: cp artifacts/*/*.node dist/ && npm run test:only
+        run: cp artifacts/bindings-${{ matrix.settings.target }}/*.node dist/ && npm run test:only
         env:
           CI: true
 
@@ -628,16 +686,6 @@ jobs:
           toolchain: nightly-2026-09-11
           components: llvm-tools-preview
           targets: wasm32-unknown-unknown
-      - name: Restore Cargo cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cargo-cache
-            rust/target/
-          key: coverage-and-additional-tests-cargo-ubuntu-latest-${{ hashFiles('rust/Cargo.lock') }}
-          restore-keys: |
-            coverage-and-additional-tests-cargo-ubuntu-latest
-            coverage-cargo-ubuntu-latest
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         env:
@@ -655,14 +703,6 @@ jobs:
           npm run build:rust-licenses
           npm run build:licenses
           git diff --exit-code -- LICENSE.md browser/LICENSE.md licenses/
-      - name: Save Cargo cache
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cargo-cache
-            rust/target/
-          key: coverage-and-additional-tests-cargo-ubuntu-latest-${{ hashFiles('rust/Cargo.lock') }}
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
@@ -691,6 +731,7 @@ jobs:
       - test
       - smoke-test
       - coverage-and-additional-tests
+      - build-openbsd
     # This needs to be adapted for Rollup 6
     if: startsWith(github.ref_name, 'v5')
     steps:
