@@ -19,7 +19,7 @@ import ExternalVariable from '../variables/ExternalVariable';
 import NamespaceVariable from '../variables/NamespaceVariable';
 import SyntheticNamedExportVariable from '../variables/SyntheticNamedExportVariable';
 import ExpressionStatement from './ExpressionStatement';
-import type { LiteralValue } from './Literal';
+import Literal, { type LiteralValue } from './Literal';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import {
@@ -56,6 +56,32 @@ const binaryOperators: Record<
 	in: () => UnknownValue,
 	instanceof: () => UnknownValue,
 	'|': (left: any, right: any) => left | right
+};
+
+// arithmetic and bitwise operators
+const numericOperators: Record<ast.BinaryExpression['operator'], boolean> = {
+	'!=': false,
+	'!==': false,
+	'%': true,
+	'&': true,
+	'*': true,
+	'**': true,
+	'+': true,
+	'-': true,
+	'/': true,
+	'<': false,
+	'<<': true,
+	'<=': false,
+	'==': false,
+	'===': false,
+	'>': false,
+	'>=': false,
+	'>>': true,
+	'>>>': true,
+	'^': true,
+	in: false,
+	instanceof: false,
+	'|': true
 };
 
 const UNASSIGNED = Symbol('Unassigned');
@@ -124,7 +150,27 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 		) {
 			return true;
 		}
-		return super.hasEffects(context);
+		return this.throwsOnBigIntLiterals() || super.hasEffects(context);
+	}
+
+	private throwsOnBigIntLiterals(): boolean {
+		const { left, operator, right } = this;
+		if (!(left instanceof Literal && right instanceof Literal && numericOperators[operator])) {
+			return false;
+		}
+		const leftIsBigInt = typeof left.value === 'bigint';
+		const rightIsBigInt = typeof right.value === 'bigint';
+		if (leftIsBigInt === rightIsBigInt) {
+			// BigInts have no unsigned right shift and reject a zero divisor
+			return (
+				leftIsBigInt &&
+				(operator === '>>>' || ((operator === '/' || operator === '%') && right.value === 0n))
+			);
+		}
+		const otherValue = leftIsBigInt ? right.value : left.value;
+		const isConcatenation =
+			operator === '+' && (typeof otherValue === 'string' || otherValue instanceof RegExp);
+		return !isConcatenation;
 	}
 
 	hasEffectsOnInteractionAtPath(path: ObjectPath, { type }: NodeInteraction): boolean {
