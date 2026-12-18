@@ -379,7 +379,11 @@ interface SourceDescription {
 
 Defines a custom loader. `options.rawId` is the resolved id, while `options.attributes` contains the import attributes for this module. Together, `rawId` and `attributes` determine the unique module id that is passed as the first parameter to this hook. Returning `null` defers to other `load` functions (and eventually the default behavior of loading from the file system).
 
-::: warning CHANGED RECOMMENDATION In contrast to previous versions of Rollup, **it is no longer recommended to return an AST** from this hook even if you have already generated one. Rollup needs to convert the AST into its internal binary format before it can be used. This carries a significant performance cost. Instead, you should only return the code and let Rollup handle parsing internally. :::
+::: warning
+
+CHANGED RECOMMENDATION In contrast to previous versions of Rollup, **it is no longer recommended to return an AST** from this hook even if you have already generated one. Rollup needs to convert the AST into its internal binary format before it can be used. This carries a significant performance cost. Instead, you should only return the code and let Rollup handle parsing internally.
+
+:::
 
 While this hook can optionally return an `ast` property, this should only be done in exceptional cases where you need a hand-crafted AST. Note also that it will only be considered if there are no `transform` hooks changing the code afterward. An `ast` must be a standard ESTree AST with `start` and `end` properties for each node. See [Working with ASTs](#working-with-asts) for important details about returning ASTs.
 
@@ -703,9 +707,13 @@ See [custom module meta-data](#custom-module-meta-data) for how to use the `meta
 
 Note that while `resolveId` will be called for each import of a module and can therefore resolve to the same `id` many times, `id` and `attributes` together determine which module is loaded. Values for `external`, `meta`, `moduleSideEffects` or `syntheticNamedExports` can only be set once before the module is loaded. The reason is that after this call, Rollup will continue with the [`load`](#load) and [`transform`](#transform) hooks for that module that may override these values and should take precedence if they do so.
 
-::: warning Do not use `?attributes=` in your own module ids
+::: warning
 
-Module ids that your plugin creates itself, e.g. for virtual modules returned from this hook, must not contain an `attributes` search parameter, as Rollup would mistake them for composite ids. See [Module identity](#module-identity) for details. :::
+Do not use `?attributes=` in your own module ids
+
+Module ids that your plugin creates itself, e.g. for virtual modules returned from this hook, must not contain an `attributes` search parameter, as Rollup would mistake them for composite ids. See [Module identity](#module-identity) for details.
+
+:::
 
 When triggering this hook from a plugin via [`this.resolve`](#this-resolve), it is possible to pass a custom options object to this hook. While this object will be passed unmodified, plugins should follow the convention of adding a `custom` property with an object where the keys correspond to the names of the plugins that the options are intended for. For details see [custom resolver options](#custom-resolver-options).
 
@@ -770,7 +778,21 @@ interface SourceDescription {
 
 Can be used to transform individual modules. `options.rawId` is the resolved id, while `options.attributes` contains the import attributes for this module. Together, `rawId` and `attributes` determine the unique module id that is passed as the second parameter to this hook.
 
-::: warning CHANGED RECOMMENDATION In contrast to previous versions of Rollup, **it is no longer recommended to return an AST** from this hook even if you have already generated one. Rollup needs to convert the AST into its internal binary format before it can be used. This carries a significant performance cost. Instead, you should only return the code and let Rollup handle parsing internally. :::
+In TypeScript, annotate the plugin object with `Plugin` to type an async hook. If you define the `transform` function separately, use `NonNullable<Plugin['transform']>`. The `TransformHook` type does not accept promise returns.
+
+```typescript
+import type { Plugin } from 'rollup';
+
+const transform: NonNullable<Plugin['transform']> = async code => code;
+
+export default { name: 'example', transform } satisfies Plugin;
+```
+
+::: warning
+
+CHANGED RECOMMENDATION In contrast to previous versions of Rollup, **it is no longer recommended to return an AST** from this hook even if you have already generated one. Rollup needs to convert the AST into its internal binary format before it can be used. This carries a significant performance cost. Instead, you should only return the code and let Rollup handle parsing internally.
+
+:::
 
 While this hook can optionally return an `ast` property, this should only be done in exceptional cases where you need a hand-crafted AST. Note also that it will only be considered if there are no other `transform` hooks changing the code afterward. An `ast` must be a standard ESTree AST with `start` and `end` properties for each node. See [Working with ASTs](#working-with-asts) for important details about returning ASTs.
 
@@ -2669,7 +2691,11 @@ When using TypeScript, all Rollup ASTs will be fully typed. Valid node types are
 
 ### Returning ASTs from Hooks
 
-::: warning CHANGED RECOMMENDATION In contrast to previous versions of Rollup, where it was recommended to return an AST if you had already generated one to avoid double parsing, **this recommendation has been reversed**. You should now avoid returning ASTs from the [`load`](#load) and [`transform`](#transform) hooks even if you have already generated one, as Rollup must serialize the AST into its internal binary format before it can be used, which carries significant overhead. :::
+::: warning
+
+CHANGED RECOMMENDATION In contrast to previous versions of Rollup, where it was recommended to return an AST if you had already generated one to avoid double parsing, **this recommendation has been reversed**. You should now avoid returning ASTs from the [`load`](#load) and [`transform`](#transform) hooks even if you have already generated one, as Rollup must serialize the AST into its internal binary format before it can be used, which carries significant overhead.
+
+:::
 
 The [`load`](#load) and [`transform`](#transform) hooks allow you to return an `ast` property alongside the transformed code. However, **this should only be done in exceptional cases** where you need a hand-crafted AST to e.g. make Rollup consume otherwise unparseable code. Note that only the last AST in a chain of transforms is used, and any AST returned by `load` is discarded once a `transform` hook transforms the module.
 
@@ -2735,9 +2761,13 @@ Because the `importer` parameter may contain the `?attributes=` suffix, plugins 
 
 Default chunk names are derived from `rawId` so encoded import attributes do not become part of generated file names.
 
-::: warning Do not use `?attributes=` in your own module ids
+::: warning
 
-Module ids that your plugin creates itself, e.g. for virtual modules returned from [`resolveId`](#resolveid), must not contain an `attributes` search parameter (use a different name such as `?my-plugin=...` for plugin-specific metadata), as Rollup would mistake them for composite ids. This does not apply to composite ids that Rollup produced, such as `moduleInfo.id` or a `ResolvedImport`, which can be passed as they are to e.g. [`this.load`](#this-load) or [`this.emitFile`](#this-emitfile) and returned from [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport). :::
+Do not use `?attributes=` in your own module ids
+
+Module ids that your plugin creates itself, e.g. for virtual modules returned from [`resolveId`](#resolveid), must not contain an `attributes` search parameter (use a different name such as `?my-plugin=...` for plugin-specific metadata), as Rollup would mistake them for composite ids. This does not apply to composite ids that Rollup produced, such as `moduleInfo.id` or a `ResolvedImport`, which can be passed as they are to e.g. [`this.load`](#this-load) or [`this.emitFile`](#this-emitfile) and returned from [`resolveId`](#resolveid) or [`resolveDynamicImport`](#resolvedynamicimport).
+
+:::
 
 ### Accessing import attributes in plugins
 
