@@ -404,9 +404,7 @@ describe('rollup.watch', function () {
 	});
 
 	it('passes file events to the watchChange plugin hook once for each change', async () => {
-		let watchChangeCnt = 0;
-		let changeEventCnt = 0;
-		let previousWatchChangeCnt = 0;
+		const watchChangeTracker = createWatchChangeTracker(ENTRY_FILE);
 		await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);
 		await wait(100);
 		watcher = rollup.watch({
@@ -416,25 +414,9 @@ describe('rollup.watch', function () {
 				format: 'cjs',
 				exports: 'auto'
 			},
-			plugins: {
-				watchChange(id) {
-					watchChangeCnt++;
-					assert.strictEqual(id, ENTRY_FILE);
-				}
-			}
+			plugins: watchChangeTracker.plugin
 		});
-		watcher.on('change', () => {
-			changeEventCnt++;
-		});
-		const assertWatchChangeCalledOncePerNewChange = () => {
-			// The rename of an atomic write can be reported as several changes.
-			assert.ok(
-				watchChangeCnt > previousWatchChangeCnt,
-				'watchChange was not called for the write'
-			);
-			assert.strictEqual(watchChangeCnt, changeEventCnt, 'watchChange calls per change event');
-			previousWatchChangeCnt = watchChangeCnt;
-		};
+		watchChangeTracker.track(watcher);
 
 		return sequence(watcher, [
 			'START',
@@ -451,7 +433,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assertWatchChangeCalledOncePerNewChange();
+				watchChangeTracker.assertCalledOncePerNewChange();
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
 			'START',
@@ -460,7 +442,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assertWatchChangeCalledOncePerNewChange();
+				watchChangeTracker.assertCalledOncePerNewChange();
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
 			'START',
@@ -469,7 +451,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assertWatchChangeCalledOncePerNewChange();
+				watchChangeTracker.assertCalledOncePerNewChange();
 			}
 		]);
 	});
@@ -3308,9 +3290,7 @@ describe('rollup.watch', function () {
 	});
 
 	it('skips filesystem writes when configured', async () => {
-		let watchChangeCnt = 0;
-		let changeEventCnt = 0;
-		let previousWatchChangeCnt = 0;
+		const watchChangeTracker = createWatchChangeTracker(ENTRY_FILE);
 		await copy(path.join(SAMPLES_DIR, 'skip-writes'), INPUT_DIR);
 		watcher = rollup.watch({
 			input: ENTRY_FILE,
@@ -3322,25 +3302,9 @@ describe('rollup.watch', function () {
 			watch: {
 				skipWrite: true
 			},
-			plugins: {
-				watchChange(id) {
-					watchChangeCnt++;
-					assert.strictEqual(id, ENTRY_FILE);
-				}
-			}
+			plugins: watchChangeTracker.plugin
 		});
-		watcher.on('change', () => {
-			changeEventCnt++;
-		});
-		const assertWatchChangeCalledOncePerNewChange = () => {
-			// The rename of an atomic write can be reported as several changes.
-			assert.ok(
-				watchChangeCnt > previousWatchChangeCnt,
-				'watchChange was not called for the write'
-			);
-			assert.strictEqual(watchChangeCnt, changeEventCnt, 'watchChange calls per change event');
-			previousWatchChangeCnt = watchChangeCnt;
-		};
+		watchChangeTracker.track(watcher);
 		return sequence(watcher, [
 			'START',
 			'BUNDLE_START',
@@ -3356,7 +3320,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assertWatchChangeCalledOncePerNewChange();
+				watchChangeTracker.assertCalledOncePerNewChange();
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
 			'START',
@@ -3365,7 +3329,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assertWatchChangeCalledOncePerNewChange();
+				watchChangeTracker.assertCalledOncePerNewChange();
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
 			'START',
@@ -3374,7 +3338,7 @@ describe('rollup.watch', function () {
 			// 'END',
 			event => {
 				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assertWatchChangeCalledOncePerNewChange();
+				watchChangeTracker.assertCalledOncePerNewChange();
 				// still aware of its output destination
 				assert.strictEqual(event.output[0], path.resolve(BUNDLE_FILE));
 			}
@@ -4180,6 +4144,53 @@ function readBundleResult() {
 		// The bundle may be in the middle of being written.
 		return undefined;
 	}
+}
+
+function createWatchChangeTracker(expectedId) {
+	let watchChangeCallCount = 0;
+	let changeEventCount = 0;
+	let previousWatchChangeCallCount = 0;
+	let firstRebuildFailure;
+	const assertCountsMatch = () =>
+		assert.strictEqual(
+			watchChangeCallCount,
+			changeEventCount,
+			'watchChange calls per change event'
+		);
+	return {
+		assertCalledOncePerNewChange() {
+			if (firstRebuildFailure) throw firstRebuildFailure;
+			// The rename of an atomic write can be reported as several changes.
+			assert.ok(
+				watchChangeCallCount > previousWatchChangeCallCount,
+				'watchChange was not called for the write'
+			);
+			assertCountsMatch();
+			previousWatchChangeCallCount = watchChangeCallCount;
+		},
+		plugin: {
+			watchChange(id) {
+				watchChangeCallCount++;
+				assert.strictEqual(id, expectedId);
+			}
+		},
+		track(watcher) {
+			watcher.on('change', () => {
+				changeEventCount++;
+			});
+			watcher.on('event', event => {
+				if (event.code === 'ERROR') {
+					firstRebuildFailure ??= event.error;
+				} else if (event.code === 'START' && !firstRebuildFailure) {
+					try {
+						assertCountsMatch();
+					} catch (assertionError) {
+						firstRebuildFailure = assertionError;
+					}
+				}
+			});
+		}
+	};
 }
 
 function waitForWatcherEvent(watcher, eventCode) {
