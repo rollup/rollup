@@ -405,6 +405,8 @@ describe('rollup.watch', function () {
 
 	it('passes file events to the watchChange plugin hook once for each change', async () => {
 		let watchChangeCnt = 0;
+		let changeEventCnt = 0;
+		let previousWatchChangeCnt = 0;
 		await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);
 		await wait(100);
 		watcher = rollup.watch({
@@ -421,6 +423,18 @@ describe('rollup.watch', function () {
 				}
 			}
 		});
+		watcher.on('change', () => {
+			changeEventCnt++;
+		});
+		const assertWatchChangeCalledOncePerNewChange = () => {
+			// The rename of an atomic write can be reported as several changes.
+			assert.ok(
+				watchChangeCnt > previousWatchChangeCnt,
+				'watchChange was not called for the write'
+			);
+			assert.strictEqual(watchChangeCnt, changeEventCnt, 'watchChange calls per change event');
+			previousWatchChangeCnt = watchChangeCnt;
+		};
 
 		return sequence(watcher, [
 			'START',
@@ -428,7 +442,6 @@ describe('rollup.watch', function () {
 			'BUNDLE_END',
 			'END',
 			() => {
-				watchChangeCnt = 0;
 				assert.strictEqual(run(BUNDLE_FILE), 42);
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
@@ -438,7 +451,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assert.strictEqual(watchChangeCnt, 1);
+				assertWatchChangeCalledOncePerNewChange();
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
 			'START',
@@ -447,7 +460,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assert.strictEqual(watchChangeCnt, 2);
+				assertWatchChangeCalledOncePerNewChange();
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
 			'START',
@@ -456,7 +469,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assert.strictEqual(watchChangeCnt, 3);
+				assertWatchChangeCalledOncePerNewChange();
 			}
 		]);
 	});
@@ -3296,6 +3309,8 @@ describe('rollup.watch', function () {
 
 	it('skips filesystem writes when configured', async () => {
 		let watchChangeCnt = 0;
+		let changeEventCnt = 0;
+		let previousWatchChangeCnt = 0;
 		await copy(path.join(SAMPLES_DIR, 'skip-writes'), INPUT_DIR);
 		watcher = rollup.watch({
 			input: ENTRY_FILE,
@@ -3314,13 +3329,24 @@ describe('rollup.watch', function () {
 				}
 			}
 		});
+		watcher.on('change', () => {
+			changeEventCnt++;
+		});
+		const assertWatchChangeCalledOncePerNewChange = () => {
+			// The rename of an atomic write can be reported as several changes.
+			assert.ok(
+				watchChangeCnt > previousWatchChangeCnt,
+				'watchChange was not called for the write'
+			);
+			assert.strictEqual(watchChangeCnt, changeEventCnt, 'watchChange calls per change event');
+			previousWatchChangeCnt = watchChangeCnt;
+		};
 		return sequence(watcher, [
 			'START',
 			'BUNDLE_START',
 			'BUNDLE_END',
 			'END',
 			() => {
-				watchChangeCnt = 0;
 				assert.strictEqual(existsSync(BUNDLE_FILE), false);
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
@@ -3330,7 +3356,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assert.strictEqual(watchChangeCnt, 1);
+				assertWatchChangeCalledOncePerNewChange();
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
 			'START',
@@ -3339,7 +3365,7 @@ describe('rollup.watch', function () {
 			'END',
 			() => {
 				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assert.strictEqual(watchChangeCnt, 2);
+				assertWatchChangeCalledOncePerNewChange();
 				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
 			},
 			'START',
@@ -3348,7 +3374,7 @@ describe('rollup.watch', function () {
 			// 'END',
 			event => {
 				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assert.strictEqual(watchChangeCnt, 3);
+				assertWatchChangeCalledOncePerNewChange();
 				// still aware of its output destination
 				assert.strictEqual(event.output[0], path.resolve(BUNDLE_FILE));
 			}
