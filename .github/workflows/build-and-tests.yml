@@ -255,7 +255,7 @@ jobs:
           path-type: inherit
           release: false
       - name: Install Toolchain
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: nightly-2026-09-11
           components: ${{ matrix.settings.build-std && 'rust-src' || '' }}
@@ -623,7 +623,7 @@ jobs:
         # ships the linux-x64 prebuild that node-gyp-build loads at runtime.
         run: npm install --no-save --ignore-scripts weak-napi@2.0.2
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: nightly-2026-09-11
           components: llvm-tools-preview
