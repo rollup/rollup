@@ -58,8 +58,31 @@ const binaryOperators: Record<
 	'|': (left: any, right: any) => left | right
 };
 
-// operators that convert number and BigInt operands to numeric values
-const numericOperators = new Set(['-', '*', '/', '%', '**', '&', '|', '^', '<<', '>>', '>>>', '+']);
+// arithmetic and bitwise operators
+const numericOperators: Record<ast.BinaryExpression['operator'], boolean> = {
+	'!=': false,
+	'!==': false,
+	'%': true,
+	'&': true,
+	'*': true,
+	'**': true,
+	'+': true,
+	'-': true,
+	'/': true,
+	'<': false,
+	'<<': true,
+	'<=': false,
+	'==': false,
+	'===': false,
+	'>': false,
+	'>=': false,
+	'>>': true,
+	'>>>': true,
+	'^': true,
+	in: false,
+	instanceof: false,
+	'|': true
+};
 
 const UNASSIGNED = Symbol('Unassigned');
 
@@ -132,20 +155,22 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 
 	private throwsOnBigIntLiterals(): boolean {
 		const { left, operator, right } = this;
-		if (!(left instanceof Literal && right instanceof Literal && numericOperators.has(operator))) {
+		if (!(left instanceof Literal && right instanceof Literal && numericOperators[operator])) {
 			return false;
 		}
-		const leftType = typeof left.value;
-		const rightType = typeof right.value;
-		if (leftType === 'bigint' && rightType === 'bigint') {
-			// BigInts have no unsigned right shift and cannot be divided by zero
-			return operator === '>>>' || ((operator === '/' || operator === '%') && right.value === 0n);
+		const leftIsBigInt = typeof left.value === 'bigint';
+		const rightIsBigInt = typeof right.value === 'bigint';
+		if (leftIsBigInt === rightIsBigInt) {
+			// BigInts have no unsigned right shift and reject a zero divisor
+			return (
+				leftIsBigInt &&
+				(operator === '>>>' || ((operator === '/' || operator === '%') && right.value === 0n))
+			);
 		}
-		// mixing BigInts and numbers throws a TypeError
-		return (
-			(leftType === 'bigint' && rightType === 'number') ||
-			(leftType === 'number' && rightType === 'bigint')
-		);
+		const otherValue = leftIsBigInt ? right.value : left.value;
+		const isConcatenation =
+			operator === '+' && (typeof otherValue === 'string' || otherValue instanceof RegExp);
+		return !isConcatenation;
 	}
 
 	hasEffectsOnInteractionAtPath(path: ObjectPath, { type }: NodeInteraction): boolean {

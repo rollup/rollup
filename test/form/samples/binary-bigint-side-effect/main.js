@@ -1,13 +1,22 @@
 1n + 1;
 1n >>> 1n;
 1n / 0n;
+1n - '1';
+1n * null;
+1n + true;
+1n - /a/;
+true - 1n;
 console.log(void (1n | 1));
 
 1n + 1n;
+1n + '1';
+1n + /a/;
 1n + '';
+/a/ + 1n;
 1n < 1;
 1n == 1;
 1n === 1;
 1n / 1n;
 1n + globalThis.unknown;
+globalThis.unknown + 1n;
 console.log(void (1n * 2n));
