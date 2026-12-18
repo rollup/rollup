@@ -174,7 +174,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-unicorn": "^80.0.0",
     "eslint-plugin-vue": "^10.13.0",
-    "esmock": "^2.7.6",
+    "esmock": "^3.0.0",
     "find-yarn-workspace-root": "file:stubs/find-yarn-workspace-root",
     "fixturify": "^3.0.0",
     "fs-extra": "^11.4.1",
