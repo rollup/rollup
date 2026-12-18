@@ -223,12 +223,10 @@ jobs:
             target: x86_64-unknown-freebsd
             cross: cross
             build-std: true
-            cache-cargo: true
           - host: ubuntu-latest
             target: aarch64-unknown-freebsd
             cross: cross
             build-std: true
-            cache-cargo: true
 
     name: Build ${{ matrix.settings.name || matrix.settings.target }}
     runs-on: ${{ matrix.settings.host }}
@@ -277,11 +275,24 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         with:
           tool: cargo-zigbuild
-      - name: Install cross
+      - name: Restore cross cache
+        id: cross-cache
         if: ${{ matrix.settings.cross == 'cross' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cross
+          key: cross-e281947ca900da425e4ecea7483cfde646c8a1ea-${{ matrix.settings.host }}
+      - name: Install cross
+        if: ${{ matrix.settings.cross == 'cross' && steps.cross-cache.outputs.cache-hit != 'true' }}
         # 0.2.5 is getting old, aarch64-unknown-freebsd support added since then...
         run: cargo install --git https://github.com/cross-rs/cross --rev e281947ca900da425e4ecea7483cfde646c8a1ea cross
         shell: bash
+      - name: Save cross cache
+        if: ${{ matrix.settings.cross == 'cross' && steps.cross-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.head_ref == 'ci/optimize-job-runtime') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cross
+          key: cross-e281947ca900da425e4ecea7483cfde646c8a1ea-${{ matrix.settings.host }}
       - name: Setup toolchain
         run: ${{ matrix.settings.setup }}
         if: ${{ matrix.settings.setup }}
@@ -520,7 +531,6 @@ jobs:
         shell: bash
         run: |
           docker run --rm \
-            --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -v "$PWD:$PWD" -w "$PWD" \
             alpine:latest sh -c '
