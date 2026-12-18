@@ -292,7 +292,7 @@ jobs:
         run: cargo install --git https://github.com/cross-rs/cross --rev e281947ca900da425e4ecea7483cfde646c8a1ea cross
         shell: bash
       - name: Save cross cache
-        if: ${{ matrix.settings.cross == 'cross' && steps.cross-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/master' || github.head_ref == 'ci/optimize-job-runtime') }}
+        if: ${{ matrix.settings.cross == 'cross' && steps.cross-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cross
@@ -379,14 +379,14 @@ jobs:
           fi
         shell: bash
       - name: Trim Cargo cache
-        if: (github.ref == 'refs/heads/master' || github.head_ref == 'ci/optimize-job-runtime') && matrix.settings.cache-cargo == true && steps.cargo-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/master' && matrix.settings.cache-cargo == true && steps.cargo-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           rm -rf rust/target/debug rust/target/*/debug
           find rust/target -type d -name incremental -prune -exec rm -rf {} +
           du -sh rust/target
       - name: Save Cargo cache
-        if: (github.ref == 'refs/heads/master' || github.head_ref == 'ci/optimize-job-runtime') && matrix.settings.cache-cargo == true && steps.cargo-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/master' && matrix.settings.cache-cargo == true && steps.cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: rust/target/
@@ -448,14 +448,14 @@ jobs:
             npm run build:napi -- --release
 
       - name: Trim Cargo cache
-        if: (github.ref == 'refs/heads/master' || github.head_ref == 'ci/optimize-job-runtime') && steps.cargo-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           rm -rf rust/target/debug rust/target/*/debug
           find rust/target -type d -name incremental -prune -exec rm -rf {} +
           du -sh rust/target
       - name: Save Cargo cache
-        if: (github.ref == 'refs/heads/master' || github.head_ref == 'ci/optimize-job-runtime') && steps.cargo-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: rust/target/
