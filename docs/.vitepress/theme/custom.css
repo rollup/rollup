@@ -42,6 +42,18 @@
 	}
 }
 
+.vp-doc h1:has(.heading-icon) {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.vp-doc .heading-icon {
+	width: 1.25em;
+	height: 1.25em;
+	flex-shrink: 0;
+}
+
 .vp-doc h4 {
 	margin-top: 24px;
 }

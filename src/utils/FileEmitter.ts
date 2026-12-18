@@ -1,6 +1,7 @@
 import type Chunk from '../Chunk';
 import type Graph from '../Graph';
 import type Module from '../Module';
+import type { NormalizedEmittedChunk } from '../ModuleLoader';
 import type {
 	EmittedAsset,
 	EmittedChunk,
@@ -8,7 +9,11 @@ import type {
 	LogHandler,
 	NormalizedInputOptions,
 	NormalizedOutputOptions,
-	OutputChunk
+	OutputAsset,
+	OutputChunk,
+	PreRenderedAsset,
+	PreserveEntrySignaturesOption,
+	UniqueModuleId
 } from '../rollup/types';
 import { BuildPhase } from './buildPhase';
 import type { GetHash } from './crypto';
@@ -29,6 +34,11 @@ import {
 	logNoAssetSourceSet,
 	warnDeprecation
 } from './logs';
+import {
+	generateIdByRawIdAndAttributes,
+	isAttributesRecord,
+	normalizeModuleIdAndAttributes
+} from './moduleId';
 import type { OutputBundleWithPlaceholders } from './outputBundle';
 import { FILE_PLACEHOLDER, lowercaseBundleKeys } from './outputBundle';
 import { extname } from './path';
@@ -51,32 +61,32 @@ function generateAssetFileName(
 	return makeUnique(
 		renderNamePattern(
 			typeof outputOptions.assetFileNames === 'function'
-				? outputOptions.assetFileNames({
-						// Additionally, this should be non-enumerable in the next major
-						get name() {
-							warnDeprecation(
-								'Accessing the "name" property of emitted assets when generating the file name is deprecated. Use the "names" property instead.',
-								URL_GENERATEBUNDLE,
-								false,
-								inputOptions
-							);
-							return name;
-						},
-						names,
-						// Additionally, this should be non-enumerable in the next major
-						get originalFileName() {
-							warnDeprecation(
-								'Accessing the "originalFileName" property of emitted assets when generating the file name is deprecated. Use the "originalFileNames" property instead.',
-								URL_GENERATEBUNDLE,
-								false,
-								inputOptions
-							);
-							return originalFileName;
-						},
-						originalFileNames,
-						source,
-						type: 'asset'
-					})
+				? outputOptions.assetFileNames(
+						makeDeprecatedAssetPropertiesNonEnumerable({
+							get name() {
+								warnDeprecation(
+									'Accessing the "name" property of emitted assets when generating the file name is deprecated. Use the "names" property instead.',
+									URL_GENERATEBUNDLE,
+									true,
+									inputOptions
+								);
+								return name;
+							},
+							names,
+							get originalFileName() {
+								warnDeprecation(
+									'Accessing the "originalFileName" property of emitted assets when generating the file name is deprecated. Use the "originalFileNames" property instead.',
+									URL_GENERATEBUNDLE,
+									true,
+									inputOptions
+								);
+								return originalFileName;
+							},
+							originalFileNames,
+							source,
+							type: 'asset'
+						} satisfies PreRenderedAsset)
+					)
 				: outputOptions.assetFileNames,
 			'output.assetFileNames',
 			{
@@ -346,7 +356,9 @@ export class FileEmitter {
 			code: prebuiltChunk.code,
 			dynamicImports: [],
 			exports: prebuiltChunk.exports || [],
+			facadeModuleAttributes: {},
 			facadeModuleId: null,
+			facadeModuleRawId: null,
 			fileName: prebuiltChunk.fileName,
 			implicitlyLoadedBefore: [],
 			importedBindings: {},
@@ -414,29 +426,48 @@ export class FileEmitter {
 		if (this.graph.phase > BuildPhase.LOAD_AND_PARSE) {
 			return error(logInvalidRollupPhaseForChunkEmission());
 		}
-		if (typeof emittedChunk.id !== 'string') {
+		const { attributes: emittedAttributes, id: emittedId } = emittedChunk;
+		if (!isUniqueModuleId(emittedId)) {
 			return error(
 				logFailedValidation(
-					`Emitted chunks need to have a valid string id, received "${emittedChunk.id}"`
+					`Emitted chunks need to have a valid module id, received ${formatEmittedFileValue(emittedId)}`
 				)
 			);
 		}
+		if (emittedAttributes != null && !isAttributesRecord(emittedAttributes)) {
+			return error(
+				logFailedValidation(
+					`Emitted chunks need to have valid attributes, received ${formatEmittedFileValue(emittedAttributes)}`
+				)
+			);
+		}
+		const { attributes, rawId } = normalizeModuleIdAndAttributes(emittedId, emittedAttributes);
 		const consumedChunk: ConsumedChunk = {
 			fileName: emittedChunk.fileName,
 			module: null,
-			name: emittedChunk.name || emittedChunk.id,
+			name: emittedChunk.name || rawId,
 			referenceId: '',
 			type: 'chunk'
 		};
+		const normalizedEmittedChunk: NormalizedEmittedChunk = {
+			attributes,
+			fileName: emittedChunk.fileName,
+			id: rawId,
+			implicitlyLoadedAfterOneOf: emittedChunk.implicitlyLoadedAfterOneOf as
+				UniqueModuleId[] | undefined,
+			importer: emittedChunk.importer as UniqueModuleId | undefined,
+			name: emittedChunk.name,
+			preserveSignature: emittedChunk.preserveSignature as PreserveEntrySignaturesOption | undefined
+		};
 		this.graph.moduleLoader
-			.emitChunk(emittedChunk as unknown as EmittedChunk)
+			.emitChunk(normalizedEmittedChunk)
 			.then(module => (consumedChunk.module = module))
 			.catch(() => {
 				// Avoid unhandled Promise rejection as the error will be thrown later
 				// once module loading has finished
 			});
 
-		return this.assignReferenceId(consumedChunk, emittedChunk.id);
+		return this.assignReferenceId(consumedChunk, generateIdByRawIdAndAttributes(rawId, attributes));
 	}
 
 	private emitPrebuiltChunk(
@@ -513,22 +544,21 @@ export class FileEmitter {
 		const existingAsset = bundle[fileName];
 		if (existingAsset?.type === 'asset') {
 			existingAsset.needsCodeReference &&= needsCodeReference;
-			if (name) {
+			if (name && !existingAsset.names.includes(name)) {
 				existingAsset.names.push(name);
 			}
-			if (originalFileName) {
+			if (originalFileName && !existingAsset.originalFileNames.includes(originalFileName)) {
 				existingAsset.originalFileNames.push(originalFileName);
 			}
 		} else {
 			const { options } = this;
-			bundle[fileName] = {
+			bundle[fileName] = makeDeprecatedAssetPropertiesNonEnumerable({
 				fileName,
 				get name() {
-					// Additionally, this should be non-enumerable in the next major
 					warnDeprecation(
 						'Accessing the "name" property of emitted assets in the bundle is deprecated. Use the "names" property instead.',
 						URL_GENERATEBUNDLE,
-						false,
+						true,
 						options
 					);
 					return name;
@@ -536,11 +566,10 @@ export class FileEmitter {
 				names: name ? [name] : [],
 				needsCodeReference,
 				get originalFileName() {
-					// Additionally, this should be non-enumerable in the next major
 					warnDeprecation(
 						'Accessing the "originalFileName" property of emitted assets in the bundle is deprecated. Use the "originalFileNames" property instead.',
 						URL_GENERATEBUNDLE,
-						false,
+						true,
 						options
 					);
 					return originalFileName;
@@ -548,7 +577,7 @@ export class FileEmitter {
 				originalFileNames: originalFileName ? [originalFileName] : [],
 				source,
 				type: 'asset'
-			};
+			} satisfies OutputAsset);
 		}
 	}
 
@@ -558,31 +587,25 @@ export class FileEmitter {
 		{ bundle, fileNamesBySourceHash, outputOptions }: FileEmitterOutput
 	): void {
 		const { names, originalFileNames } = getNamesFromAssets(consumedFiles);
-		let fileName = '';
-		let usedConsumedFile: ConsumedAsset;
+		let representative = consumedFiles[0];
 		let needsCodeReference = true;
 		for (const consumedFile of consumedFiles) {
 			needsCodeReference &&= consumedFile.needsCodeReference;
-			const assetFileName = generateAssetFileName(
-				consumedFile.name,
-				names,
-				consumedFile.source!,
-				consumedFile.originalFileName,
-				originalFileNames,
-				sourceHash,
-				outputOptions,
-				bundle,
-				this.options
-			);
-			if (
-				!fileName ||
-				assetFileName.length < fileName.length ||
-				(assetFileName.length === fileName.length && assetFileName < fileName)
-			) {
-				fileName = assetFileName;
-				usedConsumedFile = consumedFile;
+			if (compareConsumedAssets(consumedFile, representative) < 0) {
+				representative = consumedFile;
 			}
 		}
+		const fileName = generateAssetFileName(
+			representative.name,
+			names,
+			representative.source!,
+			representative.originalFileName,
+			originalFileNames,
+			sourceHash,
+			outputOptions,
+			bundle,
+			this.options
+		);
 		fileNamesBySourceHash.set(sourceHash, fileName);
 
 		for (const consumedFile of consumedFiles) {
@@ -592,54 +615,90 @@ export class FileEmitter {
 		}
 
 		const { options } = this;
-		bundle[fileName] = {
+		bundle[fileName] = makeDeprecatedAssetPropertiesNonEnumerable({
 			fileName,
 			get name() {
-				// Additionally, this should be non-enumerable in the next major
 				warnDeprecation(
 					'Accessing the "name" property of emitted assets in the bundle is deprecated. Use the "names" property instead.',
 					URL_GENERATEBUNDLE,
-					false,
+					true,
 					options
 				);
-				return usedConsumedFile!.name;
+				return representative.name;
 			},
 			names,
 			needsCodeReference,
 			get originalFileName() {
-				// Additionally, this should be non-enumerable in the next major
 				warnDeprecation(
 					'Accessing the "originalFileName" property of emitted assets in the bundle is deprecated. Use the "originalFileNames" property instead.',
 					URL_GENERATEBUNDLE,
-					false,
+					true,
 					options
 				);
-				return usedConsumedFile!.originalFileName;
+				return representative.originalFileName;
 			},
 			originalFileNames,
-			source: usedConsumedFile!.source!,
+			source: representative.source!,
 			type: 'asset'
-		};
+		} satisfies OutputAsset);
 	}
 }
+
+function isUniqueModuleId(moduleId: unknown): moduleId is UniqueModuleId {
+	if (typeof moduleId === 'string') {
+		return true;
+	}
+	if (typeof moduleId !== 'object' || moduleId === null) {
+		return false;
+	}
+	const { attributes, rawId } = moduleId as { attributes?: unknown; rawId?: unknown };
+	return typeof rawId === 'string' && (attributes == null || isAttributesRecord(attributes));
+}
+
+function formatEmittedFileValue(value: unknown): string {
+	return JSON.stringify(value) ?? String(value);
+}
+
+function makeDeprecatedAssetPropertiesNonEnumerable<T extends PreRenderedAsset | OutputAsset>(
+	asset: T
+): T {
+	for (const property of ['name', 'originalFileName'] as const) {
+		const descriptor = Object.getOwnPropertyDescriptor(asset, property)!;
+		Object.defineProperty(asset, property, { ...descriptor, enumerable: false });
+	}
+	return asset;
+}
+
+const compareNames = (a: string, b: string) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+
+const compareOptionalNames = (a: string | null | undefined, b: string | null | undefined) =>
+	a === b ? 0 : a == null ? 1 : b == null ? -1 : a < b ? -1 : 1;
+
+const compareSourceTypes = (a: string | Uint8Array, b: string | Uint8Array) =>
+	typeof a === 'string' ? (typeof b === 'string' ? 0 : -1) : typeof b === 'string' ? 1 : 0;
+
+const compareConsumedAssets = (a: ConsumedAsset, b: ConsumedAsset) =>
+	compareNames(a.name || 'asset', b.name || 'asset') ||
+	compareOptionalNames(a.originalFileName, b.originalFileName) ||
+	compareOptionalNames(a.name, b.name) ||
+	compareSourceTypes(a.source!, b.source!);
 
 function getNamesFromAssets(consumedFiles: readonly ConsumedAsset[]): {
 	names: string[];
 	originalFileNames: string[];
 } {
-	const names: string[] = [];
-	const originalFileNames: string[] = [];
+	const names = new Set<string>();
+	const originalFileNames = new Set<string>();
 	for (const { name, originalFileName } of consumedFiles) {
 		if (typeof name === 'string') {
-			names.push(name);
+			names.add(name);
 		}
 		if (originalFileName) {
-			originalFileNames.push(originalFileName);
+			originalFileNames.add(originalFileName);
 		}
 	}
-	originalFileNames.sort();
-	// Sort by length first and then alphabetically so that the order is stable
-	// and the shortest names come first
-	names.sort((a, b) => a.length - b.length || (a > b ? 1 : a === b ? 0 : -1));
-	return { names, originalFileNames };
+	return {
+		names: [...names].sort(compareNames),
+		originalFileNames: [...originalFileNames].sort()
+	};
 }
