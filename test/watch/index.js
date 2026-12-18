@@ -23,6 +23,10 @@ const INPUT_DIR = path.join(TEMP_DIR, 'input');
 const ENTRY_FILE = path.join(INPUT_DIR, 'main.js');
 const OUTPUT_DIR = path.join(TEMP_DIR, 'output');
 const BUNDLE_FILE = path.join(OUTPUT_DIR, 'bundle.js');
+const ADDITIONAL_WATCH_FILES = [
+	path.join(INPUT_DIR, 'watched-1.js'),
+	path.join(INPUT_DIR, 'watched-2.js')
+];
 
 describe('rollup.watch', function () {
 	this.timeout(40_000);
@@ -404,8 +408,10 @@ describe('rollup.watch', function () {
 	});
 
 	it('passes file events to the watchChange plugin hook once for each change', async () => {
-		const watchChangeTracker = createWatchChangeTracker(ENTRY_FILE);
+		const watchedFiles = [ENTRY_FILE, ...ADDITIONAL_WATCH_FILES];
+		const watchChangeTracker = createWatchChangeTracker(watchedFiles);
 		await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);
+		await createAdditionalWatchFiles();
 		await wait(100);
 		watcher = rollup.watch({
 			input: ENTRY_FILE,
@@ -421,14 +427,16 @@ describe('rollup.watch', function () {
 			throw new Error('The initial build did not finish.');
 		});
 		assert.strictEqual(run(BUNDLE_FILE), 42);
-		for (let index = 0; index < 3; index++) {
-			await watchChangeTracker.waitBeforeNextWrite();
-			atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
-			await withTimeout(waitForWatcherEvent(watcher, 'END'), 10_000, () => {
-				throw new Error('The rebuild after the write did not finish.');
+		for (const watchedFile of watchedFiles) {
+			// Give the file watcher time to register and settle.
+			await wait(300);
+			const rebuildFinished = waitForRebuildAfterChange(watcher, watchedFile);
+			atomicWriteFileSync(watchedFile, 'export default 43;');
+			await withTimeout(rebuildFinished, 10_000, () => {
+				throw new Error(`The rebuild for ${path.basename(watchedFile)} did not finish.`);
 			});
 			assert.strictEqual(run(BUNDLE_FILE), 43);
-			watchChangeTracker.assertCalledOncePerNewChange();
+			watchChangeTracker.assertWatchChangeCalledPerChangeEvent();
 		}
 	});
 
@@ -3266,8 +3274,10 @@ describe('rollup.watch', function () {
 	});
 
 	it('skips filesystem writes when configured', async () => {
-		const watchChangeTracker = createWatchChangeTracker(ENTRY_FILE);
+		const watchedFiles = [ENTRY_FILE, ...ADDITIONAL_WATCH_FILES];
+		const watchChangeTracker = createWatchChangeTracker(watchedFiles);
 		await copy(path.join(SAMPLES_DIR, 'skip-writes'), INPUT_DIR);
+		await createAdditionalWatchFiles();
 		watcher = rollup.watch({
 			input: ENTRY_FILE,
 			output: {
@@ -3285,20 +3295,18 @@ describe('rollup.watch', function () {
 			throw new Error('The initial build did not finish.');
 		});
 		assert.strictEqual(existsSync(BUNDLE_FILE), false);
-		for (let index = 0; index < 3; index++) {
-			await watchChangeTracker.waitBeforeNextWrite();
-			atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
-			const bundleEndEvent = await withTimeout(
-				waitForWatcherEvent(watcher, 'BUNDLE_END'),
-				10_000,
-				() => {
-					throw new Error('The rebuild after the write did not finish.');
-				}
-			);
+		for (const watchedFile of watchedFiles) {
+			// Give the file watcher time to register and settle.
+			await wait(300);
+			const rebuildFinished = waitForRebuildAfterChange(watcher, watchedFile);
+			atomicWriteFileSync(watchedFile, 'export default 43;');
+			const bundleEndEvent = await withTimeout(rebuildFinished, 10_000, () => {
+				throw new Error(`The rebuild for ${path.basename(watchedFile)} did not finish.`);
+			});
 			assert.strictEqual(existsSync(BUNDLE_FILE), false);
+			watchChangeTracker.assertWatchChangeCalledPerChangeEvent();
 			// still aware of its output destination
 			assert.strictEqual(bundleEndEvent.output[0], path.resolve(BUNDLE_FILE));
-			watchChangeTracker.assertCalledOncePerNewChange();
 		}
 	});
 
@@ -4103,71 +4111,70 @@ function readBundleResult() {
 	}
 }
 
-function createWatchChangeTracker(expectedId) {
-	let watchChangeCallCount = 0;
-	let changeEventCount = 0;
-	let previousWatchChangeCallCount = 0;
+function createAdditionalWatchFiles() {
+	return Promise.all(ADDITIONAL_WATCH_FILES.map(file => writeFile(file, '')));
+}
+
+function createWatchChangeTracker(watchedFiles) {
 	let firstRebuildFailure;
-	let isRebuilding = false;
-	const idleWaiters = [];
-	const assertCountsMatch = () =>
-		assert.strictEqual(
-			watchChangeCallCount,
-			changeEventCount,
+	const watchedFileSet = new Set(watchedFiles);
+	const changeEventCountsById = new Map();
+	const watchChangeCallCountsById = new Map();
+	const incrementCount = (countsById, id) => {
+		countsById.set(id, (countsById.get(id) ?? 0) + 1);
+	};
+	const assertCountsMatch = () => {
+		assert.deepStrictEqual(
+			watchChangeCallCountsById,
+			changeEventCountsById,
 			'watchChange calls per change event'
 		);
-	const waitUntilIdle = () =>
-		isRebuilding
-			? new Promise(resolve => {
-					idleWaiters.push(resolve);
-				})
-			: Promise.resolve();
+	};
 	return {
-		assertCalledOncePerNewChange() {
+		assertWatchChangeCalledPerChangeEvent() {
 			if (firstRebuildFailure) throw firstRebuildFailure;
-			// The rename of an atomic write can be reported as several changes.
-			assert.ok(
-				watchChangeCallCount > previousWatchChangeCallCount,
-				'watchChange was not called for the write'
-			);
 			assertCountsMatch();
-			previousWatchChangeCallCount = watchChangeCallCount;
 		},
 		plugin: {
+			buildStart() {
+				for (const id of watchedFiles) {
+					this.addWatchFile(id);
+				}
+			},
 			watchChange(id) {
-				watchChangeCallCount++;
-				assert.strictEqual(id, expectedId);
+				incrementCount(watchChangeCallCountsById, id);
+				assert.ok(watchedFileSet.has(id), `Unexpected watchChange id ${id}`);
 			}
 		},
 		track(watcher) {
-			watcher.on('change', () => {
-				changeEventCount++;
+			watcher.on('change', id => {
+				incrementCount(changeEventCountsById, id);
 			});
 			watcher.on('event', event => {
 				if (event.code === 'ERROR') {
 					firstRebuildFailure ??= event.error;
-				} else if (event.code === 'START') {
-					isRebuilding = true;
-					if (!firstRebuildFailure) {
-						try {
-							assertCountsMatch();
-						} catch (assertionError) {
-							firstRebuildFailure = assertionError;
-						}
+				} else if (event.code === 'START' && !firstRebuildFailure) {
+					try {
+						assertCountsMatch();
+					} catch (assertionError) {
+						firstRebuildFailure = assertionError;
 					}
-				} else if (event.code === 'END') {
-					isRebuilding = false;
-					for (const resolve of idleWaiters.splice(0)) resolve();
 				}
-			});
-		},
-		waitBeforeNextWrite() {
-			// Give the file watcher time to settle and late duplicate changes time to start their rebuilds.
-			return withTimeout(wait(300).then(waitUntilIdle), 10_000, () => {
-				throw new Error('An active rebuild did not finish before the next write.');
 			});
 		}
 	};
+}
+
+function waitForRebuildAfterChange(watcher, changedFile) {
+	return new Promise(resolve => {
+		const listener = id => {
+			if (id === changedFile) {
+				watcher.off('change', listener);
+				resolve(waitForWatcherEvent(watcher, 'BUNDLE_END'));
+			}
+		};
+		watcher.on('change', listener);
+	});
 }
 
 function waitForWatcherEvent(watcher, eventCode) {
