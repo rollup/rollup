@@ -172,7 +172,7 @@
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-prettier": "^5.5.7",
-    "eslint-plugin-unicorn": "^80.0.0",
+    "eslint-plugin-unicorn": "^81.0.2",
     "eslint-plugin-vue": "^10.13.0",
     "esmock": "^2.7.6",
     "find-yarn-workspace-root": "file:stubs/find-yarn-workspace-root",
