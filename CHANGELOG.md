@@ -1,5 +1,23 @@
 # rollup changelog
 
+## 5.0.2
+
+_2026-12-17_
+
+### Bug Fixes
+
+- Avoid invalid code when using certain expression types that can be simplified as loop bodies (#6744)
+- Ensure reexport-only chunks still receive correct sourcemaps (#6749)
+- Ensure side effects when mutating Proxies are preserved (#6751)
+
+### Pull Requests
+
+- [#6744](https://github.com/rollup/rollup/pull/6744): Insert a space after do when the loop body starts with a simplified expression (@ynaamane)
+- [#6749](https://github.com/rollup/rollup/pull/6749): Fix sourcemaps for preserved ES modules without a body (@azizu06, @lukastaegert)
+- [#6751](https://github.com/rollup/rollup/pull/6751): Deoptimize all Proxy arguments as the proxy exposes them (@slaymed)
+- [#6755](https://github.com/rollup/rollup/pull/6755): Fix the in-memory file system example in the browser guide (@Alind1007, @lukastaegert)
+- [#6765](https://github.com/rollup/rollup/pull/6765): docs: fix links to source files that point to a non-existent main branch (@alicodezx, @lukastaegert)
+
 ## 5.0.1
 
 _2026-12-17_

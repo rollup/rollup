@@ -758,8 +758,7 @@ export default class Chunk {
 		const {
 			accessedGlobals,
 			indent,
-			magicString,
-			moduleScopes,
+			magicString: renderedChunk,
 			renderedSource,
 			usedModules,
 			usesTopLevelAwait
@@ -794,6 +793,28 @@ export default class Chunk {
 			}
 		}
 
+		const fallbackSourceModule =
+			outputOptions.sourcemap &&
+			usedModules.length === 0 &&
+			(renderedDependencies.length > 0 || hasExports)
+				? this.orderedModules.find(
+						module => !module.excludeFromSourcemap && module.getFirstStatementStart() !== undefined
+					)
+				: undefined;
+		if (fallbackSourceModule) {
+			usedModules.push(fallbackSourceModule);
+		}
+		// Modules with a plugin map take their scopes from it, so only the others
+		// need their own. This must run before the first await as another chunk
+		// could otherwise change the names of referenced variables.
+		const moduleScopes =
+			outputOptions.sourcemap && outputOptions.sourcemapScopes
+				? collectModuleScopes(
+						usedModules.filter(canBeOriginalSource),
+						snippets.getPropertyAccess,
+						variable => this.containsVariableName(variable)
+					)
+				: null;
 		const { intro, outro, banner, footer } = await createAddons(
 			outputOptions,
 			pluginDriver,
@@ -820,6 +841,9 @@ export default class Chunk {
 			},
 			outputOptions
 		);
+		const magicString = fallbackSourceModule
+			? mapWholeChunkToFirstStatement(renderedChunk, fallbackSourceModule)
+			: renderedChunk;
 		if (banner) magicString.prepend(banner);
 		if (format === 'es' || format === 'cjs') {
 			const shebang = facadeModule !== null && facadeModule.info.isEntry && facadeModule.shebang;
@@ -1571,22 +1595,10 @@ export default class Chunk {
 		if (isEmpty && this.getExportNames().length === 0 && dependencies.size === 0) {
 			onLog(LOGLEVEL_WARN, logEmptyChunk(this.getChunkName()));
 		}
-		// Modules with a plugin map take their scopes from it, so only the others
-		// need their own.
-		const moduleScopes =
-			outputOptions.sourcemap && outputOptions.sourcemapScopes
-				? collectModuleScopes(
-						usedModules.filter(canBeOriginalSource),
-						snippets.getPropertyAccess,
-						variable => this.containsVariableName(variable)
-					)
-				: null;
-
 		return {
 			accessedGlobals,
 			indent,
 			magicString,
-			moduleScopes,
 			renderedSource,
 			usedModules,
 			usesTopLevelAwait
@@ -1772,6 +1784,18 @@ export default class Chunk {
 			}
 		}
 	}
+}
+
+function mapWholeChunkToFirstStatement(
+	renderedChunk: MagicStringBundle,
+	module: Module
+): MagicStringBundle {
+	const sourceCode = module.magicString.original;
+	const firstStatementStart = module.getFirstStatementStart()!;
+	const fallbackSource = new MagicString(sourceCode, { filename: module.id })
+		.remove(0, firstStatementStart)
+		.overwrite(firstStatementStart, sourceCode.length, renderedChunk.toString());
+	return new MagicStringBundle().addSource(fallbackSource);
 }
 
 function getRenderedVariable(variable: Variable): Variable {
