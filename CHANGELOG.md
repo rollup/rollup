@@ -1,5 +1,19 @@
 # rollup changelog
 
+## 5.0.4
+
+_2026-12-18_
+
+### Bug Fixes
+
+- Ensure initialization errors in default exports in cycles are correctly detected (#6763)
+- Always retain invalid BigInt binary expressions (#6769)
+
+### Pull Requests
+
+- [#6763](https://github.com/rollup/rollup/pull/6763): Preserve default export initialization in circular imports (@snoopuppy582, @lukastaegert)
+- [#6769](https://github.com/rollup/rollup/pull/6769): Retain binary expressions on BigInt literals that always throw (@ynaamane, @lukastaegert)
+
 ## 5.0.3
 
 _2026-12-18_
