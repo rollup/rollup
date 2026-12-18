@@ -13,13 +13,14 @@ import {
 } from '../utils/PathTracker';
 import { getRenderedLiteralValue } from '../utils/renderLiteralValue';
 import Identifier from './Identifier';
-import Literal, { type LiteralValue } from './Literal';
+import type { LiteralValue } from './Literal';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import type { InclusionOptions } from './shared/Expression';
 import {
 	type LiteralValueOrUnknown,
+	UnknownBigIntValue,
 	UnknownFalsyValue,
 	UnknownTruthyValue,
 	UnknownValue
@@ -86,8 +87,8 @@ export default class UnaryExpression extends NodeBase {
 			this.argument.hasEffects(context) ||
 			// converting a BigInt to a number throws
 			(this.operator === '+' &&
-				this.argument instanceof Literal &&
-				typeof this.argument.value === 'bigint') ||
+				this.argument.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this) ===
+					UnknownBigIntValue) ||
 			(this.operator === 'delete' &&
 				this.argument.hasEffectsOnInteractionAtPath(
 					EMPTY_PATH,
