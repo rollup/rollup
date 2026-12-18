@@ -13,19 +13,18 @@ runs:
         key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('patches/**') }}-${{ hashFiles('package-lock.json') }}
         restore-keys: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('patches/**') }}-
     - name: Pin npm version
-      if: steps.cache-node-modules.outputs.cache-hit != 'true'
       run: |
-        npm config set prefix ~/.npm-global
-        npm install -g npm@11.21.0
-        echo "$HOME/.npm-global/bin" >> $GITHUB_PATH
+        if [ "$(npm --version | cut -d. -f1)" -lt 11 ]; then
+          npm config set prefix ~/.npm-global
+          npm install -g npm@11.21.0
+          echo "$HOME/.npm-global/bin" >> $GITHUB_PATH
+          echo "$HOME/.npm-global" >> $GITHUB_PATH
+        fi
       shell: bash
       # This is a separate step to pick up the updated path
     - name: Install Node dependencies
       if: steps.cache-node-modules.outputs.cache-hit != 'true'
       run: |
-        npm config set prefix ~/.npm-global
-        npm install -g npm@11.21.0
-        echo "$HOME/.npm-global/bin" >> $GITHUB_PATH
         npm ${{ github.ref == 'refs/heads/master' && 'ci' || 'install' }} --ignore-scripts && npm run prepare:patch
       shell: bash
     # The @napi-rs/lzma-linux-x64-gnu platform binding (optional dependency of
