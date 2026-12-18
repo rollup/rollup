@@ -239,6 +239,7 @@ jobs:
         with:
           node-version: 24.10.0
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        id: msys2
         if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
         with:
           msystem: ${{ matrix.settings.msystem }}
@@ -304,8 +305,12 @@ jobs:
         uses: ./.github/actions/install-and-cache-node-deps
       - name: Msys2 build
         if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
-        run: ${{ matrix.settings.build }}
-        shell: msys2 {0}
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        shell: bash
+        run: |
+          export PATH="$PATH:$(cygpath -u "$MSYS2_LOCATION")/ucrt64/bin"
+          ${{ matrix.settings.build }}
       - name: Build (Matrix override)
         env: ${{ matrix.settings.env || fromJSON('{}') }}
         run: ${{ matrix.settings.build }}
