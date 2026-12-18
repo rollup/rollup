@@ -116,9 +116,9 @@ function getCommandOptions(rawCommandOptions: GenericConfigObject): CommandConfi
 }
 
 function splitCommaSeparatedValues(optionValue: unknown): string[] {
-	return ensureArray(optionValue).flatMap(value =>
-		typeof value === 'string' && value ? value.split(',') : []
-	);
+	return ensureArray(optionValue)
+		.filter((value): value is string => typeof value === 'string')
+		.flatMap(value => value.split(','));
 }
 
 function splitAtLastColon(globalDefinition: string): [id: string, variableName?: string] {
