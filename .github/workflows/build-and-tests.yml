@@ -244,7 +244,7 @@ jobs:
         if: ${{ matrix.settings.target == 'x86_64-pc-windows-gnu' }}
         with:
           msystem: ${{ matrix.settings.msystem }}
-          install: mingw-w64-${{ matrix.settings.toolchain }}-gcc
+          install: mingw-w64-${{ matrix.settings.toolchain }}-gcc mingw-w64-${{ matrix.settings.toolchain }}-nodejs
           update: false
           path-type: inherit
           release: false
