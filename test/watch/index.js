@@ -15,7 +15,13 @@ const { copy } = require('fs-extra');
  * @type {import("../../src/rollup/types")} Rollup
  */
 const rollup = require('../../dist/rollup');
-const { atomicWriteFileSync, createDeferred, wait, withTimeout } = require('../testHelpers');
+const {
+	atomicWriteFileSync,
+	createDeferred,
+	executeBundle,
+	wait,
+	withTimeout
+} = require('../testHelpers');
 
 const SAMPLES_DIR = path.join(__dirname, 'samples');
 const TEMP_DIR = path.join(__dirname, '../_tmp');
@@ -3295,15 +3301,25 @@ describe('rollup.watch', function () {
 			throw new Error('The initial build did not finish.');
 		});
 		assert.strictEqual(existsSync(BUNDLE_FILE), false);
-		for (const watchedFile of watchedFiles) {
+		const rebuilds = [
+			{ changedFile: ENTRY_FILE, content: 'export default 43;', exportedValue: 43 },
+			...ADDITIONAL_WATCH_FILES.map(changedFile => ({
+				changedFile,
+				content: 'export default 43;',
+				exportedValue: 43
+			})),
+			{ changedFile: ENTRY_FILE, content: 'export default 44;', exportedValue: 44 }
+		];
+		for (const { changedFile, content, exportedValue } of rebuilds) {
 			// Give the file watcher time to register and settle.
 			await wait(300);
-			const rebuildFinished = waitForRebuildAfterChange(watcher, watchedFile);
-			atomicWriteFileSync(watchedFile, 'export default 43;');
+			const rebuildFinished = waitForRebuildAfterChange(watcher, changedFile);
+			atomicWriteFileSync(changedFile, content);
 			const bundleEndEvent = await withTimeout(rebuildFinished, 10_000, () => {
-				throw new Error(`The rebuild for ${path.basename(watchedFile)} did not finish.`);
+				throw new Error(`The rebuild for ${path.basename(changedFile)} did not finish.`);
 			});
 			assert.strictEqual(existsSync(BUNDLE_FILE), false);
+			assert.strictEqual(await executeBundle(bundleEndEvent.result), exportedValue);
 			watchChangeTracker.assertWatchChangeCalledPerChangeEvent();
 			// still aware of its output destination
 			assert.strictEqual(bundleEndEvent.output[0], path.resolve(BUNDLE_FILE));
