@@ -27,8 +27,11 @@ Options:
 --amd.id <id>               ID for AMD module (default is anonymous)
 --assetFileNames <pattern>  Name pattern for emitted assets
 --banner <text>             Code to insert at top of bundle (outside wrapper)
+--bundleConfigAsCjs         Transpile the config file to CommonJS
 --chunkFileNames <pattern>  Name pattern for emitted secondary chunks
 --compact                   Minify wrapper code
+--configImportAttributesKey <keyword> Use `with` or `assert` in config imports
+--configPlugin <plugin>     Plugin to transpile the config file
 --context <variable>        Specify top-level `this` value
 --no-dynamicImportInCjs     Write external dynamic CommonJS imports as require
 --entryFileNames <pattern>  Name pattern for emitted entry chunks
