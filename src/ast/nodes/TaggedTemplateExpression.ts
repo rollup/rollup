@@ -22,7 +22,6 @@ export default class TaggedTemplateExpression extends CallExpressionBase {
 	declare quasi: TemplateLiteral;
 	declare tag: nodes.Expression;
 	declare type: NodeType.tTaggedTemplateExpression;
-	declare private args: ExpressionEntity[];
 
 	private get hasCheckedForWarnings(): boolean {
 		return isFlagSet(this.flags, Flag.checkedForWarnings);
@@ -53,13 +52,13 @@ export default class TaggedTemplateExpression extends CallExpressionBase {
 		}
 	}
 
-	initialise(): void {
-		super.initialise();
-		this.args = [UNKNOWN_EXPRESSION, ...this.quasi.expressions];
+	bind(): void {
+		super.bind();
 		this.interaction = {
 			args: [
 				this.tag instanceof MemberExpression && !this.tag.variable ? this.tag.object : null,
-				...this.args
+				UNKNOWN_EXPRESSION,
+				...this.quasi.expressions
 			],
 			type: INTERACTION_CALLED,
 			withNew: false

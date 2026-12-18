@@ -51,7 +51,7 @@ exports.wait = function wait(ms) {
 exports.withTimeout = function withTimeout(promise, timeoutMs, onTimeout) {
 	let timeoutId;
 	return Promise.race([
-		promise.then(() => clearTimeout(timeoutId)),
+		promise.finally(() => clearTimeout(timeoutId)),
 		new Promise((resolve, reject) => {
 			timeoutId = setTimeout(() => {
 				try {

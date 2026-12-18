@@ -18,6 +18,7 @@ import {
 	type ExpressionEntity,
 	type LiteralValueOrUnknown,
 	UNKNOWN_RETURN_EXPRESSION,
+	UnknownBigIntValue,
 	UnknownValue
 } from './shared/Expression';
 import { NodeBase, onlyIncludeSelf } from './shared/Node';
@@ -47,13 +48,12 @@ export default class Literal<
 			path.length > 0 ||
 			// unknown literals can also be null but do not start with an "n"
 			(this.value === null && this.scope.context.code.charCodeAt(this.start) !== 110) ||
-			typeof this.value === 'bigint' ||
 			// to support shims for regular expressions
 			this.scope.context.code.charCodeAt(this.start) === 47
 		) {
 			return UnknownValue;
 		}
-		return this.value;
+		return typeof this.value === 'bigint' ? UnknownBigIntValue : this.value;
 	}
 
 	getReturnExpressionWhenCalledAtPath(

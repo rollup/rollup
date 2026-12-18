@@ -79,7 +79,9 @@ Some libraries expose ES modules that you can import as-is — `the-answer` is o
 
 The [@rollup/plugin-commonjs](https://github.com/rollup/plugins/tree/master/packages/commonjs) plugin does exactly that.
 
-Note that most of the time `@rollup/plugin-commonjs` should go _before_ other plugins that transform your modules — this is to prevent other plugins from making changes that break the CommonJS detection. An exception for this rule is the Babel plugin, if you're using it then place it before the commonjs one.
+Run `@rollup/plugin-commonjs` before plugins that might change the syntax it uses to detect CommonJS modules. In a typical configuration with `@rollup/plugin-babel`, put `commonjs()` before `babel()`, as shown in the [Babel plugin guide](https://github.com/rollup/plugins/tree/master/packages/babel#using-with-rollupplugin-commonjs).
+
+If you configure the CommonJS plugin to process files it cannot parse, such as TypeScript files, transpile those files to JavaScript first. See the [CommonJS plugin's `extensions` option](https://github.com/rollup/plugins/tree/master/packages/commonjs#extensions).
 
 ## Peer dependencies
 
