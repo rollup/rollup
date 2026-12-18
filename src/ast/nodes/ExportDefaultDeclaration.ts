@@ -14,6 +14,7 @@ import type { ObjectPath } from '../utils/PathTracker';
 import { UNKNOWN_PATH } from '../utils/PathTracker';
 import type ExportDefaultVariable from '../variables/ExportDefaultVariable';
 import ClassDeclaration from './ClassDeclaration';
+import ClassExpression from './ClassExpression';
 import FunctionDeclaration from './FunctionDeclaration';
 import type Identifier from './Identifier';
 import type * as nodes from './node-unions';
@@ -39,6 +40,15 @@ function getFunctionIdInsertPosition(code: string, start: number): number {
 		return declarationEnd;
 	}
 	return declarationEnd + generatorStarPos + 1;
+}
+
+function isAnonymousClass(
+	declaration: FunctionDeclaration | ClassDeclaration | nodes.Expression
+): declaration is ClassDeclaration | ClassExpression {
+	return (
+		(declaration instanceof ClassDeclaration || declaration instanceof ClassExpression) &&
+		declaration.id === null
+	);
 }
 
 export default class ExportDefaultDeclaration extends NodeBase {
@@ -67,11 +77,6 @@ export default class ExportDefaultDeclaration extends NodeBase {
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
 		this.included = true;
-		// An anonymous default class is rendered with the name of its variable
-		// even if the variable is not included.
-		if (this.declaration instanceof ClassDeclaration && this.declaration.id === null) {
-			this.variable.alwaysRendered = true;
-		}
 		this.declaration.include(context, includeChildrenRecursively);
 		this.variable.initReached = true;
 		if (includeChildrenRecursively) {
@@ -111,15 +116,13 @@ export default class ExportDefaultDeclaration extends NodeBase {
 					: null,
 				options
 			);
+		} else if (this.declaration instanceof ClassDeclaration && this.declaration.id !== null) {
+			this.renderNamedDeclaration(code, declarationStart, null, options);
+		} else if (isAnonymousClass(this.declaration) && !this.variable.included) {
+			this.renderUnusedAnonymousClass(this.declaration, code, declarationStart, options);
+			return;
 		} else if (this.declaration instanceof ClassDeclaration) {
-			this.renderNamedDeclaration(
-				code,
-				declarationStart,
-				this.declaration.id === null
-					? findFirstOccurrenceOutsideComment(code.original, 'class', start) + 'class'.length
-					: null,
-				options
-			);
+			this.renderAnonymousClassDeclaration(this.declaration, code, declarationStart, options);
 		} else if (this.variable.getOriginalVariable() !== this.variable) {
 			// Remove altogether to prevent redeclaring the same variable
 			treeshakeNode(this, code, start, end);
@@ -172,15 +175,76 @@ export default class ExportDefaultDeclaration extends NodeBase {
 		}
 	}
 
+	private renderAnonymousClassDeclaration(
+		declaration: ClassDeclaration,
+		code: MagicString,
+		declarationStart: number,
+		options: RenderOptions
+	): void {
+		const {
+			exportNamesByVariable,
+			format,
+			snippets: { _, getPropertyAccess }
+		} = options;
+		const name = this.variable.getName(getPropertyAccess);
+		// NamedEvaluation gives the class the name "default" like native ESM.
+		this.replaceHeader(
+			declaration,
+			code,
+			declarationStart,
+			`const ${name}${_}=${_}{${_}default:${_}`
+		);
+		const systemExport =
+			format === 'system' && exportNamesByVariable.has(this.variable)
+				? `${_}${getSystemExportStatement([this.variable], options)};`
+				: '';
+		code.appendLeft(this.end, `${_}}.default;${systemExport}`);
+	}
+
+	private replaceHeader(
+		declaration: ClassDeclaration | ClassExpression,
+		code: MagicString,
+		declarationStart: number,
+		prefix: string
+	): void {
+		const firstDecorator = declaration.decorators[0];
+		if (firstDecorator && firstDecorator.start < this.start) {
+			code.prependLeft(firstDecorator.start, prefix);
+			code.remove(this.start, declarationStart);
+		} else {
+			code.overwrite(this.start, declarationStart, prefix);
+		}
+	}
+
+	private renderUnusedAnonymousClass(
+		declaration: ClassDeclaration | ClassExpression,
+		code: MagicString,
+		declarationStart: number,
+		options: RenderOptions
+	): void {
+		const {
+			snippets: { _ }
+		} = options;
+		this.replaceHeader(declaration, code, declarationStart, `({${_}default:${_}`);
+		declaration.render(code, options);
+		const hasTrailingSemicolon = code.original.charCodeAt(this.end - 1) === 59; /*";"*/
+		const endPosition = hasTrailingSemicolon ? this.end - 1 : this.end;
+		code.appendLeft(endPosition, `${_}})` + (hasTrailingSemicolon ? '' : ';'));
+	}
+
 	// Returns whether a semicolon still needs to be appended after the declaration
 	// was rendered.
 	private renderVariableDeclaration(
 		code: MagicString,
 		declarationStart: number,
-		{ format, exportNamesByVariable, snippets: { cnst, getPropertyAccess } }: RenderOptions
+		{ format, exportNamesByVariable, snippets: { _, cnst, getPropertyAccess } }: RenderOptions
 	): boolean {
 		const hasTrailingSemicolon = code.original.charCodeAt(this.end - 1) === 59; /*";"*/
 		const systemExportNames = format === 'system' && exportNamesByVariable.get(this.variable);
+		// NamedEvaluation gives the class the name "default" like native ESM.
+		const defaultObjectStart = isAnonymousClass(this.declaration) ? `{${_}default:${_}` : '';
+		const defaultObjectEnd = defaultObjectStart ? `${_}}.default` : '';
+		const endPosition = hasTrailingSemicolon ? this.end - 1 : this.end;
 
 		if (systemExportNames) {
 			code.overwrite(
@@ -188,19 +252,19 @@ export default class ExportDefaultDeclaration extends NodeBase {
 				declarationStart,
 				`${cnst} ${this.variable.getName(getPropertyAccess)} = exports(${JSON.stringify(
 					unescapeExportName(systemExportNames[0])
-				)}, `
+				)}, ${defaultObjectStart}`
 			);
-			code.appendRight(
-				hasTrailingSemicolon ? this.end - 1 : this.end,
-				')' + (hasTrailingSemicolon ? '' : ';')
-			);
+			code.appendRight(endPosition, `${defaultObjectEnd})` + (hasTrailingSemicolon ? '' : ';'));
 			return false;
 		}
 		code.overwrite(
 			this.start,
 			declarationStart,
-			`${cnst} ${this.variable.getName(getPropertyAccess)} = `
+			`${cnst} ${this.variable.getName(getPropertyAccess)} = ${defaultObjectStart}`
 		);
+		if (defaultObjectEnd) {
+			code.appendLeft(endPosition, defaultObjectEnd);
+		}
 		return !hasTrailingSemicolon;
 	}
 }
