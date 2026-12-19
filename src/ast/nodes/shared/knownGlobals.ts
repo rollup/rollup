@@ -4,11 +4,9 @@ import { doNothing } from '../../../utils/doNothing';
 import type { HasEffectsContext } from '../../ExecutionContext';
 import type { NodeInteractionCalled } from '../../NodeInteractions';
 import {
-	INTERACTION_CALLED,
 	NODE_INTERACTION_UNKNOWN_ACCESS,
 	NODE_INTERACTION_UNKNOWN_ASSIGNMENT
 } from '../../NodeInteractions';
-import { isObjectExpressionNode } from '../../utils/identifyNode';
 import type { ObjectPath, WellKnownSymbol } from '../../utils/PathTracker';
 import {
 	EMPTY_PATH,
@@ -23,7 +21,6 @@ import {
 	UnknownWellKnown
 } from '../../utils/PathTracker';
 import ArrayExpression from '../ArrayExpression';
-import * as nodeType from '../NodeType';
 import type { LiteralValueOrUnknown } from './Expression';
 import { ExpressionEntity, UnknownValue } from './Expression';
 
@@ -393,7 +390,7 @@ const knownGlobals: GlobalDescription = {
 	Object: {
 		__proto__: null,
 		[ValueProperties]: returningArguments(PURE),
-		create: PF_RETURNING_ARG_VALUES,
+		create: PF_RETURNING_ARGS,
 		// Technically those can throw in certain situations, but we ignore this as
 		// code that relies on this will hopefully wrap this in a try-catch, which
 		// deoptimizes everything anyway
@@ -404,7 +401,7 @@ const knownGlobals: GlobalDescription = {
 		getOwnPropertyDescriptors: PF_RETURNING_ARG_VALUES,
 		getOwnPropertyNames: PF,
 		getOwnPropertySymbols: PF,
-		getPrototypeOf: PF,
+		getPrototypeOf: PF_RETURNING_ARGS,
 		hasOwn: PF,
 		is: PF,
 		isExtensible: PF,
@@ -430,35 +427,7 @@ const knownGlobals: GlobalDescription = {
 		resolve: O_RETURNING_ARGS
 	},
 	propertyIsEnumerable: O,
-	Proxy: {
-		__proto__: null,
-		[ValueProperties]: {
-			deoptimizeArgumentsOnCall: ({ args: [, target, parameter] }) => {
-				if (isObjectExpressionNode(parameter)) {
-					const hasSpreadElement = parameter.properties.some(
-						property => property.type !== nodeType.Property
-					);
-					if (!hasSpreadElement) {
-						for (const property of parameter.properties) {
-							property.deoptimizeArgumentsOnInteractionAtPath(
-								{
-									args: [null, target],
-									type: INTERACTION_CALLED,
-									withNew: false
-								},
-								EMPTY_PATH,
-								SHARED_RECURSION_TRACKER
-							);
-						}
-						return;
-					}
-				}
-				target.deoptimizePath(UNKNOWN_PATH);
-			},
-			getLiteralValue: getUnknownValue,
-			hasEffectsWhenCalled: returnTrue
-		}
-	},
+	Proxy: O_RETURNING_ARGS,
 	RangeError: PC_RETURNING_ARG_VALUES,
 	ReferenceError: PC_RETURNING_ARG_VALUES,
 	Reflect: O,

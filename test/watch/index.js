@@ -15,7 +15,13 @@ const { copy } = require('fs-extra');
  * @type {import("../../src/rollup/types")} Rollup
  */
 const rollup = require('../../dist/rollup');
-const { atomicWriteFileSync, createDeferred, wait, withTimeout } = require('../testHelpers');
+const {
+	atomicWriteFileSync,
+	createDeferred,
+	executeBundle,
+	wait,
+	withTimeout
+} = require('../testHelpers');
 
 const SAMPLES_DIR = path.join(__dirname, 'samples');
 const TEMP_DIR = path.join(__dirname, '../_tmp');
@@ -23,6 +29,10 @@ const INPUT_DIR = path.join(TEMP_DIR, 'input');
 const ENTRY_FILE = path.join(INPUT_DIR, 'main.js');
 const OUTPUT_DIR = path.join(TEMP_DIR, 'output');
 const BUNDLE_FILE = path.join(OUTPUT_DIR, 'bundle.js');
+const ADDITIONAL_WATCH_FILES = [
+	path.join(INPUT_DIR, 'watched-1.js'),
+	path.join(INPUT_DIR, 'watched-2.js')
+];
 
 describe('rollup.watch', function () {
 	this.timeout(40_000);
@@ -404,8 +414,10 @@ describe('rollup.watch', function () {
 	});
 
 	it('passes file events to the watchChange plugin hook once for each change', async () => {
-		let watchChangeCnt = 0;
+		const watchedFiles = [ENTRY_FILE, ...ADDITIONAL_WATCH_FILES];
+		const watchChangeTracker = createWatchChangeTracker(watchedFiles);
 		await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);
+		await createAdditionalWatchFiles();
 		await wait(100);
 		watcher = rollup.watch({
 			input: ENTRY_FILE,
@@ -414,51 +426,24 @@ describe('rollup.watch', function () {
 				format: 'cjs',
 				exports: 'auto'
 			},
-			plugins: {
-				watchChange(id) {
-					watchChangeCnt++;
-					assert.strictEqual(id, ENTRY_FILE);
-				}
-			}
+			plugins: watchChangeTracker.plugin
 		});
-
-		return sequence(watcher, [
-			'START',
-			'BUNDLE_START',
-			'BUNDLE_END',
-			'END',
-			() => {
-				watchChangeCnt = 0;
-				assert.strictEqual(run(BUNDLE_FILE), 42);
-				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
-			},
-			'START',
-			'BUNDLE_START',
-			'BUNDLE_END',
-			'END',
-			() => {
-				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assert.strictEqual(watchChangeCnt, 1);
-				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
-			},
-			'START',
-			'BUNDLE_START',
-			'BUNDLE_END',
-			'END',
-			() => {
-				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assert.strictEqual(watchChangeCnt, 2);
-				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
-			},
-			'START',
-			'BUNDLE_START',
-			'BUNDLE_END',
-			'END',
-			() => {
-				assert.strictEqual(run(BUNDLE_FILE), 43);
-				assert.strictEqual(watchChangeCnt, 3);
-			}
-		]);
+		watchChangeTracker.track(watcher);
+		await withTimeout(waitForWatcherEvent(watcher, 'END'), 10_000, () => {
+			throw new Error('The initial build did not finish.');
+		});
+		assert.strictEqual(run(BUNDLE_FILE), 42);
+		for (const watchedFile of watchedFiles) {
+			// Give the file watcher time to register and settle.
+			await wait(300);
+			const rebuildFinished = waitForRebuildAfterChange(watcher, watchedFile);
+			atomicWriteFileSync(watchedFile, 'export default 43;');
+			await withTimeout(rebuildFinished, 10_000, () => {
+				throw new Error(`The rebuild for ${path.basename(watchedFile)} did not finish.`);
+			});
+			assert.strictEqual(run(BUNDLE_FILE), 43);
+			watchChangeTracker.assertWatchChangeCalledPerChangeEvent();
+		}
 	});
 
 	it('passes change parameter to the watchChange plugin hook', async () => {
@@ -3295,8 +3280,10 @@ describe('rollup.watch', function () {
 	});
 
 	it('skips filesystem writes when configured', async () => {
-		let watchChangeCnt = 0;
+		const watchedFiles = [ENTRY_FILE, ...ADDITIONAL_WATCH_FILES];
+		const watchChangeTracker = createWatchChangeTracker(watchedFiles);
 		await copy(path.join(SAMPLES_DIR, 'skip-writes'), INPUT_DIR);
+		await createAdditionalWatchFiles();
 		watcher = rollup.watch({
 			input: ENTRY_FILE,
 			output: {
@@ -3307,52 +3294,36 @@ describe('rollup.watch', function () {
 			watch: {
 				skipWrite: true
 			},
-			plugins: {
-				watchChange(id) {
-					watchChangeCnt++;
-					assert.strictEqual(id, ENTRY_FILE);
-				}
-			}
+			plugins: watchChangeTracker.plugin
 		});
-		return sequence(watcher, [
-			'START',
-			'BUNDLE_START',
-			'BUNDLE_END',
-			'END',
-			() => {
-				watchChangeCnt = 0;
-				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
-			},
-			'START',
-			'BUNDLE_START',
-			'BUNDLE_END',
-			'END',
-			() => {
-				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assert.strictEqual(watchChangeCnt, 1);
-				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
-			},
-			'START',
-			'BUNDLE_START',
-			'BUNDLE_END',
-			'END',
-			() => {
-				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assert.strictEqual(watchChangeCnt, 2);
-				atomicWriteFileSync(ENTRY_FILE, 'export default 43;');
-			},
-			'START',
-			'BUNDLE_START',
-			'BUNDLE_END',
-			// 'END',
-			event => {
-				assert.strictEqual(existsSync(BUNDLE_FILE), false);
-				assert.strictEqual(watchChangeCnt, 3);
-				// still aware of its output destination
-				assert.strictEqual(event.output[0], path.resolve(BUNDLE_FILE));
-			}
-		]);
+		watchChangeTracker.track(watcher);
+		await withTimeout(waitForWatcherEvent(watcher, 'END'), 10_000, () => {
+			throw new Error('The initial build did not finish.');
+		});
+		assert.strictEqual(existsSync(BUNDLE_FILE), false);
+		const rebuilds = [
+			{ changedFile: ENTRY_FILE, content: 'export default 43;', exportedValue: 43 },
+			...ADDITIONAL_WATCH_FILES.map(changedFile => ({
+				changedFile,
+				content: 'export default 43;',
+				exportedValue: 43
+			})),
+			{ changedFile: ENTRY_FILE, content: 'export default 44;', exportedValue: 44 }
+		];
+		for (const { changedFile, content, exportedValue } of rebuilds) {
+			// Give the file watcher time to register and settle.
+			await wait(300);
+			const rebuildFinished = waitForRebuildAfterChange(watcher, changedFile);
+			atomicWriteFileSync(changedFile, content);
+			const bundleEndEvent = await withTimeout(rebuildFinished, 10_000, () => {
+				throw new Error(`The rebuild for ${path.basename(changedFile)} did not finish.`);
+			});
+			assert.strictEqual(existsSync(BUNDLE_FILE), false);
+			assert.strictEqual(await executeBundle(bundleEndEvent.result), exportedValue);
+			watchChangeTracker.assertWatchChangeCalledPerChangeEvent();
+			// still aware of its output destination
+			assert.strictEqual(bundleEndEvent.output[0], path.resolve(BUNDLE_FILE));
+		}
 	});
 
 	it('rebuilds immediately by default', async () => {
@@ -4154,6 +4125,72 @@ function readBundleResult() {
 		// The bundle may be in the middle of being written.
 		return undefined;
 	}
+}
+
+function createAdditionalWatchFiles() {
+	return Promise.all(ADDITIONAL_WATCH_FILES.map(file => writeFile(file, '')));
+}
+
+function createWatchChangeTracker(watchedFiles) {
+	let firstRebuildFailure;
+	const watchedFileSet = new Set(watchedFiles);
+	const changeEventCountsById = new Map();
+	const watchChangeCallCountsById = new Map();
+	const incrementCount = (countsById, id) => {
+		countsById.set(id, (countsById.get(id) ?? 0) + 1);
+	};
+	const assertCountsMatch = () => {
+		assert.deepStrictEqual(
+			watchChangeCallCountsById,
+			changeEventCountsById,
+			'watchChange calls per change event'
+		);
+	};
+	return {
+		assertWatchChangeCalledPerChangeEvent() {
+			if (firstRebuildFailure) throw firstRebuildFailure;
+			assertCountsMatch();
+		},
+		plugin: {
+			buildStart() {
+				for (const id of watchedFiles) {
+					this.addWatchFile(id);
+				}
+			},
+			watchChange(id) {
+				incrementCount(watchChangeCallCountsById, id);
+				assert.ok(watchedFileSet.has(id), `Unexpected watchChange id ${id}`);
+			}
+		},
+		track(watcher) {
+			watcher.on('change', id => {
+				incrementCount(changeEventCountsById, id);
+			});
+			watcher.on('event', event => {
+				if (event.code === 'ERROR') {
+					firstRebuildFailure ??= event.error;
+				} else if (event.code === 'START' && !firstRebuildFailure) {
+					try {
+						assertCountsMatch();
+					} catch (assertionError) {
+						firstRebuildFailure = assertionError;
+					}
+				}
+			});
+		}
+	};
+}
+
+function waitForRebuildAfterChange(watcher, changedFile) {
+	return new Promise(resolve => {
+		const listener = id => {
+			if (id === changedFile) {
+				watcher.off('change', listener);
+				resolve(waitForWatcherEvent(watcher, 'BUNDLE_END'));
+			}
+		};
+		watcher.on('change', listener);
+	});
 }
 
 function waitForWatcherEvent(watcher, eventCode) {

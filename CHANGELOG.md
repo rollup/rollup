@@ -1,5 +1,70 @@
 # rollup changelog
 
+## 5.0.4
+
+_2026-12-18_
+
+### Bug Fixes
+
+- Ensure initialization errors in default exports in cycles are correctly detected (#6763)
+- Always retain invalid BigInt binary expressions (#6769)
+
+### Pull Requests
+
+- [#6763](https://github.com/rollup/rollup/pull/6763): Preserve default export initialization in circular imports (@snoopuppy582, @lukastaegert)
+- [#6769](https://github.com/rollup/rollup/pull/6769): Retain binary expressions on BigInt literals that always throw (@ynaamane, @lukastaegert)
+
+## 5.0.3
+
+_2026-12-18_
+
+### Bug Fixes
+
+- Ensure that updates on prototypes expose via `Object.getPrototypeOf` are observed in optimizations (#6752)
+- Show all errors in `closeBundle` (#6757)
+- Preserve side effects from coercing BigInt to numbers (#6759)
+- Fix how multiple `--external` and `--global` command line options are merged (#6762)
+- Resolve a crash when using object properties as template tags (#6767)
+
+### Pull Requests
+
+- [#6752](https://github.com/rollup/rollup/pull/6752): Deoptimize prototypes as Object.getPrototypeOf exposes them (@slaymed)
+- [#6757](https://github.com/rollup/rollup/pull/6757): Preserve output errors when closeBundle fails (@Wilson1030, @lukastaegert)
+- [#6759](https://github.com/rollup/rollup/pull/6759): Preserve unary plus errors for known BigInt bindings (@mradul-bansal, @lukastaegert)
+- [#6762](https://github.com/rollup/rollup/pull/6762): Combine the values of repeated --external and --globals CLI flags (@josunghoon53, @lukastaegert)
+- [#6767](https://github.com/rollup/rollup/pull/6767): Defer tagged template call interaction until after binding (@xixi-box, @lukastaegert)
+- [#6768](https://github.com/rollup/rollup/pull/6768): docs: clarify Babel and CommonJS plugin order (@tanishqbaweja, @lukastaegert)
+- [#6770](https://github.com/rollup/rollup/pull/6770): docs: clarify async transform hook typing (@tanishqbaweja, @lukastaegert)
+- [#6771](https://github.com/rollup/rollup/pull/6771): docs: show multi-entry builds in the JavaScript API (@tanishqbaweja, @lukastaegert)
+- [#6772](https://github.com/rollup/rollup/pull/6772): docs: list config CLI flags in --help output (@seunggabi)
+- [#6773](https://github.com/rollup/rollup/pull/6773): Update dtolnay/rust-toolchain digest to e3de266 (@renovate[bot])
+- [#6774](https://github.com/rollup/rollup/pull/6774): Update minor/patch updates (@renovate[bot], @lukastaegert)
+- [#6775](https://github.com/rollup/rollup/pull/6775): Update dependency @inquirer/prompts to v10 (@renovate[bot])
+- [#6776](https://github.com/rollup/rollup/pull/6776): Update dependency eslint-plugin-unicorn to v81 (@renovate[bot])
+- [#6777](https://github.com/rollup/rollup/pull/6777): Update dependency esmock to v3 (@renovate[bot])
+- [#6778](https://github.com/rollup/rollup/pull/6778): Lock file maintenance (@renovate[bot])
+- [#6779](https://github.com/rollup/rollup/pull/6779): docs: auto-scroll active outline item into view (@IWANABETHATGUY)
+- [#6781](https://github.com/rollup/rollup/pull/6781): ci: reduce CI job runtimes (experiment) (@lukastaegert)
+- [#6782](https://github.com/rollup/rollup/pull/6782): Stabilize watch tests against duplicate change events (@lukastaegert)
+
+## 5.0.2
+
+_2026-12-17_
+
+### Bug Fixes
+
+- Avoid invalid code when using certain expression types that can be simplified as loop bodies (#6744)
+- Ensure reexport-only chunks still receive correct sourcemaps (#6749)
+- Ensure side effects when mutating Proxies are preserved (#6751)
+
+### Pull Requests
+
+- [#6744](https://github.com/rollup/rollup/pull/6744): Insert a space after do when the loop body starts with a simplified expression (@ynaamane)
+- [#6749](https://github.com/rollup/rollup/pull/6749): Fix sourcemaps for preserved ES modules without a body (@azizu06, @lukastaegert)
+- [#6751](https://github.com/rollup/rollup/pull/6751): Deoptimize all Proxy arguments as the proxy exposes them (@slaymed)
+- [#6755](https://github.com/rollup/rollup/pull/6755): Fix the in-memory file system example in the browser guide (@Alind1007, @lukastaegert)
+- [#6765](https://github.com/rollup/rollup/pull/6765): docs: fix links to source files that point to a non-existent main branch (@alicodezx, @lukastaegert)
+
 ## 5.0.1
 
 _2026-12-17_

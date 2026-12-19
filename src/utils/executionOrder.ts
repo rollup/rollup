@@ -1,5 +1,5 @@
 import type ExternalModule from '../ExternalModule';
-import Module from '../Module';
+import Module, { type DynamicImport } from '../Module';
 
 interface OrderedExecutionUnit {
 	execIndex: number;
@@ -50,13 +50,13 @@ export function analyseModuleExecution(entryModules: readonly Module[]): {
 			for (const dependency of module.implicitlyLoadedBefore) {
 				dynamicImports.add(dependency);
 			}
-			for (const {
-				node: { resolution, scope }
-			} of module.dynamicImports) {
-				if (resolution instanceof Module) {
-					if (scope.context.usesTopLevelAwait) {
-						handleSyncLoadedModule(resolution, module);
-					} else {
+			for (const dynamicImport of module.dynamicImports) {
+				const synchronousDependency = getSynchronousDynamicDependency(dynamicImport);
+				if (synchronousDependency) {
+					handleSyncLoadedModule(synchronousDependency, module);
+				} else {
+					const { resolution } = dynamicImport.node;
+					if (resolution instanceof Module) {
 						dynamicImports.add(resolution);
 					}
 				}
@@ -81,6 +81,8 @@ export function analyseModuleExecution(entryModules: readonly Module[]): {
 		}
 	}
 
+	setFirstExecIndexInCycle(orderedModules);
+
 	return { cyclePaths, orderedModules };
 }
 
@@ -101,4 +103,55 @@ function getCyclePath(
 	path.push(path[0]);
 	path.reverse();
 	return path;
+}
+
+function getSynchronousDynamicDependency({
+	node: { resolution, scope }
+}: DynamicImport): Module | null {
+	return resolution instanceof Module && scope.context.usesTopLevelAwait ? resolution : null;
+}
+
+function setFirstExecIndexInCycle(modules: readonly Module[]): void {
+	const dependentsByModule = new Map<Module, Module[]>();
+	const addDependent = (dependency: Module, dependent: Module): void => {
+		const dependents = dependentsByModule.get(dependency);
+		if (dependents) {
+			dependents.push(dependent);
+		} else {
+			dependentsByModule.set(dependency, [dependent]);
+		}
+	};
+	for (const module of modules) {
+		for (const dependency of module.dependencies) {
+			if (dependency instanceof Module) addDependent(dependency, module);
+		}
+		for (const dynamicImport of module.dynamicImports) {
+			const dependency = getSynchronousDynamicDependency(dynamicImport);
+			if (dependency) addDependent(dependency, module);
+		}
+	}
+
+	// The execution order is a depth-first post-order, so walking the reversed
+	// dependency graph in reverse order groups modules that can reach each other.
+	const visitedModules = new Set<Module>();
+	for (let index = modules.length - 1; index >= 0; index--) {
+		const startModule = modules[index];
+		if (visitedModules.has(startModule)) continue;
+		visitedModules.add(startModule);
+		const groupModules = [startModule];
+		let firstExecIndex = startModule.execIndex;
+		for (let memberIndex = 0; memberIndex < groupModules.length; memberIndex++) {
+			const member = groupModules[memberIndex];
+			firstExecIndex = Math.min(firstExecIndex, member.execIndex);
+			for (const dependent of dependentsByModule.get(member) || []) {
+				if (!visitedModules.has(dependent)) {
+					visitedModules.add(dependent);
+					groupModules.push(dependent);
+				}
+			}
+		}
+		for (const member of groupModules) {
+			member.firstExecIndexInCycle = firstExecIndex;
+		}
+	}
 }

@@ -54,6 +54,12 @@ export default class Variable extends ExpressionEntity {
 	 */
 	addReference(_identifier: IdentifierBase): void {}
 
+	isPossibleTDZ(_identifier: IdentifierBase): boolean {
+		return false;
+	}
+
+	markReferencedFrom(_usedPlace: UsedPlace): void {}
+
 	private onlyFunctionCallUsed = true;
 	/**
 	 * Check if the identifier variable is only used as function call

@@ -39,6 +39,22 @@ try {
 
 For inputs that produce multiple chunks, use [`output.dir`](../configuration-options/index.md#output-dir) instead of `output.file`, with a different output directory for each version.
 
+For example, use the [code-splitting tutorial's two entry points](../tutorial/index.md#code-splitting) to write ES modules and CommonJS from one bundle. Each output directory contains both entry chunks and its own shared chunk.
+
+```js twoslash
+import { rollup } from 'rollup';
+
+const bundle = await rollup({ input: ['src/main.js', 'src/main2.js'] });
+try {
+	await bundle.write({ dir: 'dist/esm', format: 'es' });
+	await bundle.write({ dir: 'dist/cjs', format: 'cjs' });
+} finally {
+	await bundle.close();
+}
+```
+
+UMD and IIFE do not support code splitting, so they cannot be used for this build.
+
 If an error occurs at either stage, it will return a Promise rejected with an Error, which you can identify via their `code` property. Besides `code` and `message`, many errors have additional properties you can use for custom reporting, see [`utils/logs.ts`](https://github.com/rollup/rollup/blob/master/src/utils/logs.ts) for a complete list of errors and logs together with their codes and properties.
 
 <!-- prettier-ignore-start -->
