@@ -20,10 +20,11 @@ export default function relativeId(id: string): string {
 }
 
 export function isPathFragment(name: string): boolean {
-	// starting with "/", "./", "../", "C:/", or a lone ".."
+	// starting with "/", "./", "../", "C:/", their Windows backslash
+	// variants, or a lone ".."
 	// A lone "." is left to the output directory check, which reports it
 	// with a dedicated error.
-	return name !== '.' && (isRelative(name) || isAbsolute(name));
+	return name !== '.' && (isRelative(normalize(name)) || isAbsolute(name));
 }
 
 const UPPER_DIR_REGEX = /^(\.\.\/)*\.\.$/;
