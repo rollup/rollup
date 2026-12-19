@@ -3,7 +3,7 @@ System.register([], (function () {
 	return {
 		execute: (function () {
 
-			class someClass {}
+			const someClass = { default: class {} }.default;
 
 			function someFunction (text = '/') {}
 
