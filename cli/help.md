@@ -29,8 +29,11 @@ Options:
 --amd.id <id>               ID for AMD module (default is anonymous)
 --assetFileNames <pattern>  Name pattern for emitted assets
 --banner <text>             Code to insert at top of bundle (outside wrapper)
+--bundleConfigAsCjs         Transpile the config file to CommonJS
 --chunkFileNames <pattern>  Name pattern for emitted secondary chunks
 --compact                   Minify wrapper code
+--configImportAttributesKey <keyword> Use `with` or `assert` in config imports
+--configPlugin <plugin>     Plugin to transpile the config file
 --context <variable>        Specify top-level `this` value
 --no-dynamicImportInCjs     Write external dynamic CommonJS imports as require
 --entryFileNames <pattern>  Name pattern for emitted entry chunks
@@ -53,7 +56,6 @@ Options:
 --generatedCode.symbols     Use symbols in generated code
 --hashCharacters <name>     Use the specified character set for file hashes
 --no-hoistTransitiveImports Do not hoist transitive imports into entry chunks
---importAttributesKey <name> Use the specified keyword for import attributes
 --no-indent                 Don't indent result
 --inlineDynamicImports      Create single bundle when using dynamic imports
 --interop <value>           Interop mode for external imports (compat, auto,
@@ -69,7 +71,7 @@ Options:
 --jsx.preset <value>        JSX preset to use while overriding other options
 --logLevel <level>          Which kind of logs to display
 --no-makeAbsoluteExternalsRelative Prevent normalization of external imports
---maxParallelFileOps <value> How many files to read in parallel
+--maxParallelFileOps <value> How many file system operations to run in parallel
 --minifyInternalExports     Force or disable minification of internal exports
 --noConflict                Generate a noConflict method for UMD globals
 --outro <text>              Code to insert at end of bundle (inside wrapper)
@@ -87,6 +89,7 @@ Options:
 --sourcemapExcludeSources   Do not include source code in source maps
 --sourcemapFile <file>      Specify bundle position for source maps
 --sourcemapFileNames <pattern> Name pattern for emitted sourcemaps
+--no-sourcemapScopes        Do not add scope information to sourcemaps
 --stdin=ext                 Specify file extension used for stdin input
 --no-stdin                  Do not read "-" from stdin
 --no-strict                 Don't emit `"use strict";` in the generated modules

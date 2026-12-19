@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+	<defs>
+		<linearGradient id="face" x2=".85" y2="1">
+			<stop stop-color="#ff6533"/>
+			<stop offset=".48" stop-color="#ff3333"/>
+			<stop offset="1" stop-color="#bf3338"/>
+		</linearGradient>
+		<linearGradient id="curl" x1="0" y1="1" x2="1" y2="0">
+			<stop stop-color="#ff4333"/>
+			<stop offset=".62" stop-color="#f95631"/>
+			<stop offset="1" stop-color="#fbb040"/>
+		</linearGradient>
+		<linearGradient id="back" x1=".15" y1=".35" x2=".95" y2=".75">
+			<stop stop-color="#bf3338"/>
+			<stop offset="1" stop-color="#ff4333"/>
+		</linearGradient>
+	</defs>
+	<rect width="48" height="48" rx="13" fill="url(#face)"/>
+	<path fill="url(#back)" d="M6 45.96C24 29 43 10 41 2.04A13 13 0 0 1 48 13V35A13 13 0 0 1 35 48H13A13 13 0 0 1 6 45.96Z"/>
+	<path fill="url(#curl)" d="M2.6 42.8C14 38 39 1 46 6.07C50 13 38 22 28 29C17 37 11 49 6 45.96A13 13 0 0 1 2.6 42.8Z"/>
+	<path fill="#fff" opacity=".28" d="M2.6 42.8C14 38 39 1 46 6.07C38 3 14 40 3.3 43.65Z"/>
+	<path fill="#fff" d="M16 9H33L31.2 13.1Q30.6 14.5 29 14.5H20L19.5 20C28 17.6 35 21.1 35 28.8C35 35.2 30.1 39.5 23 39.5Q16.3 39.5 11.8 35L15.5 30.7Q19 34 23 34C26.5 34 28.7 32.2 28.7 29.2C28.7 24.5 23.5 23.1 18 25.5L13.6 23.5L14.8 10.1Q15 9 16 9Z"/>
+</svg>

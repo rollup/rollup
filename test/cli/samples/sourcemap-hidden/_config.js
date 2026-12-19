@@ -9,7 +9,7 @@ module.exports = defineTest({
 		unlinkSync('output.js');
 		assert.equal(
 			readFileSync('output.js.map', 'utf8').trim(),
-			'{"version":3,"file":"output.js","sources":["main.js"],"sourcesContent":["console.log( 42 );\\n"],"names":[],"mappings":"AAAA,OAAO,CAAC,GAAG,EAAE,EAAE,EAAE"}'
+			'{"version":3,"file":"output.js","sources":["main.js"],"sourcesContent":["console.log( 42 );\\n"],"names":["module"],"mappings":"AAAA,OAAO,CAAC,GAAG,EAAE,EAAE,EAAE","ranges":["ECAAA,FS"],"scopes":["BCAAA,CBA"]}'
 		);
 		unlinkSync('output.js.map');
 	}

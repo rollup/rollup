@@ -14,6 +14,13 @@ hero:
       text: View on GitHub
       link: https://github.com/rollup/rollup
 features:
+  - icon:
+      src: /rollup-5.svg
+      alt: ''
+    title: Discover Rollup 5
+    details: Rollup 5 is here! Learn how to update your project.
+    link: /migration/
+    linkText: Read the migration guide
   - icon: 🌍
     title: The Web, Node …
     details: 'Rollup supports many output formats: ES modules, CommonJS, UMD, SystemJS and more. Bundle not only for the web but for many other platforms as well.'
@@ -39,10 +46,4 @@ features:
     details: Rollup is not opinionated. Many configuration options and a rich plugin interface make it the ideal bundler for special build flows and higher level tooling.
     link: /configuration-options/
     linkText: See all options
-  - icon:
-      src: /vitejs-logo.svg
-    title: The bundler behind Vite
-    details: Developing for the web? Vite pre-configures Rollup for you with sensible defaults and powerful plugins while giving you an insanely fast development server.
-    link: https://vitejs.dev/
-    linkText: Check out Vite
 ---

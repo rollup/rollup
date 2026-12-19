@@ -1,4 +1,4 @@
-class someClass {}
+const someClass = { default: class {} }.default;
 
 function someFunction (text = '/') {}
 

@@ -12,7 +12,7 @@ runs:
       run: cp -R artifacts/bindings-wasm/wasm .
     - name: Build JavaScript
       shell: bash
-      run: npm run build:cjs && cp artifacts/*/*.node dist/ && npm run build:bootstrap
+      run: npm run build:cjs && cp artifacts/*/*.node dist/ && npm run build:bootstrap && rm -f dist/*.node
     - name: Move artifacts
       shell: bash
       run: npm run ci:artifacts

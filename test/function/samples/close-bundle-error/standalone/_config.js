@@ -10,8 +10,8 @@ module.exports = defineTest({
 		plugins: [
 			{
 				name: 'cleanup',
-				async closeBundle(error) {
-					assert.equal(error, undefined);
+				async closeBundle(...parameters) {
+					assert.deepEqual(parameters, []);
 					closeCalls++;
 					await setImmediate();
 					cleanupFinished = true;

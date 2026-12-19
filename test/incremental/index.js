@@ -3,7 +3,16 @@ const assert = require('node:assert');
  * @type {import('../../src/rollup/types')} Rollup
  */
 const rollup = require('../../dist/rollup');
+const { decodeScopes, findScopeProblems } = require('../helpers/decodedScopes.js');
 const { executeBundle, getBundleCode, getObject } = require('../testHelpers.js');
+
+const jsonRoundTrip = value =>
+	JSON.parse(
+		JSON.stringify(value, (key, currentValue) =>
+			key === 'astBuffer' ? Array.from(currentValue) : currentValue
+		),
+		(key, currentValue) => (key === 'astBuffer' ? new Uint8Array(currentValue) : currentValue)
+	);
 
 describe('incremental', () => {
 	let resolveIdCalls;
@@ -143,7 +152,7 @@ describe('incremental', () => {
 
 			const jsonCachedBundle = await rollup.rollup({
 				...options,
-				cache: JSON.parse(JSON.stringify(cache))
+				cache: jsonRoundTrip(cache)
 			});
 			assert.strictEqual(transformCalls, 1);
 			const jsonCachedMap = await getSourcemap(jsonCachedBundle);
@@ -243,7 +252,7 @@ describe('incremental', () => {
 				map = nextMap;
 				const rebuiltBundle = await rollup.rollup({
 					...options,
-					cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
+					cache: { modules: jsonRoundTrip(firstBundle.cache.modules) }
 				});
 				assert.strictEqual(transformCalls, expectedTransformCalls);
 
@@ -275,7 +284,7 @@ describe('incremental', () => {
 			const firstBundle = await rollup.rollup(options);
 			const cachedBundle = await rollup.rollup({
 				...options,
-				cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
+				cache: { modules: jsonRoundTrip(firstBundle.cache.modules) }
 			});
 			assert.strictEqual(transformCalls, 1);
 			const firstMap = await getSourcemap(firstBundle);
@@ -298,7 +307,7 @@ describe('incremental', () => {
 				]
 			};
 			const firstBundle = await rollup.rollup(options);
-			const cache = { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) };
+			const cache = { modules: jsonRoundTrip(firstBundle.cache.modules) };
 			const [cachedModule] = cache.modules;
 			delete cachedModule.loadSourcemap;
 			map = cachedModule.originalSourcemap;
@@ -306,7 +315,7 @@ describe('incremental', () => {
 			assert.strictEqual(transformCalls, 2);
 			await rollup.rollup({
 				...options,
-				cache: { modules: JSON.parse(JSON.stringify(rebuiltBundle.cache.modules)) }
+				cache: { modules: jsonRoundTrip(rebuiltBundle.cache.modules) }
 			});
 			assert.strictEqual(transformCalls, 2);
 		});
@@ -341,7 +350,7 @@ describe('incremental', () => {
 			sectionReads = 0;
 			const rebuiltBundle = await rollup.rollup({
 				...options,
-				cache: { modules: JSON.parse(JSON.stringify(firstBundle.cache.modules)) }
+				cache: { modules: jsonRoundTrip(firstBundle.cache.modules) }
 			});
 			assert.strictEqual(transformCalls, 1);
 			assert.strictEqual(sectionReads, 1);
@@ -396,7 +405,7 @@ describe('incremental', () => {
 			const firstBundle = await rollup.rollup(options);
 			await rollup.rollup({
 				...options,
-				cache: JSON.parse(JSON.stringify(firstBundle.cache))
+				cache: jsonRoundTrip(firstBundle.cache)
 			});
 			assert.deepStrictEqual(seenSourcesContent, [code]);
 
@@ -463,6 +472,79 @@ describe('incremental', () => {
 			output: [{ map }]
 		} = await secondBundle.generate({ format: 'es', sourcemap: true });
 		assert.deepStrictEqual(map.sourcesContent, [getVueSource()]);
+	});
+
+	it('does not continue generated ranges into the scopes of a map shared between sources', async () => {
+		const aCode = 'export const a = 1;\n';
+		const bCode = 'export const b = 2;\n';
+		const loadMap = {
+			version: 3,
+			file: 'original.js',
+			mappings: 'AAAA',
+			names: ['module'],
+			scopes: ['BGAAA,CBA'],
+			sources: ['original.js'],
+			sourcesContent: [aCode]
+		};
+		const firstBundle = await rollup.rollup({
+			input: 'a/a.js',
+			plugins: [
+				{
+					name: 'load-with-scopes',
+					resolveId: id => id,
+					load: id => (id.endsWith('a/a.js') ? { code: aCode, map: loadMap } : null)
+				}
+			]
+		});
+		// A cached module hands out the decoded map object, which a second build can reuse
+		// for several modules so that they share one decoded scope tree.
+		const sharedMap = firstBundle.cache.modules.find(({ id }) =>
+			id.endsWith('a/a.js')
+		).originalSourcemap;
+		const secondBundle = await rollup.rollup({
+			input: 'entry',
+			plugins: [
+				{
+					name: 'share-sourcemap',
+					resolveId: id => id,
+					load(id) {
+						if (id === 'entry') {
+							return "import { a } from 'a/a.js';\nimport { b } from 'b/b.js';\n\nconsole.log(a, b);\n";
+						}
+						if (id.endsWith('a/a.js')) {
+							return { code: aCode, map: sharedMap };
+						}
+						if (id.endsWith('b/b.js')) {
+							return { code: bCode, map: sharedMap };
+						}
+						return null;
+					}
+				}
+			]
+		});
+		const {
+			output: [{ code, map }]
+		} = await secondBundle.generate({ format: 'es', sourcemap: true });
+		const getSourceIndex = fileName => map.sources.findIndex(source => source.endsWith(fileName));
+		const aSourceIndex = getSourceIndex('a/original.js');
+		const bSourceIndex = getSourceIndex('b/original.js');
+		assert.ok(aSourceIndex >= 0, 'expected the original source of the first module');
+		assert.ok(bSourceIndex >= 0, 'expected the original source of the second module');
+		const { generatedRanges } = decodeScopes(map);
+		const getRangeOf = sourceIndex =>
+			generatedRanges.find(range => range.definition?.source === sourceIndex);
+		const aRange = getRangeOf(aSourceIndex);
+		const bRange = getRangeOf(bSourceIndex);
+		assert.ok(aRange, 'expected a range for the first source');
+		assert.ok(bRange, 'expected a range for the second source');
+		assert.deepStrictEqual(aRange.definition, { scope: 0, source: aSourceIndex });
+		assert.deepStrictEqual(bRange.definition, { scope: 0, source: bSourceIndex });
+		assert.ok(
+			aRange.end.line < bRange.start.line ||
+				(aRange.end.line === bRange.start.line && aRange.end.column <= bRange.start.column),
+			'expected the first range to end before the second one starts'
+		);
+		assert.deepStrictEqual(findScopeProblems(map, code), []);
 	});
 
 	it('does not resolve dynamic ids and transforms in the second time', () => {
@@ -735,6 +817,7 @@ describe('incremental', () => {
 						external: false,
 						meta: {},
 						moduleSideEffects: true,
+						rawId: 'foo',
 						resolvedBy: 'at position 1',
 						syntheticNamedExports: false
 					},
@@ -744,6 +827,7 @@ describe('incremental', () => {
 						external: true,
 						meta: {},
 						moduleSideEffects: true,
+						rawId: 'external',
 						resolvedBy: 'rollup',
 						syntheticNamedExports: false
 					}
@@ -971,6 +1055,7 @@ describe('incremental', () => {
 					attributes: {},
 					code: modules[id],
 					moduleSideEffects: true,
+					rawId: id,
 					syntheticNamedExports: false
 				});
 				switch (id) {
@@ -984,6 +1069,7 @@ describe('incremental', () => {
 								id: 'bar',
 								meta: {},
 								moduleSideEffects: true,
+								rawId: 'bar',
 								resolvedBy: 'at position 1',
 								syntheticNamedExports: false
 							}
@@ -1006,6 +1092,7 @@ describe('incremental', () => {
 								id: 'foo',
 								meta: {},
 								moduleSideEffects: true,
+								rawId: 'foo',
 								resolvedBy: 'at position 1',
 								syntheticNamedExports: false
 							}

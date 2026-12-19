@@ -1,7 +1,7 @@
 (function () {
 	'use strict';
 
-	class someClass {}
+	const someClass = { default: class {} }.default;
 
 	function someFunction (text = '/') {}
 

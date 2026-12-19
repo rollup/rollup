@@ -4,9 +4,9 @@ import type {
 	ExistingDecodedSourceMap,
 	ExistingRawSourceMap,
 	IndexSourceMap,
+	ModuleSource,
 	SourceMapInput,
-	SourceMapSegment,
-	TransformModuleJSON
+	SourceMapSegment
 } from '../rollup/types';
 import { isAbsolute } from './path';
 
@@ -18,7 +18,7 @@ interface UnexpectedInput {
 }
 
 type Input = SourceMapInput | UnexpectedInput | ExistingDecodedSourceMap | undefined;
-type TrackedLoadSourcemap = Exclude<TransformModuleJSON['loadSourcemap'], false | null | undefined>;
+type TrackedLoadSourcemap = Exclude<ModuleSource['loadSourcemap'], false | null | undefined>;
 
 interface CachedSourcemapData {
 	encodedMappings: string | undefined;
