@@ -15,4 +15,4 @@ function secondHandler() {
 	return () => visit();
 }
 
-if (visit()()()()()()()()()()()) console.log('retained');
+if (visit()()()()()()()()()()()()()) console.log('retained');

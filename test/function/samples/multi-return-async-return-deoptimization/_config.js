@@ -1,4 +1,4 @@
 module.exports = defineTest({
 	description:
-		'retains side effects through compositions that deoptimize async returns mid-composition'
+		'retains side effects when a multi-return function is called alongside an async function'
 });

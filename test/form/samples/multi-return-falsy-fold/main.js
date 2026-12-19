@@ -6,3 +6,5 @@ function f(x) {
 if (f(globalThis.flag)) {
 	console.log('removed');
 }
+
+console.log('kept');

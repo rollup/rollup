@@ -73,6 +73,70 @@ function level17() {
 }
 
 function level18() {
+	return condition ? level19() : level19();
+}
+
+function level19() {
+	return condition ? level20() : level20();
+}
+
+function level20() {
+	return condition ? level21() : level21();
+}
+
+function level21() {
+	return condition ? level22() : level22();
+}
+
+function level22() {
+	return condition ? level23() : level23();
+}
+
+function level23() {
+	return condition ? level24() : level24();
+}
+
+function level24() {
+	return condition ? level25() : level25();
+}
+
+function level25() {
+	return condition ? level26() : level26();
+}
+
+function level26() {
+	return condition ? level27() : level27();
+}
+
+function level27() {
+	return condition ? level28() : level28();
+}
+
+function level28() {
+	return condition ? level29() : level29();
+}
+
+function level29() {
+	return condition ? level30() : level30();
+}
+
+function level30() {
+	return condition ? level31() : level31();
+}
+
+function level31() {
+	return condition ? level32() : level32();
+}
+
+function level32() {
+	return condition ? level33() : level33();
+}
+
+function level33() {
+	return condition ? level34() : level34();
+}
+
+function level34() {
 	return condition ? () => true : () => true;
 }
 

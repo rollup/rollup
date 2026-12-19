@@ -44,6 +44,10 @@ function returnFalsyTruthy() {
 	return returnMixedTruthy();
 }
 
+function maybeTrue() {
+	if (Math.random() > 0.5) return true;
+}
+
 {
 	console.log('retained -- returnTrueWithDeadBranch');
 }
@@ -58,6 +62,18 @@ function returnFalsyTruthy() {
 
 {
 	console.log('retained -- returnMixedTruthy');
+}
+
+if (maybeTrue()) {
+	console.log('retained + cond -- maybeTrue');
+}
+
+{
+	console.log('retained -- returnConditionalLiteral');
+}
+
+{
+	console.log('retained -- returnAfterReturn');
 }
 
 {

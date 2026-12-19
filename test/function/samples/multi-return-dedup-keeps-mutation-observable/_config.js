@@ -1,3 +1,4 @@
 module.exports = defineTest({
-	description: 'keeps mutations through deduplicated multi-return composed objects observable'
+	description:
+		'keeps mutations on objects returned from multiple paths observable after deduplication'
 });

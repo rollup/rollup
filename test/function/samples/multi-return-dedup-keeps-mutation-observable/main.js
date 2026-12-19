@@ -1,7 +1,7 @@
 const shared = { value: 0 };
 
 function factory() {
-	if (Math.random() > 0.5) return () => shared;
+	if (globalThis.c) return () => shared;
 	return () => shared;
 }
 

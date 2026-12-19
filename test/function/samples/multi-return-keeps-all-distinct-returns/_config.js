@@ -1,4 +1,3 @@
 module.exports = defineTest({
-	description:
-		'keeps all distinct returns of multi-return functions when their composed result is called'
+	description: 'keeps all distinct return values when a function with multiple returns is called'
 });

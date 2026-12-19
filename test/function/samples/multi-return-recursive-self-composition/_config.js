@@ -1,3 +1,3 @@
 module.exports = defineTest({
-	description: 'retains side effects through compositions re-entering the same function'
+	description: 'retains side effects when a recursive multi-return function calls itself'
 });

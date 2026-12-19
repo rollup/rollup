@@ -91,6 +91,26 @@ function level17() {
 }
 
 function level18() {
+	if (condition) return level19();
+	return level19();
+}
+
+function level19() {
+	if (condition) return level20();
+	return level20();
+}
+
+function level20() {
+	if (condition) return level21();
+	return level21();
+}
+
+function level21() {
+	if (condition) return level22();
+	return level22();
+}
+
+function level22() {
 	if (condition) return () => true;
 	return () => true;
 }

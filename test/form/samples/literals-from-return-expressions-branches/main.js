@@ -131,6 +131,19 @@ function returnFalsyFalsy() {
 
 function emptyFunction() {}
 
+function maybeTrue() {
+	if (Math.random() > 0.5) return true;
+}
+
+function returnConditionalLiteral(flag) {
+	return flag ? 42 : 42;
+}
+
+function returnAfterReturn() {
+	return 1;
+	return 2;
+}
+
 function complexCase(arg) {
 	if (arg) {
 		const x = arg * 4;
@@ -185,6 +198,18 @@ if (returnMixedFalsy()) {
 
 if (emptyFunction()) {
 	console.log('removed -- emptyFunction');
+}
+
+if (maybeTrue()) {
+	console.log('retained + cond -- maybeTrue');
+}
+
+if (returnConditionalLiteral(Math.random() > 0.5)) {
+	console.log('retained -- returnConditionalLiteral');
+}
+
+if (returnAfterReturn() === 1) {
+	console.log('retained -- returnAfterReturn');
 }
 
 if (complexCase(1)) {
