@@ -43,7 +43,7 @@ export default async function runRollup(command: Record<string, any>): Promise<v
 	const logFileEvents = extractWatchLogFileEvents(command);
 	if (isWatchEnabled(command.watch)) {
 		const { watch } = await import('./watch-cli');
-		await watch(command, logFileEvents && !command.silent);
+		await watch(command, logFileEvents);
 	} else {
 		try {
 			const { options, warnings } = await getConfigs(command);

@@ -1,7 +1,7 @@
 // Replaces node:path in the browser build. Keep the behavior consistent with
 // the Node build so that both builds handle paths the same way.
 const ABSOLUTE_PATH_REGEX = /^(?:\/|(?:[A-Za-z]:)?[/\\|])/;
-const RELATIVE_PATH_REGEX = /^\.?\.\//;
+const RELATIVE_PATH_REGEX = /^\.?\.(\/|$)/;
 const ALL_BACKSLASHES_REGEX = /\\/g;
 const ANY_SLASH_REGEX = /[/\\]/;
 const DRIVE_REGEX = /^[A-Za-z]:$/;

@@ -73,7 +73,7 @@ export async function watch(command: Record<string, any>, logFileEvents: boolean
 
 	async function start(configs: MergedRollupOptions[], warnings: BatchWarnings): Promise<void> {
 		watcher = rollup.watch(configs as any);
-		if (logFileEvents) {
+		if (logFileEvents && !silent) {
 			watcher.on('change', (id, { event }) => {
 				stderr(`[${dateTime()}] ${event}: ${relativeId(id)}`);
 			});
