@@ -1,5 +1,29 @@
 # rollup changelog
 
+## 5.1.0
+
+_2026-12-19_
+
+### Features
+
+- Add CLI option to show watched file changes (#6754)
+
+### Bug Fixes
+
+- Use correct name `default` for default exported anonymous classes (#4377)
+- Support directory names starting with `..` (#6764)
+- Avoid invalid concatenated code when tree-shaking files with nonstandard line separators (#6783)
+- Ensure all configs are properly validate when passing multiple configs (#6784)
+
+### Pull Requests
+
+- [#4377](https://github.com/rollup/rollup/pull/4377): test: handles default export of anonymous class with correct name #4324 (@dnalborczyk, @lukastaegert)
+- [#6754](https://github.com/rollup/rollup/pull/6754): Show watched file changes with --watch.logFileEvents (@tanishqbaweja)
+- [#6758](https://github.com/rollup/rollup/pull/6758): docs: add Socket badge to README (@jerodsanto, @lukastaegert)
+- [#6764](https://github.com/rollup/rollup/pull/6764): Allow file name patterns in directories starting with two dots (@rafixbo, @lukastaegert)
+- [#6783](https://github.com/rollup/rollup/pull/6783): Keep CR, LS and PS line terminators in front of removed statements (@rf-liu)
+- [#6784](https://github.com/rollup/rollup/pull/6784): Validate each Rollup watch configuration independently (@avirenusurya, @lukastaegert)
+
 ## 5.0.4
 
 _2026-12-18_
