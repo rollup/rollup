@@ -556,6 +556,16 @@ Rebuild the bundle when its source files change on disk.
 
 _Note: While in watch mode, the `ROLLUP_WATCH` environment variable will be set to `"true"` by Rollup's command line interface and can be checked by other processes. Plugins should instead check [`this.meta.watchMode`](../plugin-development/index.md#this-meta), which is independent of the command line interface._
 
+### `--watch.logFileEvents`
+
+With `--watch`, log file changes to stderr to help track down unexpected rebuilds. Each line includes the time, the event (`create`, `update` or `delete`) and the path relative to the working directory.
+
+Rollup leaves the terminal history visible instead of clearing the screen on each rebuild. [`--silent`](#silent) suppresses these messages. This flag is only available on the command line, not in the `watch` configuration object.
+
+```shell
+rollup -c --watch --watch.logFileEvents
+```
+
 ### `--watch.onStart <cmd>`, `--watch.onBundleStart <cmd>`, `--watch.onBundleEnd <cmd>`, `--watch.onEnd <cmd>`, `--watch.onError <cmd>`
 
 When in watch mode, run a shell command `<cmd>` for a watch event code. See also [rollup.watch](../javascript-api/index.md#rollup-watch).

@@ -18,7 +18,7 @@ import { getResetScreen } from './resetScreen';
 import { printTimings } from './timings';
 import { createWatchHooks } from './watchHooks';
 
-export async function watch(command: Record<string, any>): Promise<void> {
+export async function watch(command: Record<string, any>, logFileEvents: boolean): Promise<void> {
 	process.env.ROLLUP_WATCH = 'true';
 	const isTTY = process.stderr.isTTY;
 	const silent = command.silent;
@@ -73,6 +73,11 @@ export async function watch(command: Record<string, any>): Promise<void> {
 
 	async function start(configs: MergedRollupOptions[], warnings: BatchWarnings): Promise<void> {
 		watcher = rollup.watch(configs as any);
+		if (logFileEvents && !silent) {
+			watcher.on('change', (id, { event }) => {
+				stderr(`[${dateTime()}] ${event}: ${relativeId(id)}`);
+			});
+		}
 
 		watcher.on('event', event => {
 			switch (event.code) {
@@ -86,7 +91,7 @@ export async function watch(command: Record<string, any>): Promise<void> {
 				case 'START': {
 					if (!silent) {
 						if (!resetScreen) {
-							resetScreen = getResetScreen(configs, isTTY);
+							resetScreen = getResetScreen(configs, isTTY && !logFileEvents);
 						}
 						resetScreen(underline(`rollup v${rollup.VERSION}`));
 					}
