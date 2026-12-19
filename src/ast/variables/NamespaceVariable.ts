@@ -14,12 +14,11 @@ import { INTERACTION_ASSIGNED, INTERACTION_CALLED } from '../NodeInteractions';
 import type { LiteralValueOrUnknown } from '../nodes/shared/Expression';
 import { deoptimizeInteraction, UnknownValue } from '../nodes/shared/Expression';
 import type IdentifierBase from '../nodes/shared/IdentifierBase';
-import type { NodeBase } from '../nodes/shared/Node';
 import type ChildScope from '../scopes/ChildScope';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
 import { SymbolToStringTag, UNKNOWN_PATH } from '../utils/PathTracker';
 import ExportDefaultVariable from './ExportDefaultVariable';
-import Variable from './Variable';
+import Variable, { type UsedPlace } from './Variable';
 
 export default class NamespaceVariable extends Variable {
 	readonly context: AstContext;
@@ -44,7 +43,7 @@ export default class NamespaceVariable extends Variable {
 		this.markReferencedFrom(identifier);
 	}
 
-	addUsedPlace(usedPlace: NodeBase): void {
+	addUsedPlace(usedPlace: UsedPlace): void {
 		super.addUsedPlace(usedPlace);
 		// This also covers accesses like `otherNamespace.namespace` that are
 		// resolved to this variable without an identifier reference
@@ -245,7 +244,7 @@ export default class NamespaceVariable extends Variable {
 		return this.module.getExportedVariablesByName().get(escapeExportName(name));
 	}
 
-	private markReferencedFrom(node: NodeBase): void {
+	markReferencedFrom(node: UsedPlace): void {
 		// Module execution order is known once references are bound
 		if (node.scope.context.getModuleExecIndex() <= this.context.getModuleExecIndex()) {
 			this.referencedEarly = true;

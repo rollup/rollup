@@ -12,6 +12,7 @@ import type ArrowFunctionExpression from '../nodes/ArrowFunctionExpression';
 import type ExportDefaultDeclaration from '../nodes/ExportDefaultDeclaration';
 import type FunctionExpression from '../nodes/FunctionExpression';
 import type Identifier from '../nodes/Identifier';
+import type * as nodes from '../nodes/node-unions';
 import * as NodeType from '../nodes/NodeType';
 import {
 	deoptimizeInteraction,
@@ -23,7 +24,7 @@ import {
 	UnknownValue
 } from '../nodes/shared/Expression';
 import type FunctionBase from '../nodes/shared/FunctionBase';
-import type { Node } from '../nodes/shared/Node';
+import type IdentifierBase from '../nodes/shared/IdentifierBase';
 import type { VariableKind } from '../nodes/shared/VariableKinds';
 import { isArrowFunctionExpressionNode, isFunctionExpressionNode } from '../utils/identifyNode';
 import { limitConcatenatedPathDepth, MAX_PATH_DEPTH } from '../utils/limitPathLength';
@@ -36,6 +37,15 @@ import {
 	UnknownKey
 } from '../utils/PathTracker';
 import Variable from './Variable';
+
+const tdzVariableKinds = new Set<VariableKind>([
+	'class',
+	'const',
+	'let',
+	'var',
+	'using',
+	'await using'
+]);
 
 export default class LocalVariable extends Variable {
 	calledFromTryStatement = false;
@@ -233,6 +243,28 @@ export default class LocalVariable extends Variable {
 		}
 	}
 
+	isPossibleTDZ(identifier: IdentifierBase): boolean {
+		if (!tdzVariableKinds.has(this.kind)) return false;
+		const { context } = identifier.scope;
+		if (this.module !== context.module) {
+			return this.module.execIndex >= context.module.firstExecIndexInCycle;
+		}
+		// We ignore modules that did not receive a treeshaking pass yet as that
+		// causes many false positives during binding to determine aliases.
+		if (!this.module.hasTreeShakingPassStarted) return false;
+		const declarations = this.declarations;
+		if (
+			declarations.length === 1 &&
+			identifier.start < declarations[0].start &&
+			closestParentFunctionOrProgram(identifier) === closestParentFunctionOrProgram(declarations[0])
+		) {
+			// a variable accessed before its declaration
+			// in the same function or at top level of module
+			return true;
+		}
+		return !this.initReached;
+	}
+
 	includePath(path: ObjectPath, context: InclusionContext): void {
 		if (!this.includedPathTracker.includePathAndGetIfIncluded(path)) {
 			this.module.scope.context.requestTreeshakingPass();
@@ -244,15 +276,14 @@ export default class LocalVariable extends Variable {
 			}
 			super.includePath(path, context);
 			for (const declaration of this.declarations) {
-				// If node is a default export, it can save a tree-shaking run to include the full declaration now
-				if (!declaration.included) declaration.include(context, false);
-				let node = declaration.parent as Node;
+				if (!declaration.included) declaration.includeNode(context);
+				let node: nodes.AstNode = declaration.parent;
 				while (!node.included) {
 					// We do not want to properly include parents in case they are part of a dead branch
 					// in which case .include() might pull in more dead code
 					node.includeNode(context);
 					if (node.type === NodeType.Program) break;
-					node = node.parent as Node;
+					node = node.parent;
 				}
 			}
 			// We need to make sure we include the correct path of the init
@@ -337,4 +368,12 @@ export default class LocalVariable extends Variable {
 		}
 		return this.additionalInitializers;
 	}
+}
+
+function closestParentFunctionOrProgram(node: any): any {
+	while (node && !/^Program|Function/.test(node.type)) {
+		node = node.parent;
+	}
+	// one of: ArrowFunctionExpression, FunctionDeclaration, FunctionExpression or Program
+	return node;
 }

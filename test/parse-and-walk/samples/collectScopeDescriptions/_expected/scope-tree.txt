@@ -1,0 +1,27 @@
+module 0-993 [outer, hoisting, withoutIdentifiers, Example, arrow, functionExpression, classExpression, discriminant, decorated, emoji, afterEmoji]
+  function outer 0-178 [first, second, inner]
+    block 55-93 [blockScoped]
+    block 99-132
+    catch 133-160 [error]
+  function hoisting 180-241 [hoisted]
+    block 203-222
+  function withoutIdentifiers 243-287
+  class Example 289-355
+    block 306-353 [staticScoped]
+  function 371-393 [parameter]
+  function namedFunction 422-481 [namedFunction, argument]
+  class NamedClass 507-563 [NamedClass]
+    function 533-561
+  block 566-617 [index]
+    block 606-617
+  block 618-652 [item]
+    block 642-652
+  function 676-687
+  block 712-767
+    block 725-765 [caseLocal]
+  function 778-789
+  block 792-824
+  function 863-874
+  class Decorated 875-919 [Decorated]
+    function 901-917
+  function afterEmoji 942-992 [argument]

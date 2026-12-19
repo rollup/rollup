@@ -3,11 +3,11 @@ System.register('bundle', [], (function (exports) {
 	return {
 		execute: (function () {
 
-			class main {
+			const main = { default: class {
 				constructor() {
 					console.log('class');
 				}
-			} exports("default", main);
+			} }.default; exports("default", main);
 
 		})
 	};

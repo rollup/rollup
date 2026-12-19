@@ -1,4 +1,5 @@
 require('./bundle-information');
+require('./decoded-scopes');
 require('./fs-override');
 require('./get-log-filter');
 require('./parse-ast');
@@ -7,4 +8,5 @@ require('./iife');
 require('./in-memory-sourcemaps');
 require('./misc');
 require('./sanity-checks');
+require('./scope-descriptions');
 require('./umd');

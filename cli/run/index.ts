@@ -2,7 +2,6 @@ import type { MergedRollupOptions } from '../../src/rollup/types';
 import { logDuplicateImportOptions, logFailAfterWarnings } from '../../src/utils/logs';
 import { isWatchEnabled } from '../../src/utils/options/mergeOptions';
 import { getAliasName } from '../../src/utils/relativeId';
-import { loadFsEvents } from '../../src/watch/fsevents-importer';
 import { handleError } from '../logging';
 import build from './build';
 import { getConfigPath } from './getConfigPath';
@@ -41,10 +40,10 @@ export default async function runRollup(command: Record<string, any>): Promise<v
 
 	setEnvironment(command.environment);
 
+	const logFileEvents = extractWatchLogFileEvents(command);
 	if (isWatchEnabled(command.watch)) {
-		await loadFsEvents();
 		const { watch } = await import('./watch-cli');
-		await watch(command);
+		await watch(command, logFileEvents && !command.silent);
 	} else {
 		try {
 			const { options, warnings } = await getConfigs(command);
@@ -69,6 +68,24 @@ export default async function runRollup(command: Record<string, any>): Promise<v
 		} catch (error: any) {
 			handleError(error);
 		}
+	}
+}
+
+function extractWatchLogFileEvents(command: Record<string, any>): boolean {
+	let logFileEvents = false;
+	const watch = command.watch;
+	if (watch !== undefined) {
+		command.watch = Array.isArray(watch) ? watch.map(extractOption) : extractOption(watch);
+	}
+	return logFileEvents;
+
+	function extractOption(option: unknown): unknown {
+		if (option && typeof option === 'object' && 'logFileEvents' in option) {
+			const { logFileEvents: enabled, ...watchOptions } = option;
+			logFileEvents = enabled === true;
+			return watchOptions;
+		}
+		return option;
 	}
 }
 

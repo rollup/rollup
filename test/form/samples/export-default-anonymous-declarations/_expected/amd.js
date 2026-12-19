@@ -51,11 +51,11 @@ define((function () { 'use strict';
     console.log("Foo");
   }
 
-  // jsjjjsjjjjsjs
+  const Class = { default: // jsjjjsjjjjsjs
 
   /* jsjjddjksj */ // Too many comments lol
 
-  class Class
+  class
 
   /* oiasnpiueno */
   /// iauianpns
@@ -70,7 +70,7 @@ define((function () { 'use strict';
     constructor() {
       console.log("Foo");
     }
-  }
+  } }.default;
 
   /* 2 */function spacelessFn/* 3 */()/* 4 */{
     console.log("Foo");

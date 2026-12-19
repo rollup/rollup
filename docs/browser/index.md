@@ -41,22 +41,18 @@ As the browser build cannot access the file system, you either need to provide a
 Rollup allows you to provide an in-memory file system implementation that needs to implement at least a certain sub-set of the NodeJS `fs` API, cf. the [`fs`](../configuration-options/index.md#fs) option. This makes the browser build behave very similar to the NodeJS build and even allows you to use certain plugins that rely on the file system, provided they only access it via the [`this.fs`](../plugin-development/index.md#this-fs) plugin context property. Here is an example that uses [`memfs`](https://www.npmjs.com/package/memfs):
 
 ```js twoslash
-/** @type {import('rollup')} */
-var rollup;
-// ---cut---
 import { rollup } from '@rollup/browser';
 import { Volume } from 'memfs';
 
 const vol = Volume.fromJSON({
-	'/main.js': "import foo from 'foo.js'; console.log(foo);",
+	'/main.js': "import foo from './foo.js'; console.log(foo);",
 	'/foo.js': 'export default 42;'
 });
 
-rollup
-	.rollup({
-		input: '/main.js',
-		fs: vol.promises
-	})
+rollup({
+	input: '/main.js',
+	fs: vol.promises
+})
 	.then(bundle => bundle.generate({ format: 'es' }))
 	.then(({ output }) => console.log(output[0].code));
 ```

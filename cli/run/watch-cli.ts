@@ -8,7 +8,6 @@ import { onExit } from 'signal-exit';
 import * as rollup from '../../src/node-entry';
 import type { MergedRollupOptions, RollupWatcher } from '../../src/rollup/types';
 import { bold, cyan, green, underline } from '../../src/utils/colors';
-import { getWatch } from '../../src/utils/options/mergeOptions';
 import relativeId from '../../src/utils/relativeId';
 import { handleError, stderr } from '../logging';
 import { getConfigPath } from './getConfigPath';
@@ -19,11 +18,10 @@ import { getResetScreen } from './resetScreen';
 import { printTimings } from './timings';
 import { createWatchHooks } from './watchHooks';
 
-export async function watch(command: Record<string, any>): Promise<void> {
+export async function watch(command: Record<string, any>, logFileEvents: boolean): Promise<void> {
 	process.env.ROLLUP_WATCH = 'true';
 	const isTTY = process.stderr.isTTY;
 	const silent = command.silent;
-	const logFileEvents = !silent && getWatch({}, command)?.logFileEvents;
 	let watcher: RollupWatcher;
 	let configWatcher: FSWatcher;
 	let resetScreen: (heading: string) => void;

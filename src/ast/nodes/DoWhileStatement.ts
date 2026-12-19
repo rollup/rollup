@@ -1,18 +1,20 @@
+import type MagicString from 'magic-string';
+import type { RenderOptions } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
-import type * as NodeType from './NodeType';
+import type * as nodes from './node-unions';
+import * as NodeType from './NodeType';
 import { hasLoopBodyEffects, includeLoopBody } from './shared/loops';
 import {
 	doNotDeoptimize,
-	type ExpressionNode,
 	type IncludeChildren,
-	onlyIncludeSelfNoDeoptimize,
-	StatementBase,
-	type StatementNode
+	NodeBase,
+	onlyIncludeSelfNoDeoptimize
 } from './shared/Node';
 
-export default class DoWhileStatement extends StatementBase {
-	declare body: StatementNode;
-	declare test: ExpressionNode;
+export default class DoWhileStatement extends NodeBase {
+	declare parent: nodes.DoWhileStatementParent;
+	declare body: nodes.Statement;
+	declare test: nodes.Expression;
 	declare type: NodeType.tDoWhileStatement;
 
 	hasEffects(context: HasEffectsContext): boolean {
@@ -24,6 +26,16 @@ export default class DoWhileStatement extends StatementBase {
 		this.included = true;
 		this.test.include(context, includeChildrenRecursively);
 		includeLoopBody(context, this.body, includeChildrenRecursively);
+	}
+
+	render(code: MagicString, options: RenderOptions): void {
+		super.render(code, options);
+		if (
+			this.body.type === NodeType.ExpressionStatement &&
+			this.body.start === this.start + 2 /* 'do'.length */
+		) {
+			code.prependLeft(this.body.start, ' ');
+		}
 	}
 }
 

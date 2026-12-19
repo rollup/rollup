@@ -4,11 +4,11 @@
 	(global = typeof globalThis !== 'undefined' ? globalThis : global || self, global.bundle = factory());
 })(this, (function () { 'use strict';
 
-	class main {
+	const main = { default: class {
 		constructor() {
 			console.log('class');
 		}
-	}
+	} }.default;
 
 	return main;
 
