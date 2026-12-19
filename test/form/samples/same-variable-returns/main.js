@@ -8,7 +8,7 @@ function getObj(condition) {
 
 console.log(getObj(globalThis.condition).a ? 'x' : 'y');
 
-// Returning different variables stays conservative
+// Returning different variables resolves the truthiness of all returned values
 const first = { a: 1 };
 const second = { a: 2 };
 
