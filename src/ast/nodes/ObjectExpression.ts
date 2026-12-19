@@ -77,7 +77,7 @@ export default class ObjectExpression extends NodeBase implements DeoptimizableE
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		return this.getObjectEntity().getReturnExpressionWhenCalledAtPath(
 			path,

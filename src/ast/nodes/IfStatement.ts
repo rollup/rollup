@@ -28,8 +28,15 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 	alternateScope?: TrackingScope;
 	declare consequentScope: TrackingScope;
 	private testValue: LiteralValueOrUnknown | typeof UNASSIGNED = UNASSIGNED;
+	private isComputingTestValue = false;
+	private wasInvalidatedWhileComputing = false;
 
 	deoptimizeCache(): void {
+		if (this.isComputingTestValue) {
+			this.wasInvalidatedWhileComputing = true;
+			return;
+		}
+		if (this.testValue === UNASSIGNED) return;
 		this.testValue = UNASSIGNED;
 		// Request another pass so that the inclusion decisions are based on the
 		// recomputed test value before "render" observes it
@@ -112,9 +119,17 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 
 	private getTestValue(): LiteralValueOrUnknown {
 		if (this.testValue === UNASSIGNED) {
-			this.testValue = tryCastLiteralValueToBoolean(
-				this.test.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
-			);
+			this.isComputingTestValue = true;
+			try {
+				do {
+					this.wasInvalidatedWhileComputing = false;
+					this.testValue = tryCastLiteralValueToBoolean(
+						this.test.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
+					);
+				} while (this.wasInvalidatedWhileComputing);
+			} finally {
+				this.isComputingTestValue = false;
+			}
 		}
 		return this.testValue;
 	}
@@ -136,14 +151,18 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 		context: InclusionContext
 	) {
 		this.test.include(context, includeChildrenRecursively);
+		const { brokenFlow } = context;
 		this.consequent.include(context, includeChildrenRecursively);
+		const consequentBrokenFlow = context.brokenFlow;
+		context.brokenFlow = brokenFlow;
 		this.alternate?.include(context, includeChildrenRecursively);
+		context.brokenFlow = context.brokenFlow && consequentBrokenFlow;
 	}
 
 	private includeUnknownTest(context: InclusionContext) {
 		this.test.include(context, false);
 		const { brokenFlow } = context;
-		let consequentBrokenFlow = false;
+		let consequentBrokenFlow = brokenFlow;
 		if (this.consequent.shouldBeIncluded(context)) {
 			this.consequent.include(context, false, { asSingleStatement: true });
 			consequentBrokenFlow = context.brokenFlow;

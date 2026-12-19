@@ -42,7 +42,7 @@ export class ObjectMember extends ExpressionEntity {
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		return this.object.getReturnExpressionWhenCalledAtPath(
 			[...this.path, ...path],

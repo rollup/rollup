@@ -305,6 +305,10 @@ export class ObjectEntity extends ExpressionEntity {
 		if (expressionAtPath) {
 			return expressionAtPath.getLiteralValueAtPath(path.slice(1), recursionTracker, origin);
 		}
+		if (isConcreteKey(key) && this.settersByKey.has(key)) {
+			return path.length === 1 ? undefined : UnknownValue;
+		}
+		if (this.unmatchableSetters.length > 0) return UnknownValue;
 		if (this.prototypeExpression) {
 			return this.prototypeExpression.getLiteralValueAtPath(path, recursionTracker, origin);
 		}
@@ -319,7 +323,7 @@ export class ObjectEntity extends ExpressionEntity {
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		if (path.length === 0) {
 			return UNKNOWN_RETURN_EXPRESSION;
@@ -334,6 +338,9 @@ export class ObjectEntity extends ExpressionEntity {
 				origin,
 				compositionState
 			);
+		}
+		if ((isConcreteKey(key) && this.settersByKey.has(key)) || this.unmatchableSetters.length > 0) {
+			return UNKNOWN_RETURN_EXPRESSION;
 		}
 		if (this.prototypeExpression) {
 			return this.prototypeExpression.getReturnExpressionWhenCalledAtPath(
@@ -357,6 +364,12 @@ export class ObjectEntity extends ExpressionEntity {
 			const expressionAtPath = this.getMemberExpression(key);
 			if (expressionAtPath) {
 				return expressionAtPath.hasEffectsOnInteractionAtPath(subPath, interaction, context);
+			}
+			if (
+				(isConcreteKey(key) && this.settersByKey.has(key)) ||
+				this.unmatchableSetters.length > 0
+			) {
+				return true;
 			}
 			if (this.prototypeExpression) {
 				return this.prototypeExpression.hasEffectsOnInteractionAtPath(path, interaction, context);
@@ -495,7 +508,9 @@ export class ObjectEntity extends ExpressionEntity {
 				// Never treeshake well-known symbols (unless Rollup can optimize them)
 				// They are most likely called implicitly by language semantics, don't get rid of them
 				alwaysIncludedProperties.add(property);
-				if (key === UnknownWellKnown) continue;
+				if (key === UnknownWellKnown) {
+					this.deoptimizedPaths.set('undefined', true);
+				}
 			}
 
 			if (isConcreteKey(key)) {

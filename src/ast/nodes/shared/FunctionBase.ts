@@ -10,10 +10,8 @@ import {
 import type ReturnValueScope from '../../scopes/ReturnValueScope';
 import type { EntityPathTracker, ObjectPath } from '../../utils/PathTracker';
 import { EMPTY_PATH, UNKNOWN_PATH, UnknownKey } from '../../utils/PathTracker';
-import {
-	invalidateComposedReturns,
-	type ReturnCompositionState
-} from '../../utils/returnComposition';
+import type { ReturnCompositionState } from '../../utils/returnComposition';
+import { ReturnReachability } from '../../utils/ReturnReachability';
 import { UNDEFINED_EXPRESSION } from '../../values';
 import type Variable from '../../variables/Variable';
 import BlockStatement from '../BlockStatement';
@@ -121,7 +119,7 @@ export default abstract class FunctionBase extends NodeBase {
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		if (path.length > 0) {
 			return this.getObjectEntity().getReturnExpressionWhenCalledAtPath(
@@ -137,7 +135,6 @@ export default abstract class FunctionBase extends NodeBase {
 		if (this.async || this.generator) {
 			if (!this.deoptimizedReturn) {
 				this.deoptimizedReturn = true;
-				invalidateComposedReturns();
 				this.scope.getReturnExpression().deoptimizePath(UNKNOWN_PATH);
 				this.scope.context.requestTreeshakingPass();
 			}
@@ -243,9 +240,14 @@ export default abstract class FunctionBase extends NodeBase {
 	initialise(): void {
 		super.initialise();
 		if (this.body instanceof BlockStatement) {
-			this.body.addImplicitReturnExpressionToScope();
+			this.body.addImplicitReturnExpressionToScope(this.scope);
 		} else {
-			this.scope.addReturnExpression(this.body);
+			const reachability = new ReturnReachability(
+				this.scope.context,
+				() => this.scope.deoptimizeReturnExpressionDependencies(),
+				() => this.scope.hasOuterMutations()
+			);
+			this.scope.addReturnExpression(this.body, reachability);
 		}
 		if (
 			this.annotations &&

@@ -1,42 +1,43 @@
 import UNASSIGNED from '../../../utils/unassigned';
 import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
-import type { HasEffectsContext } from '../../ExecutionContext';
+import type { HasEffectsContext, InclusionContext } from '../../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
+import { PathMap } from '../../utils/PathMap';
 import type { EntityPathTracker, ObjectPath } from '../../utils/PathTracker';
 import {
 	memoizeReturnComposition,
 	type ReturnCompositionState
 } from '../../utils/returnComposition';
-import ReturnStatement from '../ReturnStatement';
+import type { ReturnReachability } from '../../utils/ReturnReachability';
+import { mergeLiteralValues } from '../../utils/tryCastLiteralValueToBoolean';
 import {
 	ExpressionEntity,
 	type LiteralValueOrUnknown,
 	UNKNOWN_EXPRESSION,
-	UnknownFalsyValue,
-	UnknownTruthyValue,
+	UNKNOWN_RETURN_EXPRESSION,
 	UnknownValue
 } from './Expression';
 
-type Value = Exclude<LiteralValueOrUnknown, typeof UnknownValue>;
+export interface ReturnExpressionEntry {
+	expression: ExpressionEntity;
+	reachability: ReturnReachability | null;
+}
 
-// Do not use tryCastLiteralValueToBoolean here as it resolves well-known
-// symbols to UnknownValue, which would lose folding precision.
-const isKnownTruthy = (value: Value): boolean =>
-	value === UnknownTruthyValue || (value !== UnknownFalsyValue && !!value);
-
-// Merges two known (i.e. non-UnknownValue) values into the most precise value
-// that covers both, UnknownValue if they differ in truthiness.
-function mergeValues(a: Value, b: Value): LiteralValueOrUnknown {
-	if (a === b) return a;
-	const truthy = isKnownTruthy(a);
-	if (truthy !== isKnownTruthy(b)) return UnknownValue;
-	return truthy ? UnknownTruthyValue : UnknownFalsyValue;
+interface MultiExpressionEntry {
+	expression: ExpressionEntity;
+	reachabilities: Set<ReturnReachability>;
 }
 
 export class MultiExpression extends ExpressionEntity implements DeoptimizableEntity {
-	private literalValue: LiteralValueOrUnknown | typeof UNASSIGNED = UNASSIGNED;
-	private dependantEntities: Set<DeoptimizableEntity> | null = null;
-	private constructor(private expressions: readonly ExpressionEntity[]) {
+	private literalValues: PathMap<LiteralValueOrUnknown> | null = null;
+	private invalidations = 0;
+	private dependentEntities: Set<DeoptimizableEntity> | null = null;
+	private deoptimizedArguments: WeakMap<NodeInteraction, PathMap<true>> | null = null;
+	private includedCallArguments: WeakMap<
+		InclusionContext,
+		WeakMap<NodeInteractionCalled, PathMap<true>>
+	> | null = null;
+	private constructor(private readonly entries: readonly MultiExpressionEntry[]) {
 		super();
 	}
 
@@ -46,38 +47,102 @@ export class MultiExpression extends ExpressionEntity implements DeoptimizableEn
 	 * a single remaining expression is returned directly.
 	 */
 	static of(expressions: readonly ExpressionEntity[]): ExpressionEntity {
-		const flattened: ExpressionEntity[] = [];
-		for (const expression of expressions) {
-			MultiExpression.addFlattened(flattened, expression);
+		return MultiExpression.create(
+			expressions.map(expression => ({ expression, reachability: null }))
+		);
+	}
+
+	static ofReturnExpressions(
+		returnExpressions: readonly ReturnExpressionEntry[]
+	): ExpressionEntity {
+		return MultiExpression.create(returnExpressions);
+	}
+
+	private static create(entries: readonly ReturnExpressionEntry[]): ExpressionEntity {
+		const flattened: MultiExpressionEntry[] = [];
+		const entriesByExpression = new Map<ExpressionEntity, MultiExpressionEntry>();
+
+		const addEntry = (
+			expression: ExpressionEntity,
+			reachability: ReturnReachability | null
+		): void => {
+			let entry = entriesByExpression.get(expression);
+			if (!entry) {
+				entry = {
+					expression,
+					reachabilities: new Set(reachability ? [reachability] : undefined)
+				};
+				entriesByExpression.set(expression, entry);
+				flattened.push(entry);
+			} else if (reachability) {
+				if (entry.reachabilities.size > 0) {
+					entry.reachabilities.add(reachability);
+				}
+			} else {
+				entry.reachabilities.clear();
+			}
+		};
+
+		for (const { expression, reachability } of entries) {
+			if (expression instanceof MultiExpression) {
+				for (const nestedEntry of expression.entries) {
+					if (nestedEntry.reachabilities.size > 0) {
+						for (const nestedReachability of nestedEntry.reachabilities) {
+							addEntry(nestedEntry.expression, nestedReachability);
+						}
+					} else {
+						addEntry(nestedEntry.expression, null);
+					}
+				}
+			} else {
+				addEntry(expression, reachability);
+			}
 		}
+
 		if (flattened.length === 0) return UNKNOWN_EXPRESSION;
-		if (flattened.length === 1) return flattened[0];
+		if (flattened.length === 1 && flattened[0].reachabilities.size === 0) {
+			return flattened[0].expression;
+		}
 		return new MultiExpression(flattened);
 	}
 
-	private static addFlattened(target: ExpressionEntity[], expression: ExpressionEntity): void {
-		if (expression instanceof MultiExpression) {
-			for (const nestedExpression of expression.expressions) {
-				MultiExpression.addFlattened(target, nestedExpression);
-			}
-		} else if (!target.includes(expression)) {
-			target.push(expression);
+	deoptimizeArgumentsOnInteractionAtPath(
+		interaction: NodeInteraction,
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker
+	): void {
+		const deoptimizedArguments = (this.deoptimizedArguments ??= new WeakMap());
+		let paths = deoptimizedArguments.get(interaction);
+		if (!paths) {
+			paths = new PathMap<true>();
+			deoptimizedArguments.set(interaction, paths);
+		}
+		const entry = paths.at(path);
+		if (entry.value === true) return;
+		entry.value = true;
+		for (const { expression } of this.entries) {
+			expression.deoptimizeArgumentsOnInteractionAtPath(interaction, path, recursionTracker);
 		}
 	}
 
+	invalidateLiteralCache(): void {
+		this.invalidations++;
+		this.literalValues = null;
+	}
+
 	deoptimizeCache(): void {
-		const { dependantEntities } = this;
-		this.literalValue = UNASSIGNED;
-		this.dependantEntities = null;
-		if (dependantEntities) {
-			for (const entity of dependantEntities) {
+		this.invalidateLiteralCache();
+		const { dependentEntities } = this;
+		this.dependentEntities = null;
+		if (dependentEntities) {
+			for (const entity of dependentEntities) {
 				entity.deoptimizeCache();
 			}
 		}
 	}
 
 	deoptimizePath(path: ObjectPath): void {
-		for (const expression of this.expressions) {
+		for (const { expression } of this.entries) {
 			expression.deoptimizePath(path);
 		}
 	}
@@ -87,30 +152,32 @@ export class MultiExpression extends ExpressionEntity implements DeoptimizableEn
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		// While only the value at the empty path is memoized, any query must
-		// register the origin: a skipped return statement that later becomes
-		// reached can change the result at any path.
-		(this.dependantEntities ??= new Set()).add(origin);
-		if (path.length === 0) {
-			if (this.literalValue === UNASSIGNED)
-				this.literalValue = this.doGetLiteralValueAtPath(path, recursionTracker, this);
-
-			return this.literalValue;
+		let entry = (this.literalValues ??= new PathMap()).at(path);
+		if (entry.value === UNASSIGNED) {
+			let invalidations: number;
+			do {
+				invalidations = this.invalidations;
+				entry = (this.literalValues ??= new PathMap()).at(path);
+				// Cut cycles while computing the value for this path
+				entry.value = UnknownValue;
+				entry.value = this.doGetLiteralValueAtPath(path, recursionTracker);
+			} while (invalidations !== this.invalidations);
 		}
-
-		return this.doGetLiteralValueAtPath(path, recursionTracker, origin);
+		if (origin !== this) (this.dependentEntities ??= new Set()).add(origin);
+		return entry.value;
 	}
 
 	private doGetLiteralValueAtPath(
 		path: ObjectPath,
-		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
+		recursionTracker: EntityPathTracker
 	): LiteralValueOrUnknown {
 		let value: LiteralValueOrUnknown = UnknownValue;
-		for (const expression of this.expressions) {
-			if (this.isTreeshaken(expression)) continue;
+		for (const entry of this.entries) {
+			const reachability = this.getEntryReachability(entry);
+			if (reachability === 'unreached') continue;
+			if (reachability === 'unanalysed') return UnknownValue;
 
-			const expressionValue = expression.getLiteralValueAtPath(path, recursionTracker, origin);
+			const expressionValue = entry.expression.getLiteralValueAtPath(path, recursionTracker, this);
 			if (expressionValue === UnknownValue) return UnknownValue;
 
 			if (value === UnknownValue) {
@@ -118,7 +185,7 @@ export class MultiExpression extends ExpressionEntity implements DeoptimizableEn
 				continue;
 			}
 
-			value = mergeValues(value, expressionValue);
+			value = mergeLiteralValues(value, expressionValue);
 			if (value === UnknownValue) return UnknownValue;
 		}
 
@@ -130,13 +197,17 @@ export class MultiExpression extends ExpressionEntity implements DeoptimizableEn
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
+		if (origin !== this) (this.dependentEntities ??= new Set()).add(origin);
 		return memoizeReturnComposition(compositionState, this, path, interaction, origin, state => {
 			let pure = true;
 			const returnExpressions: ExpressionEntity[] = [];
-			for (const expression of this.expressions) {
-				const [returnExpression, isPure] = expression.getReturnExpressionWhenCalledAtPath(
+			for (const entry of this.entries) {
+				const reachability = this.getEntryReachability(entry);
+				if (reachability === 'unreached') continue;
+				if (reachability === 'unanalysed') return UNKNOWN_RETURN_EXPRESSION;
+				const [returnExpression, isPure] = entry.expression.getReturnExpressionWhenCalledAtPath(
 					path,
 					interaction,
 					recursionTracker,
@@ -146,6 +217,7 @@ export class MultiExpression extends ExpressionEntity implements DeoptimizableEn
 				pure &&= isPure;
 				returnExpressions.push(returnExpression);
 			}
+			if (returnExpressions.length === 0) return UNKNOWN_RETURN_EXPRESSION;
 			return [MultiExpression.of(returnExpressions), pure];
 		});
 	}
@@ -155,20 +227,51 @@ export class MultiExpression extends ExpressionEntity implements DeoptimizableEn
 		interaction: NodeInteraction,
 		context: HasEffectsContext
 	): boolean {
-		// We cannot skip treeshaken return statements here: Interactions with the
-		// returned object can have effects via any of the possible returned values,
-		// even if the corresponding return statement is not (yet) included.
-		for (const expression of this.expressions) {
-			if (expression.hasEffectsOnInteractionAtPath(path, interaction, context)) return true;
+		for (const entry of this.entries) {
+			const reachability = this.getEntryReachability(entry);
+			if (reachability === 'unreached') continue;
+			if (reachability === 'unanalysed') return true;
+			if (entry.expression.hasEffectsOnInteractionAtPath(path, interaction, context)) {
+				return true;
+			}
 		}
 		return false;
 	}
 
-	private isTreeshaken(expression: ExpressionEntity): boolean {
-		if ('parent' in expression && expression.parent instanceof ReturnStatement) {
-			return !expression.parent.checkReached(this);
+	includeCallArgumentsWhenCalledAtPath(
+		path: ObjectPath,
+		interaction: NodeInteractionCalled,
+		context: InclusionContext
+	): void {
+		let interactionsByContext = this.includedCallArguments?.get(context);
+		if (!interactionsByContext) {
+			interactionsByContext = new WeakMap();
+			(this.includedCallArguments ??= new WeakMap()).set(context, interactionsByContext);
 		}
+		let paths = interactionsByContext.get(interaction);
+		if (!paths) {
+			paths = new PathMap<true>();
+			interactionsByContext.set(interaction, paths);
+		}
+		const entry = paths.at(path);
+		if (entry.value === true) return;
+		entry.value = true;
+		for (const { expression } of this.entries) {
+			expression.includeCallArgumentsWhenCalledAtPath(path, interaction, context);
+		}
+	}
 
-		return false;
+	private getEntryReachability(
+		entry: MultiExpressionEntry
+	): 'reached' | 'unreached' | 'unanalysed' {
+		if (entry.reachabilities.size === 0) return 'reached';
+		let reached = false;
+		let unanalysed = false;
+		for (const reachability of entry.reachabilities) {
+			if (reachability.isReached(this)) reached = true;
+			if (reachability.isUnanalysedWithMutations()) unanalysed = true;
+		}
+		if (!reached) return 'unreached';
+		return unanalysed ? 'unanalysed' : 'reached';
 	}
 }

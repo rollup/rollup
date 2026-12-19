@@ -79,18 +79,16 @@ export class ExpressionEntity implements WritableEntity {
 	}
 
 	/**
-	 * When delegating, forward the composition state unchanged; a null state
-	 * means "not inside a memoized composition" and causes a fresh one to be
-	 * created. Implementations that deoptimize expressions during their own
-	 * computation must call invalidateComposedReturns() before the first
-	 * deoptimization.
+	 * When delegating, forward the composition state unchanged; never hand it
+	 * to a persistent cache. Register the origin with every mutable dependency
+	 * so that deoptimizations invalidate the owning composition.
 	 */
 	getReturnExpressionWhenCalledAtPath(
 		_path: ObjectPath,
 		_interaction: NodeInteractionCalled,
 		_recursionTracker: EntityPathTracker,
 		_origin: DeoptimizableEntity,
-		_compositionState: ReturnCompositionState | null
+		_compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		return UNKNOWN_RETURN_EXPRESSION;
 	}
@@ -133,10 +131,7 @@ export class ExpressionEntity implements WritableEntity {
 }
 
 export class LiteralExpression extends ExpressionEntity {
-	constructor(
-		private value: LiteralValueOrUnknown,
-		public parent?: ExpressionEntity
-	) {
+	constructor(private value: LiteralValueOrUnknown) {
 		super();
 	}
 

@@ -4,16 +4,20 @@ import { logCannotCallNamespace } from '../../utils/logs';
 import { type RenderOptions } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { INTERACTION_CALLED } from '../NodeInteractions';
+import { containsLocalVariableReference } from '../utils/containsLocalVariableReference';
 import type { EntityPathTracker } from '../utils/PathTracker';
 import { EMPTY_PATH, SHARED_RECURSION_TRACKER } from '../utils/PathTracker';
 import type { ReturnCompositionState } from '../utils/returnComposition';
+import LocalVariable from '../variables/LocalVariable';
+import Identifier from './Identifier';
 import MemberExpression from './MemberExpression';
 import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import CallExpressionBase from './shared/CallExpressionBase';
 import type { ExpressionEntity } from './shared/Expression';
-import { UNKNOWN_EXPRESSION, UNKNOWN_RETURN_EXPRESSION } from './shared/Expression';
+import { UNKNOWN_EXPRESSION } from './shared/Expression';
+import FunctionBase from './shared/FunctionBase';
 import type { IncludeChildren } from './shared/Node';
 import { onlyIncludeSelf } from './shared/Node';
 import type TemplateLiteral from './TemplateLiteral';
@@ -64,6 +68,15 @@ export default class TaggedTemplateExpression extends CallExpressionBase {
 			type: INTERACTION_CALLED,
 			withNew: false
 		};
+		if (this.tag instanceof FunctionBase) {
+			this.scope.addCalledFunctionScope(this.tag.scope);
+		} else if (this.tag instanceof Identifier) {
+			if (this.tag.variable instanceof LocalVariable) {
+				this.scope.addCalledLocalVariable(this.tag.variable);
+			}
+		} else if (containsLocalVariableReference(this.tag)) {
+			this.scope.markUnresolvedLocalCall();
+		}
 	}
 
 	render(code: MagicString, options: RenderOptions): void {
@@ -92,21 +105,17 @@ export default class TaggedTemplateExpression extends CallExpressionBase {
 		this.scope.context.requestTreeshakingPass();
 	}
 
-	protected getReturnExpression(
-		recursionTracker: EntityPathTracker = SHARED_RECURSION_TRACKER,
-		compositionState: ReturnCompositionState | null = null
+	protected computeReturnExpression(
+		recursionTracker: EntityPathTracker,
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
-		if (this.returnExpression === null) {
-			this.returnExpression = UNKNOWN_RETURN_EXPRESSION;
-			return (this.returnExpression = this.tag.getReturnExpressionWhenCalledAtPath(
-				EMPTY_PATH,
-				this.interaction,
-				recursionTracker,
-				this,
-				compositionState
-			));
-		}
-		return this.returnExpression;
+		return this.tag.getReturnExpressionWhenCalledAtPath(
+			EMPTY_PATH,
+			this.interaction,
+			recursionTracker,
+			this,
+			compositionState
+		);
 	}
 }
 

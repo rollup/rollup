@@ -60,7 +60,7 @@ export default class PropertyDefinition extends NodeBase {
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		return this.value
 			? this.value.getReturnExpressionWhenCalledAtPath(

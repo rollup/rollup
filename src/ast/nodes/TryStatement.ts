@@ -23,11 +23,13 @@ export default class TryStatement extends NodeBase {
 	private includedLabelsAfterBlock: string[] | null = null;
 
 	hasEffects(context: HasEffectsContext): boolean {
-		return (
-			((this.scope.context.options.treeshake as NormalizedTreeshakingOptions).tryCatchDeoptimization
-				? this.block.body.length > 0
-				: this.block.hasEffects(context)) || !!this.finalizer?.hasEffects(context)
-		);
+		const { brokenFlow } = context;
+		const blockHasEffects = (this.scope.context.options.treeshake as NormalizedTreeshakingOptions)
+			.tryCatchDeoptimization
+			? this.block.body.length > 0
+			: this.block.hasEffects(context);
+		context.brokenFlow = brokenFlow;
+		return blockHasEffects || !!this.finalizer?.hasEffects(context);
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {

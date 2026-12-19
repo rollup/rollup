@@ -81,7 +81,7 @@ export default class IdentifierBase extends NodeBase {
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		const [expression, isPure] =
 			this.getVariableRespectingTDZ()!.getReturnExpressionWhenCalledAtPath(

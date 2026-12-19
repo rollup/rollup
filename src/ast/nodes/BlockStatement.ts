@@ -1,16 +1,14 @@
 import type MagicString from 'magic-string';
 import { type RenderOptions, renderStatementList } from '../../utils/renderHelpers';
-import {
-	createInclusionContext,
-	type HasEffectsContext,
-	type InclusionContext
-} from '../ExecutionContext';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import BlockScope from '../scopes/BlockScope';
 import type ChildScope from '../scopes/ChildScope';
+import type ReturnValueScope from '../scopes/ReturnValueScope';
+import { ReturnReachability } from '../utils/ReturnReachability';
+import { UNDEFINED_EXPRESSION } from '../values';
 import ExpressionStatement from './ExpressionStatement';
 import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
-import ReturnStatement from './ReturnStatement';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import {
 	doNotDeoptimize,
@@ -24,7 +22,8 @@ export default class BlockStatement extends NodeBase {
 	declare parent: nodes.BlockStatementParent;
 	declare body: readonly nodes.Statement[];
 	declare type: NodeType.tBlockStatement;
-	private virtualReturnStatement: ReturnStatement | null = null;
+	private implicitReturnReachability: ReturnReachability | null = null;
+	private returnValueScope: ReturnValueScope | null = null;
 
 	private get deoptimizeBody(): boolean {
 		return isFlagSet(this.flags, Flag.deoptimizeBody);
@@ -40,16 +39,14 @@ export default class BlockStatement extends NodeBase {
 		this.flags = setFlag(this.flags, Flag.directlyIncluded, value);
 	}
 
-	addImplicitReturnExpressionToScope(): void {
+	addImplicitReturnExpressionToScope(returnValueScope: ReturnValueScope): void {
+		this.returnValueScope = returnValueScope;
 		const lastStatement = this.body[this.body.length - 1];
 		if (!lastStatement || lastStatement.type !== NodeType.ReturnStatement) {
-			const virtualReturnStatement = new ReturnStatement(this, this.scope);
-			virtualReturnStatement.type = NodeType.ReturnStatement;
-			virtualReturnStatement.argument = null;
-			virtualReturnStatement.initialise();
-
-			if (this.deoptimizeBody) virtualReturnStatement.includeNode(createInclusionContext());
-			this.virtualReturnStatement = virtualReturnStatement;
+			const reachability = new ReturnReachability(this.scope.context);
+			this.implicitReturnReachability = reachability;
+			returnValueScope.addReturnExpression(UNDEFINED_EXPRESSION, reachability);
+			if (this.deoptimizeBody) reachability.markReached();
 		}
 	}
 
@@ -62,14 +59,21 @@ export default class BlockStatement extends NodeBase {
 	hasEffects(context: HasEffectsContext): boolean {
 		if (this.deoptimizeBody) return true;
 		let hasEffect = false;
+		let analysedAllReachableStatements = true;
 		for (const node of this.body) {
-			if (context.brokenFlow || (hasEffect = node.hasEffects(context))) break;
+			if (context.brokenFlow) break;
+			if ((hasEffect = node.hasEffects(context))) {
+				analysedAllReachableStatements = false;
+				break;
+			}
 		}
 
-		if (!context.brokenFlow) {
-			hasEffect ||= !!this.virtualReturnStatement?.hasEffects(context);
+		if (analysedAllReachableStatements) {
+			if (!context.brokenFlow && this.implicitReturnReachability) {
+				this.implicitReturnReachability.markReached();
+			}
+			this.returnValueScope?.markReturnExpressionsAnalysed();
 		}
-
 		return hasEffect;
 	}
 
@@ -83,8 +87,10 @@ export default class BlockStatement extends NodeBase {
 					node.include(context, includeChildrenRecursively);
 			}
 
-			if (includeChildrenRecursively || !context.brokenFlow)
-				this.virtualReturnStatement?.include(context, includeChildrenRecursively);
+			if (this.implicitReturnReachability && (includeChildrenRecursively || !context.brokenFlow)) {
+				this.implicitReturnReachability.markReached();
+			}
+			this.returnValueScope?.markReturnExpressionsAnalysed();
 		}
 	}
 

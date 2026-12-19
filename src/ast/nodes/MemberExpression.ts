@@ -189,6 +189,16 @@ export default class MemberExpression
 		} else {
 			super.bind();
 		}
+		if (this.assignmentInteraction) {
+			let object: nodes.Expression | Super = this.object;
+			while (object instanceof MemberExpression) {
+				object = object.object;
+			}
+			if (object instanceof Identifier && object.variable) {
+				object.variable.markTargetOfMutation();
+				this.scope.markVariableMutation(object.variable);
+			}
+		}
 	}
 
 	deoptimizeArgumentsOnInteractionAtPath(
@@ -306,7 +316,7 @@ export default class MemberExpression
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		if (this.variable) {
 			return this.variable.getReturnExpressionWhenCalledAtPath(

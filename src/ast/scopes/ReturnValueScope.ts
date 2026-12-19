@@ -1,20 +1,43 @@
 import type { NodeInteractionCalled } from '../NodeInteractions';
 import type { IdentifierWithVariable } from '../nodes/Identifier';
-import { type ExpressionEntity } from '../nodes/shared/Expression';
-import { MultiExpression } from '../nodes/shared/MultiExpression';
+import { type ExpressionEntity, UNKNOWN_EXPRESSION } from '../nodes/shared/Expression';
+import FunctionBase from '../nodes/shared/FunctionBase';
+import { MultiExpression, type ReturnExpressionEntry } from '../nodes/shared/MultiExpression';
 import { ReturnedIdentifier } from '../nodes/shared/ReturnedIdentifier';
 import SpreadElement from '../nodes/SpreadElement';
 import { isIdentifierNode } from '../utils/identifyNode';
-import { UNKNOWN_PATH } from '../utils/PathTracker';
+import { EMPTY_PATH, UNKNOWN_PATH } from '../utils/PathTracker';
+import type { ReturnReachability } from '../utils/ReturnReachability';
 import { UNDEFINED_EXPRESSION } from '../values';
+import LocalVariable from '../variables/LocalVariable';
+import type Variable from '../variables/Variable';
+import type ChildScope from './ChildScope';
 import ParameterScope from './ParameterScope';
 
 export default class ReturnValueScope extends ParameterScope {
 	private returnExpression: ExpressionEntity | null = null;
-	private readonly returnExpressions: ExpressionEntity[] = [];
+	private readonly returnExpressions: ReturnExpressionEntry[] = [];
+	private returnExpressionsAnalysed = false;
+	private returnExpressionDependenciesDeoptimized = false;
+	private readonly mutatedVariables = new Set<LocalVariable>();
+	private outerMutations: boolean | null = null;
+	private hasUnresolvedLocalCall = false;
+	private readonly calledFunctionScopes = new Set<ReturnValueScope>();
+	private readonly calledLocalVariables = new Set<LocalVariable>();
 
-	addReturnExpression(expression: ExpressionEntity): void {
-		this.returnExpressions.push(expression);
+	addReturnExpression(
+		expression: ExpressionEntity,
+		reachability: ReturnReachability | null = null
+	): void {
+		this.returnExpressions.push({ expression, reachability });
+	}
+
+	markReturnExpressionsAnalysed(): void {
+		if (this.returnExpressionsAnalysed) return;
+		this.returnExpressionsAnalysed = true;
+		for (const { reachability } of this.returnExpressions) {
+			reachability?.markReturnExpressionsAnalysed();
+		}
 	}
 
 	deoptimizeArgumentsOnCall({ args }: NodeInteractionCalled): void {
@@ -53,9 +76,75 @@ export default class ReturnValueScope extends ParameterScope {
 		}
 	}
 
+	deoptimizeReturnExpressionDependencies(): void {
+		if (this.returnExpressionDependenciesDeoptimized) return;
+		this.returnExpressionDependenciesDeoptimized = true;
+		this.deoptimizeVariablesInScope(this);
+	}
+
 	getReturnExpression(): ExpressionEntity {
 		if (this.returnExpression === null) this.updateReturnExpression();
 		return this.returnExpression!;
+	}
+
+	getReturnValueScope(): ReturnValueScope {
+		return this;
+	}
+
+	hasOuterMutations(): boolean {
+		if (this.outerMutations === null) {
+			const ownVariables = new Set<LocalVariable>();
+			this.collectOwnVariables(this, ownVariables);
+			this.outerMutations = this.hasOuterMutation(this, ownVariables, new Set());
+		}
+		return this.outerMutations;
+	}
+
+	addCalledFunctionScope(scope: ReturnValueScope): void {
+		this.calledFunctionScopes.add(scope);
+	}
+
+	addCalledLocalVariable(variable: LocalVariable): void {
+		this.calledLocalVariables.add(variable);
+	}
+
+	markUnresolvedLocalCall(): void {
+		this.hasUnresolvedLocalCall = true;
+	}
+
+	markVariableMutation(variable: Variable): void {
+		if (variable instanceof LocalVariable) {
+			this.mutatedVariables.add(variable);
+		}
+	}
+
+	private hasOuterMutation(
+		scope: ReturnValueScope,
+		ownVariables: Set<LocalVariable>,
+		visitedScopes: Set<ReturnValueScope>
+	): boolean {
+		if (visitedScopes.has(scope)) return false;
+		visitedScopes.add(scope);
+		if (scope.hasUnresolvedLocalCall) return true;
+		for (const variable of scope.calledLocalVariables) {
+			if (
+				variable.isReassigned ||
+				variable.isTargetOfAssignment ||
+				!(variable.init instanceof FunctionBase)
+			) {
+				return true;
+			}
+			if (this.hasOuterMutation(variable.init.scope, ownVariables, visitedScopes)) {
+				return true;
+			}
+		}
+		for (const variable of scope.mutatedVariables) {
+			if (!ownVariables.has(variable)) return true;
+		}
+		for (const calledScope of scope.calledFunctionScopes) {
+			if (this.hasOuterMutation(calledScope, ownVariables, visitedScopes)) return true;
+		}
+		return false;
 	}
 
 	deoptimizeAllParameters() {
@@ -79,17 +168,61 @@ export default class ReturnValueScope extends ParameterScope {
 
 	private updateReturnExpression() {
 		const { returnExpressions } = this;
-		const [firstExpression] = returnExpressions;
-		// A single return, or the same variable returned on all paths, can be
-		// resolved to that variable
-		if (firstExpression && this.returnExpressionsResolveToSameVariable(firstExpression)) {
-			this.returnExpression = firstExpression.variable.isTargetOfAssignment
+		const firstExpression = returnExpressions[0]?.expression;
+		if (!firstExpression) {
+			this.returnExpression = UNKNOWN_EXPRESSION;
+			return;
+		}
+		// The same variable returned on all paths can be resolved to that variable
+		if (this.returnExpressionsResolveToSameVariable(firstExpression)) {
+			const resolvedExpression = firstExpression.variable.isTargetOfAssignment
 				? new ReturnedIdentifier(firstExpression)
 				: firstExpression;
-		} else if (returnExpressions.length === 1) {
-			this.returnExpression = firstExpression;
-		} else {
-			this.returnExpression = MultiExpression.of(returnExpressions);
+			this.returnExpression = MultiExpression.ofReturnExpressions(
+				returnExpressions.map(({ reachability }) => ({
+					expression: resolvedExpression,
+					reachability
+				}))
+			);
+			return;
+		}
+		this.returnExpression = MultiExpression.ofReturnExpressions(
+			returnExpressions.map(({ expression, reachability }) => ({
+				expression:
+					isIdentifierNode(expression) && expression.variable?.isTargetOfAssignment
+						? new ReturnedIdentifier(expression as IdentifierWithVariable)
+						: expression,
+				reachability
+			}))
+		);
+	}
+
+	private collectOwnVariables(scope: ChildScope, variables: Set<LocalVariable>): void {
+		for (const variable of scope.variables.values()) {
+			if (variable instanceof LocalVariable) {
+				variables.add(variable);
+			}
+		}
+		for (const child of scope.children) {
+			if (!(child instanceof ReturnValueScope)) {
+				this.collectOwnVariables(child, variables);
+			}
+		}
+	}
+
+	private deoptimizeVariablesInScope(scope: ChildScope): void {
+		for (const variable of scope.variables.values()) {
+			if (variable instanceof LocalVariable) {
+				variable.markPropertiesDeoptimized();
+				if (variable.isTargetOfAssignment) {
+					variable.deoptimizePath(EMPTY_PATH);
+				}
+			}
+		}
+		for (const child of scope.children) {
+			if (!(child instanceof ReturnValueScope)) {
+				this.deoptimizeVariablesInScope(child);
+			}
 		}
 	}
 
@@ -99,8 +232,8 @@ export default class ReturnValueScope extends ParameterScope {
 		if (!isIdentifierNode(firstExpression) || firstExpression.variable === null) {
 			return false;
 		}
-		return this.returnExpressions.every(
-			expression => isIdentifierNode(expression) && expression.variable === firstExpression.variable
-		);
+		return this.returnExpressions.every(({ expression }) => {
+			return isIdentifierNode(expression) && expression.variable === firstExpression.variable;
+		});
 	}
 }

@@ -13,6 +13,7 @@ import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { createInclusionContext } from '../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
+import { PathMap } from '../utils/PathMap';
 import {
 	EMPTY_PATH,
 	type EntityPathTracker,
@@ -58,6 +59,7 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 	// We collect deoptimization information if usedBranch !== null
 	private expressionsToBeDeoptimized: DeoptimizableEntity[] = [];
 	private usedBranch: nodes.Expression | null = null;
+	private deoptimizedArguments: WeakMap<NodeInteraction, PathMap<true>> | null = null;
 
 	private get hasDeoptimizedCache(): boolean {
 		return isFlagSet(this.flags, Flag.hasDeoptimizedCache);
@@ -71,6 +73,14 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 		path: ObjectPath,
 		recursionTracker: EntityPathTracker
 	): void {
+		let paths = this.deoptimizedArguments?.get(interaction);
+		if (!paths) {
+			paths = new PathMap<true>();
+			(this.deoptimizedArguments ??= new WeakMap()).set(interaction, paths);
+		}
+		const entry = paths.at(path);
+		if (entry.value === true) return;
+		entry.value = true;
 		this.left.deoptimizeArgumentsOnInteractionAtPath(interaction, path, recursionTracker);
 		this.right.deoptimizeArgumentsOnInteractionAtPath(interaction, path, recursionTracker);
 	}
@@ -142,7 +152,7 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity,
-		compositionState: ReturnCompositionState | null
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		const usedBranch = this.getUsedBranch();
 		if (usedBranch) {
@@ -278,6 +288,7 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 			const leftValue = this.left.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this);
 			const booleanOrUnknown = tryCastLiteralValueToBoolean(leftValue);
 			if (
+				this.hasDeoptimizedCache ||
 				typeof booleanOrUnknown === 'symbol' ||
 				(this.operator === '??' && typeof leftValue === 'symbol')
 			) {

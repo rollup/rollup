@@ -24,7 +24,6 @@ import {
 	UNKNOWN_PATH,
 	UnknownKey
 } from '../utils/PathTracker';
-import { invalidateComposedReturns } from '../utils/returnComposition';
 import LocalVariable from './LocalVariable';
 
 interface TrackedInteraction {
@@ -141,8 +140,10 @@ export default class ParameterVariable extends LocalVariable {
 		const { knownValueLiteral } = this;
 		if (
 			typeof knownValueLiteral === 'symbol' ||
-			argument.getLiteralValueAtPath(this.initPath, SHARED_RECURSION_TRACKER, this) !==
+			!Object.is(
+				argument.getLiteralValueAtPath(this.initPath, SHARED_RECURSION_TRACKER, this),
 				knownValueLiteral
+			)
 		) {
 			this.markReassigned();
 		}
@@ -163,7 +164,11 @@ export default class ParameterVariable extends LocalVariable {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		if (this.isReassigned || path.length + this.initPath.length > MAX_PATH_DEPTH) {
+		if (
+			this.isReassigned ||
+			(this.propertiesDeoptimized && path.length > 0) ||
+			path.length + this.initPath.length > MAX_PATH_DEPTH
+		) {
 			return UnknownValue;
 		}
 		const knownValue = this.getKnownValue();
@@ -185,7 +190,8 @@ export default class ParameterVariable extends LocalVariable {
 		if (
 			this.isReassigned ||
 			type === INTERACTION_ASSIGNED ||
-			path.length + this.initPath.length > MAX_PATH_DEPTH
+			path.length + this.initPath.length > MAX_PATH_DEPTH ||
+			(this.propertiesDeoptimized && path.length > 0)
 		) {
 			return super.hasEffectsOnInteractionAtPath(path, interaction, context);
 		}
@@ -208,6 +214,7 @@ export default class ParameterVariable extends LocalVariable {
 		// For performance reasons, we fully deoptimize all deeper interactions
 		if (
 			path.length >= 2 ||
+			(this.propertiesDeoptimized && path.length > 0) ||
 			this.argumentsToBeDeoptimized.has(UNKNOWN_EXPRESSION) ||
 			this.deoptimizationInteractions.length >= MAX_TRACKED_INTERACTIONS ||
 			(path.length === 1 &&
@@ -270,12 +277,12 @@ export default class ParameterVariable extends LocalVariable {
 		// and complicated alternatives
 		if (path.length === 0) {
 			if (!this.deoptimizedFields.has(UnknownKey)) {
-				invalidateComposedReturns();
+				this.deoptimizePath(UNKNOWN_PATH);
+				this.module.scope.context.requestTreeshakingPass();
 			}
-			this.deoptimizePath(UNKNOWN_PATH);
-		} else if (!this.deoptimizedFields.has(path[0])) {
-			invalidateComposedReturns();
+		} else if (!this.deoptimizedFields.has(UnknownKey) && !this.deoptimizedFields.has(path[0])) {
 			this.deoptimizePath([path[0]]);
+			this.module.scope.context.requestTreeshakingPass();
 		}
 		return UNKNOWN_RETURN_EXPRESSION;
 	}

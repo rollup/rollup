@@ -1,11 +1,11 @@
 import type MagicString from 'magic-string';
 import type { RenderOptions } from '../../utils/renderHelpers';
-import type { DeoptimizableEntity } from '../DeoptimizableEntity';
-import { type HasEffectsContext, type InclusionContext } from '../ExecutionContext';
+import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { UNKNOWN_PATH } from '../utils/PathTracker';
+import { ReturnReachability } from '../utils/ReturnReachability';
+import { UNDEFINED_EXPRESSION } from '../values';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
-import { LiteralExpression } from './shared/Expression';
 import { type IncludeChildren, NodeBase } from './shared/Node';
 
 export default class ReturnStatement extends NodeBase {
@@ -13,25 +13,15 @@ export default class ReturnStatement extends NodeBase {
 	declare argument: nodes.Expression | null;
 	declare type: NodeType.tReturnStatement;
 
-	private expressionsToBeDeoptimized: Set<DeoptimizableEntity> | null = null;
-
-	checkReached(origin: DeoptimizableEntity): boolean {
-		if (this.deoptimized) return true;
-		(this.expressionsToBeDeoptimized ??= new Set()).add(origin);
-		return false;
-	}
+	private readonly reachability = new ReturnReachability(
+		this.scope.context,
+		() => this.scope.getReturnValueScope()?.deoptimizeReturnExpressionDependencies(),
+		() => this.scope.getReturnValueScope()?.hasOuterMutations() ?? false
+	);
 
 	applyDeoptimizations(): void {
 		this.deoptimized = true;
-		const { expressionsToBeDeoptimized } = this;
-		if (expressionsToBeDeoptimized?.size) {
-			this.expressionsToBeDeoptimized = null;
-			for (const expression of expressionsToBeDeoptimized) {
-				expression.deoptimizeCache();
-			}
-
-			this.scope.context.requestTreeshakingPass();
-		}
+		this.reachability.markReached();
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
@@ -42,20 +32,26 @@ export default class ReturnStatement extends NodeBase {
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
-		if (!this.included) this.includeNode(context);
+		if (!this.included) {
+			this.includeNode(context, includeChildrenRecursively);
+		} else if (!this.deoptimized && (includeChildrenRecursively || !context.brokenFlow)) {
+			this.applyDeoptimizations();
+		}
 		this.argument?.include(context, includeChildrenRecursively);
 		context.brokenFlow = true;
 	}
 
-	includeNode(context: InclusionContext) {
+	includeNode(context: InclusionContext, includeChildrenRecursively: IncludeChildren = false) {
 		this.included = true;
-		if (!this.deoptimized) this.applyDeoptimizations();
+		if (!this.deoptimized && (includeChildrenRecursively || !context.brokenFlow)) {
+			this.applyDeoptimizations();
+		}
 		this.argument?.includePath(UNKNOWN_PATH, context);
 	}
 
 	initialise(): void {
 		super.initialise();
-		this.scope.addReturnExpression(this.argument || new LiteralExpression(undefined, this));
+		this.scope.addReturnExpression(this.argument || UNDEFINED_EXPRESSION, this.reachability);
 	}
 
 	render(code: MagicString, options: RenderOptions): void {
