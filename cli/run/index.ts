@@ -26,10 +26,19 @@ export default async function runRollup(command: Record<string, any>): Promise<v
 	if (inputSource && inputSource.length > 0) {
 		if (inputSource.some((input: string) => input.includes('='))) {
 			command.input = {};
+			const valuesByUsedName = new Map<string, string>();
+			for (const input of inputSource) {
+				const equalsIndex = input.indexOf('=');
+				if (equalsIndex > 0) {
+					valuesByUsedName.set(input.slice(0, equalsIndex), input.slice(equalsIndex + 1));
+				}
+			}
 			for (const input of inputSource) {
 				const equalsIndex = input.indexOf('=');
 				const value = input.slice(Math.max(0, equalsIndex + 1));
-				const key = input.slice(0, Math.max(0, equalsIndex)) || getAliasName(input);
+				const key =
+					input.slice(0, Math.max(0, equalsIndex)) ||
+					getUniqueAliasName(input, value, valuesByUsedName);
 
 				command.input[key] = value;
 			}
@@ -69,6 +78,24 @@ export default async function runRollup(command: Record<string, any>): Promise<v
 			handleError(error);
 		}
 	}
+}
+
+function getUniqueAliasName(
+	input: string,
+	value: string,
+	valuesByUsedName: Map<string, string>
+): string {
+	const aliasName = getAliasName(input);
+	let uniqueName = aliasName;
+	for (
+		let index = 2;
+		valuesByUsedName.has(uniqueName) && valuesByUsedName.get(uniqueName) !== value;
+		index++
+	) {
+		uniqueName = aliasName + index;
+	}
+	valuesByUsedName.set(uniqueName, value);
+	return uniqueName;
 }
 
 function extractWatchLogFileEvents(command: Record<string, any>): boolean {
