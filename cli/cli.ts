@@ -9,6 +9,7 @@ import run from './run/index';
 
 const command = argParser(normalizeDashOptionValues(process.argv.slice(2)), {
 	alias: commandAliases,
+	boolean: ['watch.logFileEvents'],
 	configuration: { 'camel-case-expansion': false }
 });
 

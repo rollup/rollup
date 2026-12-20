@@ -4,17 +4,17 @@ import type ExportDefaultDeclaration from '../nodes/ExportDefaultDeclaration';
 import FunctionDeclaration from '../nodes/FunctionDeclaration';
 import Identifier, { type IdentifierWithVariable } from '../nodes/Identifier';
 import type IdentifierBase from '../nodes/shared/IdentifierBase';
-import type { NodeBase } from '../nodes/shared/Node';
 import { EMPTY_PATH } from '../utils/PathTracker';
 import LocalVariable from './LocalVariable';
 import UndefinedVariable from './UndefinedVariable';
-import type Variable from './Variable';
+import type { UsedPlace, default as Variable } from './Variable';
 
 export default class ExportDefaultVariable extends LocalVariable {
 	hasId = false;
 
 	private readonly originalId: IdentifierWithVariable | null = null;
 	private originalVariable: Variable | null = null;
+	private referencedEarly = false;
 
 	constructor(exportDefaultDeclaration: ExportDefaultDeclaration, context: AstContext) {
 		super(
@@ -23,7 +23,11 @@ export default class ExportDefaultVariable extends LocalVariable {
 			exportDefaultDeclaration.declaration,
 			EMPTY_PATH,
 			context,
-			'other'
+			exportDefaultDeclaration.declaration instanceof FunctionDeclaration
+				? 'function'
+				: exportDefaultDeclaration.declaration instanceof ClassDeclaration
+					? 'class'
+					: 'const'
 		);
 		const declaration = exportDefaultDeclaration.declaration;
 		if (
@@ -41,9 +45,10 @@ export default class ExportDefaultVariable extends LocalVariable {
 		if (!this.hasId) {
 			this.name = identifier.name;
 		}
+		this.markReferencedFrom(identifier);
 	}
 
-	addUsedPlace(usedPlace: NodeBase): void {
+	addUsedPlace(usedPlace: UsedPlace): void {
 		const original = this.getOriginalVariable();
 		if (original === this) {
 			super.addUsedPlace(usedPlace);
@@ -74,6 +79,7 @@ export default class ExportDefaultVariable extends LocalVariable {
 		return this.originalId &&
 			(this.hasId ||
 				!(
+					this.referencedEarly ||
 					this.originalId.isPossibleTDZ() ||
 					this.originalId.variable.isReassigned ||
 					this.originalId.variable.isTargetOfAssignment ||
@@ -107,6 +113,12 @@ export default class ExportDefaultVariable extends LocalVariable {
 		return original === this
 			? super.getName(getPropertyAccess)
 			: original.getName(getPropertyAccess);
+	}
+
+	markReferencedFrom(usedPlace: UsedPlace): void {
+		if (usedPlace.scope.context.module.firstExecIndexInCycle <= this.module.execIndex) {
+			this.referencedEarly = true;
+		}
 	}
 
 	getOriginalVariable(): Variable {

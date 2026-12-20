@@ -8,6 +8,7 @@ import { treeshakeNode } from './treeshakeNode';
 
 export interface RenderOptions {
 	accessedDocumentCurrentScript: boolean;
+	accessedIsNode: boolean;
 	exportNamesByVariable: Map<Variable, string[]>;
 	format: InternalModuleFormat;
 	freeze: boolean;
@@ -93,13 +94,24 @@ export function findRemovableWhitespaceBeforeOperator(
 		: whitespaceStart;
 }
 
+// CR, LS and PS end a line just like LF. If one of them separates two
+// statements and is not found, it is removed together with a tree-shaken
+// statement after it, joining the statements around it.
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/g;
+
+function findLineTerminator(code: string, start: number): number {
+	LINE_TERMINATOR.lastIndex = start;
+	return LINE_TERMINATOR.exec(code)?.index ?? -1;
+}
+
 // A CRLF pair is one line break and must be removed as one. Removing only the
 // LF leaves the CR, which is still a line terminator, so ASI fires anyway and
 // the operand after a `return` or `throw` becomes dead code.
-function getLineBreakStart(code: string, lineBreakPos: number): number {
-	return lineBreakPos > 0 && code.charCodeAt(lineBreakPos - 1) === 13 /*"\r"*/
-		? lineBreakPos - 1
-		: lineBreakPos;
+function getLineBreakEnd(code: string, lineBreakPos: number): number {
+	return code.charCodeAt(lineBreakPos) === 13 /*"\r"*/ &&
+		code.charCodeAt(lineBreakPos + 1) === 10 /*"\n"*/
+		? lineBreakPos + 2
+		: lineBreakPos + 1;
 }
 
 // This assumes "code" only contains white-space and comments
@@ -108,18 +120,18 @@ export function findFirstLineBreakOutsideComment(code: string): [number, number]
 	let lineBreakPos,
 		charCodeAfterSlash,
 		start = 0;
-	lineBreakPos = code.indexOf('\n', start);
+	lineBreakPos = findLineTerminator(code, start);
 	while (true) {
 		start = code.indexOf('/', start);
 		if (start === -1 || start > lineBreakPos)
-			return [getLineBreakStart(code, lineBreakPos), lineBreakPos + 1];
+			return [lineBreakPos, getLineBreakEnd(code, lineBreakPos)];
 
 		// With our assumption, '/' always starts a comment. Determine comment type:
 		charCodeAfterSlash = code.charCodeAt(start + 1);
-		if (charCodeAfterSlash === 47 /*"/"*/) return [start, lineBreakPos + 1];
+		if (charCodeAfterSlash === 47 /*"/"*/) return [start, getLineBreakEnd(code, lineBreakPos)];
 		start = code.indexOf('*/', start + 2) + 2;
 		if (start > lineBreakPos) {
-			lineBreakPos = code.indexOf('\n', start);
+			lineBreakPos = findLineTerminator(code, start);
 		}
 	}
 }

@@ -6,16 +6,18 @@ import JSXAttribute from './JSXAttribute';
 import type JSXClosingElement from './JSXClosingElement';
 import type JSXOpeningElement from './JSXOpeningElement';
 import JSXSpreadAttribute from './JSXSpreadAttribute';
+import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import JSXElementBase from './shared/JSXElementBase';
-import type { JSXChild, JsxMode } from './shared/jsxHelpers';
+import type { JsxMode } from './shared/jsxHelpers';
 import type { IncludeChildren } from './shared/Node';
 
 export default class JSXElement extends JSXElementBase {
+	declare parent: nodes.JSXElementParent;
 	declare type: NodeType.tJSXElement;
 	declare openingElement: JSXOpeningElement;
 	declare closingElement: JSXClosingElement | null;
-	declare children: JSXChild[];
+	declare children: nodes.JSXChild[];
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren) {
 		super.include(context, includeChildrenRecursively);
@@ -44,7 +46,7 @@ export default class JSXElement extends JSXElementBase {
 		const { mode, factory, importSource } = jsx;
 		if (mode === 'automatic') {
 			// In the case there is a key after a spread attribute, we fall back to
-			// classic mode, see https://github.com/facebook/react/issues/20031#issuecomment-710346866
+			// classic mode, see https://github.com/react/react/issues/20031#issuecomment-710346866
 			// for reasoning.
 			let hasSpread = false;
 			for (const attribute of this.openingElement.attributes) {
@@ -175,7 +177,7 @@ export default class JSXElement extends JSXElementBase {
 		factoryName: string,
 		extractKeyAttribute: boolean
 	): {
-		firstAttribute: JSXAttribute | JSXSpreadAttribute | JSXChild | null;
+		firstAttribute: JSXAttribute | JSXSpreadAttribute | nodes.JSXChild | null;
 		hasAttributes: boolean;
 		hasSpread: boolean;
 		inObject: boolean;
@@ -237,7 +239,7 @@ export default class JSXElement extends JSXElementBase {
 		inObject: boolean,
 		hasAttributes: boolean,
 		hasSpread: boolean,
-		firstAttribute: JSXAttribute | JSXSpreadAttribute | JSXChild | null,
+		firstAttribute: JSXAttribute | JSXSpreadAttribute | nodes.JSXChild | null,
 		missingAttributesFallback: string,
 		attributesEnd: number
 	) {

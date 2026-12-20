@@ -1,0 +1,3 @@
+export default
+@decorator
+class {}

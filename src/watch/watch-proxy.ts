@@ -9,7 +9,6 @@ import { ensureArray } from '../utils/ensureArray';
 import { error, logInvalidOption } from '../utils/logs';
 import { mergeOptions } from '../utils/options/mergeOptions';
 import { URL_WATCH } from '../utils/urls';
-import { loadFsEvents } from './fsevents-importer';
 import { WatchEmitter } from './WatchEmitter';
 
 export default function watch(configs: RollupOptions[] | RollupOptions): RollupWatcher {
@@ -44,7 +43,7 @@ function ensureTrailingSlash(path: string): string {
 function checkWatchConfig(config: MergedRollupOptions[]): void {
 	for (const item of config) {
 		if (typeof item.watch !== 'boolean' && item.watch?.allowInputInsideOutputPath) {
-			break;
+			continue;
 		}
 		if (item.input && item.output) {
 			const input = typeof item.input === 'string' ? ensureArray(item.input) : item.input;
@@ -90,7 +89,6 @@ async function watchInternal(
 		);
 	}
 	checkWatchConfig(watchOptionsList);
-	await loadFsEvents();
 	const { Watcher } = await import('./watch');
 	if (wasClosed()) {
 		return;

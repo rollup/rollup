@@ -14,6 +14,7 @@ const {
 	shuffle,
 	verifyAstPlugin
 } = require('../testHelpers.js');
+const { findScopeProblems } = require('../helpers/decodedScopes.js');
 
 const FORMATS = ['amd', 'cjs', 'system', 'es', 'iife', 'umd'];
 
@@ -134,7 +135,8 @@ runTestSuiteWithSamples(
 
 async function generateAndTestBundle(bundle, outputOptions, expectedFile, { show }) {
 	await bundle.write(outputOptions);
-	const actualCode = normaliseOutput(readFileSync(outputOptions.file, 'utf8'));
+	const actualSource = readFileSync(outputOptions.file, 'utf8');
+	const actualCode = normaliseOutput(actualSource);
 	let expectedCode;
 	let actualMap;
 	let expectedMap;
@@ -150,6 +152,10 @@ async function generateAndTestBundle(bundle, outputOptions, expectedFile, { show
 		actualMap.sourcesContent &&= actualMap.sourcesContent.map(normaliseOutput);
 	} catch (error) {
 		assert.strictEqual(error.code, 'ENOENT');
+	}
+
+	if (actualMap) {
+		assert.deepEqual(findScopeProblems(actualMap, actualSource), [], outputOptions.file);
 	}
 
 	try {

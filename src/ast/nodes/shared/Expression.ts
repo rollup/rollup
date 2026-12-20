@@ -15,12 +15,14 @@ import type FunctionBase from './FunctionBase';
 import type { IncludeChildren } from './Node';
 
 export const UnknownValue = Symbol('Unknown Value');
+export const UnknownBigIntValue = Symbol('Unknown BigInt Value');
 export const UnknownTruthyValue = Symbol('Unknown Truthy Value');
 export const UnknownFalsyValue = Symbol('Unknown Falsy Value');
 
 export type LiteralValueOrUnknown =
 	| LiteralValue
 	| typeof UnknownValue
+	| typeof UnknownBigIntValue
 	| typeof UnknownWellKnown
 	| typeof UnknownTruthyValue
 	| typeof UnknownFalsyValue

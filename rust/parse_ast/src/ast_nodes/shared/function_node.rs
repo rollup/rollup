@@ -4,9 +4,13 @@ use crate::convert_ast::annotations::AnnotationKind;
 use crate::convert_ast::converter::ast_constants::{
   FUNCTION_DECLARATION_ANNOTATIONS_OFFSET, FUNCTION_DECLARATION_BODY_OFFSET,
   FUNCTION_DECLARATION_ID_OFFSET, FUNCTION_DECLARATION_PARAMS_OFFSET,
-  FUNCTION_DECLARATION_RESERVED_BYTES,
+  FUNCTION_DECLARATION_RESERVED_BYTES, NODE_TYPE_ID_FUNCTION_DECLARATION,
+  NODE_TYPE_ID_FUNCTION_EXPRESSION, TYPE_FUNCTION_DECLARATION,
 };
-use crate::convert_ast::converter::AstConverter;
+use crate::convert_ast::converter::scope_constants::{
+  FUNCTION_DECLARATION_SCOPE, FUNCTION_EXPRESSION_SCOPE,
+};
+use crate::convert_ast::converter::{convert_annotation, AstConverter, DeclarationKind};
 use crate::store_function_declaration_flags;
 
 impl AstConverter<'_> {
@@ -43,6 +47,12 @@ impl AstConverter<'_> {
     body: &FunctionBody,
     observe_annotations: bool,
   ) {
+    let is_declaration = node_type == &TYPE_FUNCTION_DECLARATION;
+    let walk_entry = if is_declaration {
+      self.on_node_enter::<NODE_TYPE_ID_FUNCTION_DECLARATION>()
+    } else {
+      self.on_node_enter::<NODE_TYPE_ID_FUNCTION_EXPRESSION>()
+    };
     let end_position =
       self.add_type_and_explicit_start(node_type, start, FUNCTION_DECLARATION_RESERVED_BYTES);
     // flags
@@ -62,30 +72,48 @@ impl AstConverter<'_> {
           &annotations,
           end_position + FUNCTION_DECLARATION_ANNOTATIONS_OFFSET,
           |ast_converter, annotation| {
-            ast_converter.convert_annotation(annotation);
+            convert_annotation(&mut ast_converter.buffer, annotation);
             true
           },
         );
       }
     }
     // id
+    // A FunctionDeclaration name binds in the parent/current lexical scope, so
+    // the FunctionScope is pushed only after the id is recorded. A
+    // FunctionExpression name binds in the function's own FunctionScope, so the
+    // scope is pushed first.
+    // The id node is converted next, in either branch.
+    let name_position = identifier.map_or(0, |_| self.next_node_position());
+    if !is_declaration {
+      self.push_scope(&FUNCTION_EXPRESSION_SCOPE, name_position);
+    }
     if let Some(ident) = identifier {
       self.update_reference_position(end_position + FUNCTION_DECLARATION_ID_OFFSET);
-      self.convert_identifier(ident);
+      self.with_declaration_kind(DeclarationKind::Lexical, |ast_converter| {
+        ast_converter.convert_identifier(ident);
+      });
+    }
+    if is_declaration {
+      self.push_scope(&FUNCTION_DECLARATION_SCOPE, name_position);
     }
     // params
-    self.convert_item_list(
-      parameters,
-      end_position + FUNCTION_DECLARATION_PARAMS_OFFSET,
-      |ast_converter, param| {
-        ast_converter.convert_pattern(param);
-        true
-      },
-    );
+    self.with_declaration_kind(DeclarationKind::Lexical, |ast_converter| {
+      ast_converter.convert_item_list(
+        parameters,
+        end_position + FUNCTION_DECLARATION_PARAMS_OFFSET,
+        |ast_converter, param| {
+          ast_converter.convert_pattern(param);
+          true
+        },
+      );
+    });
     // body
     self.update_reference_position(end_position + FUNCTION_DECLARATION_BODY_OFFSET);
-    self.store_block_statement(body, true);
+    self.store_block_statement(body, true, true);
     // end
     self.add_explicit_end(end_position, end);
+    self.pop_scope();
+    self.on_node_exit(walk_entry);
   }
 }

@@ -11,18 +11,19 @@ import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
 import { type EntityPathTracker, type ObjectPath } from '../utils/PathTracker';
+import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import type { InclusionOptions, LiteralValueOrUnknown } from './shared/Expression';
 import {
 	doNotDeoptimize,
-	type ExpressionNode,
 	type IncludeChildren,
 	NodeBase,
 	onlyIncludeSelfNoDeoptimize
 } from './shared/Node';
 
 export default class SequenceExpression extends NodeBase {
-	declare expressions: ExpressionNode[];
+	declare parent: nodes.SequenceExpressionParent;
+	declare expressions: nodes.Expression[];
 	declare type: NodeType.tSequenceExpression;
 
 	deoptimizeArgumentsOnInteractionAtPath(

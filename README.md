@@ -12,6 +12,9 @@
   <a href="https://packagephobia.com/result?p=rollup">
     <img src="https://packagephobia.com/badge?p=rollup" alt="install size" >
   </a>
+  <a href="https://socket.dev/npm/package/rollup">
+    <img src="https://badge.socket.dev/npm/package/rollup" alt="Socket Badge" >
+  </a>
   <a href="https://codecov.io/gh/rollup/rollup">
     <img src="https://codecov.io/gh/rollup/rollup/graph/badge.svg" alt="code coverage" >
   </a>
