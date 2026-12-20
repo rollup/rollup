@@ -908,6 +908,32 @@ The pattern to use for naming custom emitted assets to include in the build outp
 
 Forward slashes `/` can be used to place files in sub-directories. When using a function, `PreRenderedAsset` is a reduced version of the `OutputAsset` type in [`generateBundle`](../plugin-development/index.md#generatebundle) without the `fileName`. See also [`output.chunkFileNames`](#output-chunkfilenames), [`output.entryFileNames`](#output-entryfilenames).
 
+To keep shared assets in one directory across ES and CommonJS builds, use the same [`output.dir`](#output-dir) for both outputs, and put their JavaScript modules in separate subdirectories.
+
+```js twoslash
+// rollup.config.js
+const sharedOutput = {
+	dir: 'dist',
+	preserveModules: true,
+	assetFileNames: 'assets/[name]-[hash][extname]'
+};
+
+// ---cut-start---
+/** @type {import('rollup').RollupOptions} */
+// ---cut-end---
+export default {
+	input: 'src/index.js',
+	output: [
+		{ ...sharedOutput, format: 'es', entryFileNames: 'es/[name].mjs' },
+		{ ...sharedOutput, format: 'cjs', entryFileNames: 'cjs/[name].cjs' }
+	]
+};
+```
+
+With [`output.preserveModules`](#output-preservemodules), `entryFileNames` names every emitted JavaScript module. If you turn it off and generate additional chunks, set `chunkFileNames` to use the same format-specific directories and extensions.
+
+If both outputs emit an asset with the same name and contents, its filename is the same in `dist/assets`. The content hash keeps asset variants with different contents apart. This only applies when an emitted asset uses the naming pattern rather than an explicit `fileName`.
+
 ### output.banner/output.footer
 
 |  |  |
