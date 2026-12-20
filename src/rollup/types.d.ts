@@ -1233,7 +1233,7 @@ export interface NormalizedOutputOptions {
 	preserveModules: boolean;
 	preserveModulesRoot: string | undefined;
 	reexportProtoFromExternal: boolean;
-	sanitizeFileName: (fileName: string) => string;
+	sanitizeFileName: ((fileName: string) => string) & { isDefaultImplementation?: boolean };
 	sourcemap: boolean | 'inline' | 'hidden';
 	sourcemapBaseUrl: string | undefined;
 	sourcemapExcludeSources: boolean;

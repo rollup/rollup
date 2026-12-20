@@ -2580,6 +2580,8 @@ Set to `false` to disable all chunk name sanitizations (removal of `\0`, `?` and
 
 Alternatively set to a function to allow custom chunk name sanitization.
 
+Plugins that receive the normalized output options in hooks such as `renderStart` can check whether the default implementation is active via `outputOptions.sanitizeFileName.isDefaultImplementation === true`. For custom functions and when this option is set to `false`, the property is `undefined`.
+
 ### output.strict
 
 |          |                          |
