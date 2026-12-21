@@ -3,6 +3,58 @@ const rollup = require('../../dist/rollup');
 const { loader } = require('../testHelpers.js');
 
 describe('The bundle object', () => {
+	it('returns named entries in input order, including aliases of the same module', async () => {
+		const bundle = await rollup.rollup({
+			input: { last: 'b', first: 'a', alias: 'b' },
+			plugins: [
+				loader({ a: 'export default 1;', b: 'export default 2;' }),
+				{
+					name: 'extra-files',
+					buildStart() {
+						this.emitFile({ type: 'asset', fileName: 'asset.txt', source: 'asset' });
+						this.emitFile({ type: 'chunk', id: 'a', fileName: 'extra.js' });
+					}
+				}
+			]
+		});
+		try {
+			const { output } = await bundle.generate({
+				format: 'es',
+				sanitizeFileName: name => name.toUpperCase()
+			});
+			assert.deepEqual(
+				output.map(file => file.fileName),
+				['LAST.js', 'FIRST.js', 'ALIAS.js', 'extra.js', 'asset.txt']
+			);
+		} finally {
+			await bundle.close();
+		}
+	});
+
+	it('returns array entries in input order after resolving their ids', async () => {
+		const bundle = await rollup.rollup({
+			input: ['first', 'second', 'first'],
+			plugins: [
+				{
+					name: 'resolve-entries',
+					resolveId(id) {
+						return { first: 'b', second: 'a' }[id];
+					}
+				},
+				loader({ a: 'export default 1;', b: 'import "a"; export default 2;' })
+			]
+		});
+		try {
+			const { output } = await bundle.generate({ format: 'es' });
+			assert.deepEqual(
+				output.map(chunk => chunk.facadeModuleId),
+				['b', 'a']
+			);
+		} finally {
+			await bundle.close();
+		}
+	});
+
 	it('contains information about the generated chunks', () =>
 		rollup
 			.rollup({
@@ -316,7 +368,7 @@ describe('The bundle object', () => {
 			.then(({ output }) => {
 				assert.deepEqual(
 					output.map(chunk => chunk.fileName),
-					['dynamic1.js', 'input.js', 'generated-dynamic2.js'],
+					['input.js', 'dynamic1.js', 'generated-dynamic2.js'],
 					'fileName'
 				);
 				assert.deepEqual(
@@ -327,25 +379,25 @@ describe('The bundle object', () => {
 				assert.deepEqual(
 					output.map(chunk => chunk.code),
 					[
-						'const dynamic1 = "dynamic1";\n\nexport { dynamic1 };\n',
 						`Promise.all([import('./dynamic1.js'), import('./generated-dynamic2.js')]).then(([{dynamic1}, {dynamic2}]) => console.log(dynamic1, dynamic2));\n`,
+						'const dynamic1 = "dynamic1";\n\nexport { dynamic1 };\n',
 						'const dynamic2 = "dynamic2";\n\nexport { dynamic2 };\n'
 					],
 					'code'
 				);
 				assert.deepEqual(
 					output.map(chunk => chunk.isDynamicEntry),
-					[true, false, true],
+					[false, true, true],
 					'isDynamicEntry'
 				);
 				assert.deepEqual(
 					output.map(chunk => chunk.facadeModuleId),
-					['dynamic1', 'input', 'dynamic2'],
+					['input', 'dynamic1', 'dynamic2'],
 					'facadeModuleId'
 				);
 				assert.deepEqual(
 					output.map(chunk => chunk.dynamicImports),
-					[[], ['dynamic1.js', 'generated-dynamic2.js'], []],
+					[['dynamic1.js', 'generated-dynamic2.js'], [], []],
 					'dynamicImports'
 				);
 			}));

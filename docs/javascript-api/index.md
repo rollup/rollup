@@ -14,6 +14,8 @@ The `rollup.rollup` function receives an input options object as parameter and r
 
 On a `bundle` object, you can call `bundle.generate` multiple times with different output options objects to generate different bundles in-memory. If you directly want to write them to disk, use `bundle.write` instead.
 
+The `output` array returned by `bundle.generate` and `bundle.write` lists entry chunks from [`input`](../configuration-options/index.md#input) first, in array order or in the order of `Object.keys(input)` for named entries. If multiple array entries resolve to the same module, its chunk appears once at the first occurrence. Additional entry chunks emitted by plugins follow, then other chunks and finally assets.
+
 Once you're finished with the `bundle` object, you should call `bundle.close()`, which will let plugins clean up their external processes or services via the [`closeBundle`](../plugin-development/index.md#closebundle) hook.
 
 Unlike a configuration file, which can contain both input and output options in a single object, the JavaScript API [separates these options](../command-line-interface/index.md#differences-to-the-javascript-api). `rollup` ignores the configuration file’s `output` option. Pass input options to `rollup`, then pass a separate output options object to each call to `bundle.generate` or `bundle.write`.

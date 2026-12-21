@@ -163,8 +163,13 @@ export class ModuleLoader {
 			).then(entryModules => {
 				let shouldReorder = false;
 				for (const [index, entryModule] of entryModules.entries()) {
-					entryModule.isUserDefinedEntryPoint =
-						entryModule.isUserDefinedEntryPoint || isUserDefined;
+					if (isUserDefined) {
+						const indices = (entryModule.entryIndicesByName ??= new Map());
+						const name = unresolvedEntryModules[index].name ?? undefined;
+						if (!indices.has(name)) {
+							indices.set(name, index);
+						}
+					}
 					addChunkNamesToModule(entryModule, unresolvedEntryModules[index], isUserDefined);
 					if (!this.entryModules.has(entryModule)) {
 						this.sortedEntryModules.push(entryModule);

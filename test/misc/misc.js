@@ -430,7 +430,7 @@ console.log(x);
 			]
 		});
 		const {
-			output: [feature, subfeature, subsubfeature, main]
+			output: [main, feature, subfeature, subsubfeature]
 		} = await bundle.generate({
 			entryFileNames: `[name]`,
 			chunkFileNames: `[name]`,
