@@ -180,7 +180,9 @@ function getGlobalName(
 ): string | undefined {
 	const { attributes, rawId } = chunk.moduleInfo;
 	const globalName =
-		typeof globals === 'function' ? globals(rawId, { attributes }) : globals[rawId];
+		typeof globals === 'function'
+			? globals(rawId, { attributes })
+			: Object.hasOwn(globals, rawId) && globals[rawId];
 	if (globalName) {
 		if (hasExports && typeof globals === 'object') {
 			warnIfAmbiguousGlobalName(rawId, globalName, boundVariantsByRawId, log);

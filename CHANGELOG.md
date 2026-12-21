@@ -1,5 +1,29 @@
 # rollup changelog
 
+## 5.2.0
+
+_2026-12-21_
+
+### Features
+
+- Allow detecting if the default `sanitizeFileName` implementation is used via a flag (#6791)
+
+### Bug Fixes
+
+- Resolve an issue when a transformer that is not the last returns an AST (#6786)
+- Ignore inherited properties in `output.paths` and `output.globals` (#6788)
+- Extend valid identifier check to support non-ASCII letters in the name of IIFE bundles (#6790)
+
+### Pull Requests
+
+- [#6786](https://github.com/rollup/rollup/pull/6786): Discard the previous AST when a transform returns a string (@avirenusurya, @lukastaegert)
+- [#6787](https://github.com/rollup/rollup/pull/6787): Clarify how watch mode handles the cache option (@Alind1007, @lukastaegert)
+- [#6788](https://github.com/rollup/rollup/pull/6788): Ignore inherited object properties when looking up output.paths and output.globals (@josunghoon53, @lukastaegert)
+- [#6790](https://github.com/rollup/rollup/pull/6790): Allow non-ASCII letters in the name of iife bundles (@josunghoon53, @lukastaegert)
+- [#6791](https://github.com/rollup/rollup/pull/6791): Mark the default sanitizeFileName implementation (@Zhanfg, @lukastaegert)
+- [#6792](https://github.com/rollup/rollup/pull/6792): Document sharing assets across output formats (@Alind1007)
+- [#6793](https://github.com/rollup/rollup/pull/6793): Explain browser entry resolution in the missing shims guide (@Alind1007)
+
 ## 5.1.0
 
 _2026-12-19_

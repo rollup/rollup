@@ -72,6 +72,7 @@ export default async function transform(
 		let map: SourceMapInput | undefined;
 		if (typeof result === 'string') {
 			code = result;
+			ast = undefined;
 		} else if (result && typeof result === 'object') {
 			module.updateOptions(result);
 			if (result.code == null) {
