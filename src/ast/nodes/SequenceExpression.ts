@@ -124,6 +124,7 @@ export default class SequenceExpression extends NodeBase {
 				const parentType = renderedParentType || this.parent.type;
 				node.render(code, options, {
 					isCalleeOfRenderedParent: isCalleeOfRenderedParent && node === lastNode,
+					preventASI,
 					renderedParentType: parentType,
 					renderedSurroundingElement: parentType
 				});
