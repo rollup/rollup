@@ -1034,7 +1034,9 @@ export default class Chunk {
 				hoisted,
 				local,
 				needsLiveBinding:
-					(variable.isReassigned && this.exportNamesByVariable.get(variable)!.length > 1) ||
+					(variable.isReassigned &&
+						// Function and class declarations cannot be rendered as exports members
+						(variable.isId || this.exportNamesByVariable.get(variable)!.length > 1)) ||
 					// Pattern bindings are plain locals; a trailing assignment
 					// would lose later reassignments.
 					(variable.isTargetOfAssignment && cannotBeRenderedAsExportsMember(variable))
