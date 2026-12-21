@@ -141,7 +141,9 @@ export default class UnaryExpression extends NodeBase {
 
 	render(code: MagicString, options: RenderOptions) {
 		if (typeof this.renderedLiteralValue === 'symbol') {
-			super.render(code, options);
+			this.argument.render(code, options, {
+				isCalleeOfRenderedParent: this.operator === 'delete' || this.operator === 'typeof'
+			});
 		} else {
 			let value = this.renderedLiteralValue;
 			if (!CHARACTERS_THAT_DO_NOT_REQUIRE_SPACE.test(code.original[this.start - 1])) {
