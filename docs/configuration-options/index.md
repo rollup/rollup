@@ -586,7 +586,9 @@ export default (async () => ({
 |    Type: | `RollupCache \| boolean` |
 | Default: | `true`                   |
 
-The `cache` property of a previous bundle. Use it to speed up subsequent builds in watch mode — Rollup will only reanalyse the modules that have changed. Setting this option explicitly to `false` will prevent generating the `cache` property on the bundle and also deactivate caching for plugins.
+Pass the `cache` property of a previous bundle to [`rollup.rollup`](../javascript-api/index.md#rollup-rollup) to reuse unchanged modules. Set `cache` to `false` to disable plugin caching and omit the `cache` property from the returned bundle.
+
+[`rollup.watch`](../javascript-api/index.md#rollup-watch) and the CLI's `--watch` mode manage their own cache across rebuilds. They ignore the `cache` option, including `false`. If a plugin’s `transform` hook reads additional files, call [`this.addWatchFile`](../plugin-development/index.md#this-addwatchfile) for each file so Rollup reruns the transform when the file changes.
 
 ```js twoslash
 const rollup = require('rollup');
@@ -597,7 +599,7 @@ let cache;
 
 async function buildWithCache() {
 	const bundle = await rollup.rollup({
-		cache // is ignored if falsy
+		cache // undefined on the first build
 		// ... other input options
 	});
 	cache = bundle.cache; // store the cache object of the previous build
