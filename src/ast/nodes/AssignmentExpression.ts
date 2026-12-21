@@ -132,6 +132,7 @@ export default class AssignmentExpression extends NodeBase {
 				removeLineBreaks(code, inclusionStart, right.start);
 			}
 			right.render(code, options, {
+				preventASI,
 				renderedParentType: renderedParentType || parent.type,
 				renderedSurroundingElement: renderedSurroundingElement || parent.type
 			});
