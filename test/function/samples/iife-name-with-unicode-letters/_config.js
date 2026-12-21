@@ -1,4 +1,4 @@
-const assert = require('node:assert/strict');
+const assert = require('node:assert');
 
 module.exports = defineTest({
 	description: 'allows non-ASCII letters in the name of an iife bundle',
@@ -7,10 +7,12 @@ module.exports = defineTest({
 		plugins: [
 			{
 				name: 'test',
-				generateBundle(options, bundle) {
-					assert.ok(bundle['main.js'].code.startsWith('var ünï = (function (exports) {'));
-				}
+				// Expose the variable declared by the iife bundle to the test
+				renderChunk: code => `${code}\nmodule.exports = ünï;`
 			}
 		]
+	},
+	exports(exports) {
+		assert.deepStrictEqual({ ...exports }, { value: 42 });
 	}
 });
