@@ -43,7 +43,7 @@ export default class ExternalChunk {
 				? paths(rawId, {
 						attributes: this.moduleInfo.attributes
 					})
-				: paths[rawId]) ||
+				: Object.hasOwn(paths, rawId) && paths[rawId]) ||
 			(this.renormalizeRenderPath ? normalize(relative(this.inputBase, rawId)) : rawId));
 	}
 
