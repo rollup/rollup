@@ -26,21 +26,9 @@ export default async function runRollup(command: Record<string, any>): Promise<v
 	if (inputSource && inputSource.length > 0) {
 		if (inputSource.some((input: string) => input.includes('='))) {
 			command.input = {};
-			const valuesByUsedName = new Map<string, string>();
-			for (const input of inputSource) {
-				const equalsIndex = input.indexOf('=');
-				if (equalsIndex > 0) {
-					valuesByUsedName.set(input.slice(0, equalsIndex), input.slice(equalsIndex + 1));
-				}
-			}
-			for (const input of inputSource) {
-				const equalsIndex = input.indexOf('=');
-				const value = input.slice(Math.max(0, equalsIndex + 1));
-				const key =
-					input.slice(0, Math.max(0, equalsIndex)) ||
-					getUniqueAliasName(input, value, valuesByUsedName);
-
-				command.input[key] = value;
+			const keys = getInputKeys(inputSource);
+			for (const [index, input] of inputSource.entries()) {
+				command.input[keys[index]] = input.slice(Math.max(0, input.indexOf('=') + 1));
 			}
 		} else {
 			command.input = inputSource;
@@ -80,22 +68,50 @@ export default async function runRollup(command: Record<string, any>): Promise<v
 	}
 }
 
-function getUniqueAliasName(
-	input: string,
-	value: string,
-	valuesByUsedName: Map<string, string>
-): string {
-	const aliasName = getAliasName(input);
-	let uniqueName = aliasName;
-	for (
-		let index = 2;
-		valuesByUsedName.has(uniqueName) && valuesByUsedName.get(uniqueName) !== value;
-		index++
-	) {
-		uniqueName = aliasName + index;
+// Explicit names are kept. Unnamed inputs then claim the alias of their file
+// name in input order, and only inputs that lose that claim get a numeric
+// suffix, so a generated suffix never takes the name of another input's file.
+function getInputKeys(inputSource: string[]): string[] {
+	const valuesByUsedName = new Map<string, string>();
+	const keys: string[] = [];
+	for (const input of inputSource) {
+		const equalsIndex = input.indexOf('=');
+		if (equalsIndex > 0) {
+			valuesByUsedName.set(input.slice(0, equalsIndex), input.slice(equalsIndex + 1));
+		}
 	}
-	valuesByUsedName.set(uniqueName, value);
-	return uniqueName;
+	const collidingInputs: number[] = [];
+	for (const [index, input] of inputSource.entries()) {
+		const equalsIndex = input.indexOf('=');
+		if (equalsIndex > 0) {
+			keys[index] = input.slice(0, equalsIndex);
+			continue;
+		}
+		const value = input.slice(Math.max(0, equalsIndex + 1));
+		const aliasName = getAliasName(input);
+		if (!valuesByUsedName.has(aliasName) || valuesByUsedName.get(aliasName) === value) {
+			valuesByUsedName.set(aliasName, value);
+			keys[index] = aliasName;
+		} else {
+			collidingInputs.push(index);
+		}
+	}
+	for (const index of collidingInputs) {
+		const input = inputSource[index];
+		const value = input.slice(Math.max(0, input.indexOf('=') + 1));
+		const aliasName = getAliasName(input);
+		let uniqueName = aliasName;
+		for (
+			let suffix = 2;
+			valuesByUsedName.has(uniqueName) && valuesByUsedName.get(uniqueName) !== value;
+			suffix++
+		) {
+			uniqueName = aliasName + suffix;
+		}
+		valuesByUsedName.set(uniqueName, value);
+		keys[index] = uniqueName;
+	}
+	return keys;
 }
 
 function extractWatchLogFileEvents(command: Record<string, any>): boolean {
