@@ -1,7 +1,6 @@
 import RESERVED_NAMES from './RESERVED_NAMES';
 
 const illegalCharacters = /[^\w$]/g;
-const illegalCharacter = /[^\w$]/;
 
 const startsWithDigit = (value: string): boolean => /\d/.test(value[0]);
 
@@ -12,7 +11,7 @@ export function isLegal(value: string): boolean {
 	if (needsEscape(value)) {
 		return false;
 	}
-	return !illegalCharacter.test(value);
+	return VALID_IDENTIFIER_REGEXP.test(value);
 }
 
 export function makeLegal(value: string): string {
