@@ -99,6 +99,14 @@ If you _do_ want to include the module in your bundle, you need to tell Rollup h
 
 Some modules, like `events` or `util`, are built in to Node.js. If you want to include those (for example, so that your bundle runs in the browser), you may need to include [rollup-plugin-polyfill-node](https://github.com/FredKSchott/rollup-plugin-polyfill-node).
 
+## Warning: "Missing shims for Node.js built-ins"
+
+For AMD, IIFE, and UMD output, Rollup warns when a Node.js built-in remains external. If you are targeting browsers, check whether the dependency provides a browser entry. For example, a package could import `node:path` in its Node.js entry but not in its browser entry.
+
+If the package declares a browser entry in `package.json`, try `nodeResolve({ browser: true })` with `@rollup/plugin-node-resolve` before adding a polyfill. This selects the browser entry but does not supply Node.js APIs by itself.
+
+If the selected code still imports a Node.js built-in, use a browser-compatible dependency or a polyfill for that API, if one is available.
+
 ## Error: JavaScript heap out of memory
 
 As Rollup needs to keep all module information in memory simultaneously to be able to analyze relevant side effects for tree-shaking, it is possible that bundling large projects reaches Node's memory limit. If this happens, it can help to increase this limit by running Rollup via
