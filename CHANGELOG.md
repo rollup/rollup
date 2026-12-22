@@ -1,5 +1,35 @@
 # rollup changelog
 
+## 5.2.1
+
+_2026-12-22_
+
+### Bug Fixes
+
+- Keep unnamed CLI inputs whose alias collides with another input (#6789)
+- Prevent line breaks in block comments from changing tree-shaken expressions (#6796)
+- Ensure entry chunks are presented in a deterministic order (#6799)
+- Avoid invalid syntax in certain edge cases around delete and typeof operands (#6800)
+- Do not bind this when a simplified callee is an optional chain (#6801)
+- Resolve a shadowing issue with SystemJS (#6802)
+- Keep exports of reassigned function and class declarations live (#6803)
+- Fully include object properties accessed via destructuring (#6809)
+
+### Pull Requests
+
+- [#6785](https://github.com/rollup/rollup/pull/6785): Preserve binary operator errors on BigInt literal bindings (@Twiink, @xixi-box, @Alind1007, @kjhq)
+- [#6789](https://github.com/rollup/rollup/pull/6789): Keep unnamed CLI inputs whose alias collides with another input (@josunghoon53)
+- [#6796](https://github.com/rollup/rollup/pull/6796): Prevent line breaks in block comments from changing tree-shaken expressions (@rf-liu, @lukastaegert)
+- [#6797](https://github.com/rollup/rollup/pull/6797): docs: explain the virtual module plugin example (@alphan3231, @lukastaegert)
+- [#6798](https://github.com/rollup/rollup/pull/6798): Explain JSON parse errors from transitive imports (@Alind1007)
+- [#6799](https://github.com/rollup/rollup/pull/6799): Return entry chunks in input order (@Alind1007)
+- [#6800](https://github.com/rollup/rollup/pull/6800): Keep the meaning of simplified delete and typeof operands (@sohan-bhat)
+- [#6801](https://github.com/rollup/rollup/pull/6801): Do not bind this when a simplified callee is an optional chain (@sohan-bhat)
+- [#6802](https://github.com/rollup/rollup/pull/6802): Do not shadow SystemJS exports named v (@sohan-bhat)
+- [#6803](https://github.com/rollup/rollup/pull/6803): Keep exports of reassigned function and class declarations live (@sohan-bhat)
+- [#6804](https://github.com/rollup/rollup/pull/6804): Show how to investigate and report a slow build (@Alind1007)
+- [#6809](https://github.com/rollup/rollup/pull/6809): Fully include object properties accessed via destructuring (@kjhq, @lukastaegert)
+
 ## 5.2.0
 
 _2026-12-21_
