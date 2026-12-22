@@ -184,7 +184,8 @@ async function transformChunk(
 		sourcemapPathTransform,
 		sourcemapIgnoreList
 	} = options;
-	if (!compact && code[code.length - 1] !== '\n') code += '\n';
+	const hasSourcemapComment = sourcemap && (sourcemap !== 'hidden' || options.sourcemapDebugIds);
+	if ((!compact || (code && hasSourcemapComment)) && !code.endsWith('\n')) code += '\n';
 
 	if (sourcemap) {
 		timeStart('sourcemaps', 3);

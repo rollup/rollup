@@ -28,6 +28,24 @@ describe('in-memory sourcemaps', () => {
 		assert.equal(loc.column, 13);
 	});
 
+	it('puts sourcemap comments on their own line in compact output', async () => {
+		const code = 'console.log(42);';
+		const bundle = await rollup.rollup({ input: 'main', plugins: [loader({ main: code })] });
+		try {
+			const generateCode = async (sourcemap, sourcemapDebugIds = false) => {
+				const { output } = await bundle.generate({ compact: true, sourcemap, sourcemapDebugIds });
+				return output[0].code;
+			};
+			assert.equal(await generateCode(true), `${code}\n//# sourceMappingURL=main.js.map\n`);
+			assert.ok((await generateCode('inline')).startsWith(`${code}\n//# sourceMappingURL=data:`));
+			assert.ok((await generateCode('hidden', true)).startsWith(`${code}\n//# debugId=`));
+			assert.equal(await generateCode('hidden'), code);
+			assert.equal(await generateCode(false), code);
+		} finally {
+			await bundle.close();
+		}
+	});
+
 	it('makes sources and file relative to sourcemapFile when output.file is not set', async () => {
 		const bundle = await rollup.rollup({
 			input: 'main',
