@@ -1,4 +1,6 @@
 import type MagicString from 'magic-string';
+import { BLANK } from '../../utils/blank';
+import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
@@ -50,6 +52,14 @@ export default class ChainExpression extends NodeBase implements DeoptimizableEn
 
 	removeAnnotations(code: MagicString) {
 		this.expression.removeAnnotations(code);
+	}
+
+	render(
+		code: MagicString,
+		options: RenderOptions,
+		{ isCalleeOfRenderedParent, renderedParentType }: NodeRenderOptions = BLANK
+	): void {
+		this.expression.render(code, options, { isCalleeOfRenderedParent, renderedParentType });
 	}
 }
 
