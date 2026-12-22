@@ -48,6 +48,13 @@ Because static analysis in a dynamic language like JavaScript is hard, there wil
 
 Rollup's static analysis will improve over time, but it will never be perfect in all cases – that's just JavaScript.
 
+## Rollup asks for `@rollup/plugin-json` but my code does not import JSON
+
+Check the file path and line number in the error. A dependency can load JSON even if your entry point only imports JavaScript. For example, if you import a CommonJS package that calls `require('./settings.json')`, Rollup may report a parse error in `node_modules/your-package/settings.json` while processing the package's JavaScript file.
+
+- To bundle the JSON, [install and configure `@rollup/plugin-json`](../tutorial/index.md#using-plugins). If you already use it, check that its `include` and `exclude` patterns allow the file shown in the error.
+- If the dependency will be installed at runtime, you can instead mark the package as [`external`](../configuration-options/index.md#external), for example `external: ['your-package']`. Rollup then leaves the package import in the output and does not follow it to the JSON file.
+
 ## Error: "[name] is not exported by [module]"
 
 Occasionally you will see an error message like this:
