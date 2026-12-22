@@ -56,5 +56,6 @@ body:
     id: actual_behaviour
     attributes:
       label: Actual Behaviour
+      description: For a [slow build](https://rollupjs.org/configuration-options/#investigating-a-slow-build), include the versions you compared and the `--perf` output for each.
     validations:
       required: true
