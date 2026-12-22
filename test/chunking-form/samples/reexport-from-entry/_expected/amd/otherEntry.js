@@ -1,12 +1,8 @@
-define(['exports'], (function (exports) { 'use strict';
+define(['exports', './generated-main'], (function (exports, otherEntry) { 'use strict';
 
-	let a = {};
-	let b = {};
 
-	let c = {};
 
-	exports.a = a;
-	exports.b = b;
-	exports.c = c;
+	exports.b = otherEntry.b;
+	exports.c = otherEntry.c;
 
 }));
