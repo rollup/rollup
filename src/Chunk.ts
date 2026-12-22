@@ -180,7 +180,9 @@ function getGlobalName(
 ): string | undefined {
 	const { attributes, rawId } = chunk.moduleInfo;
 	const globalName =
-		typeof globals === 'function' ? globals(rawId, { attributes }) : globals[rawId];
+		typeof globals === 'function'
+			? globals(rawId, { attributes })
+			: Object.hasOwn(globals, rawId) && globals[rawId];
 	if (globalName) {
 		if (hasExports && typeof globals === 'object') {
 			warnIfAmbiguousGlobalName(rawId, globalName, boundVariantsByRawId, log);
@@ -460,6 +462,16 @@ export default class Chunk {
 			this.dynamicEntryModules.map(({ namespace }) => namespace)
 		);
 
+		for (const module of entryModules) {
+			if (module.preserveSignature) {
+				for (const exportedVariable of module.getExportNamesByVariable().keys()) {
+					// We need to expose all entry exports from this chunk
+					if (this.chunkByModule.get(exportedVariable.module as Module) === this) {
+						exposedVariables.add(exportedVariable);
+					}
+				}
+			}
+		}
 		for (const module of entryModules) {
 			if (module.preserveSignature === 'allow-extension') {
 				const canPreserveExports = this.canPreserveModuleExports(module);
@@ -1032,7 +1044,9 @@ export default class Chunk {
 				hoisted,
 				local,
 				needsLiveBinding:
-					(variable.isReassigned && this.exportNamesByVariable.get(variable)!.length > 1) ||
+					(variable.isReassigned &&
+						// Function and class declarations cannot be rendered as exports members
+						(variable.isId || this.exportNamesByVariable.get(variable)!.length > 1)) ||
 					// Pattern bindings are plain locals; a trailing assignment
 					// would lose later reassignments.
 					(variable.isTargetOfAssignment && cannotBeRenderedAsExportsMember(variable))

@@ -63,3 +63,40 @@ function test7() {
 		'expected';
 }
 assert.strictEqual(test7(), 'expected');
+
+function returnWithBlockComment() {
+	return true && /* first line
+		second line */ 42;
+}
+assert.strictEqual(returnWithBlockComment(), 42);
+
+function* yieldWithBlockComment() {
+	yield false || /* avoid joining *
+/ inside the comment */ 42;
+}
+assert.strictEqual(yieldWithBlockComment().next().value, 42);
+
+function throwWithBlockComment() {
+	throw true ? /* first line
+		second line */ new Error('expected') : null;
+}
+assert.throws(throwWithBlockComment, /expected/);
+
+function nestedAssignment() {
+	let unused;
+	return unused = true && /* first line
+		second line */ 42;
+}
+assert.strictEqual(nestedAssignment(), 42);
+
+function nestedSequence() {
+	return 0, true && /* first line
+		second line */ 42;
+}
+assert.strictEqual(nestedSequence(), 42);
+
+function conditionalTest(value) {
+	return true && /* first line
+		second line */ value ? 42 : 0;
+}
+assert.strictEqual(conditionalTest(true), 42);

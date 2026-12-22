@@ -586,7 +586,9 @@ export default (async () => ({
 |    Type: | `RollupCache \| boolean` |
 | Default: | `true`                   |
 
-The `cache` property of a previous bundle. Use it to speed up subsequent builds in watch mode — Rollup will only reanalyse the modules that have changed. Setting this option explicitly to `false` will prevent generating the `cache` property on the bundle and also deactivate caching for plugins.
+Pass the `cache` property of a previous bundle to [`rollup.rollup`](../javascript-api/index.md#rollup-rollup) to reuse unchanged modules. Set `cache` to `false` to disable plugin caching and omit the `cache` property from the returned bundle.
+
+[`rollup.watch`](../javascript-api/index.md#rollup-watch) and the CLI's `--watch` mode manage their own cache across rebuilds. They ignore the `cache` option, including `false`. If a plugin’s `transform` hook reads additional files, call [`this.addWatchFile`](../plugin-development/index.md#this-addwatchfile) for each file so Rollup reruns the transform when the file changes.
 
 ```js twoslash
 const rollup = require('rollup');
@@ -597,7 +599,7 @@ let cache;
 
 async function buildWithCache() {
 	const bundle = await rollup.rollup({
-		cache // is ignored if falsy
+		cache // undefined on the first build
 		// ... other input options
 	});
 	cache = bundle.cache; // store the cache object of the previous build
@@ -907,6 +909,32 @@ The pattern to use for naming custom emitted assets to include in the build outp
 - `[name]`: The file name of the asset excluding any extension. If several names were emitted for the same source, `[name]`, `[ext]` and `[extname]` are based on the shortest name emitted so far, ties broken alphabetically.
 
 Forward slashes `/` can be used to place files in sub-directories. When using a function, `PreRenderedAsset` is a reduced version of the `OutputAsset` type in [`generateBundle`](../plugin-development/index.md#generatebundle) without the `fileName`. See also [`output.chunkFileNames`](#output-chunkfilenames), [`output.entryFileNames`](#output-entryfilenames).
+
+To keep shared assets in one directory across ES and CommonJS builds, use the same [`output.dir`](#output-dir) for both outputs, and put their JavaScript modules in separate subdirectories.
+
+```js twoslash
+// rollup.config.js
+const sharedOutput = {
+	dir: 'dist',
+	preserveModules: true,
+	assetFileNames: 'assets/[name]-[hash][extname]'
+};
+
+// ---cut-start---
+/** @type {import('rollup').RollupOptions} */
+// ---cut-end---
+export default {
+	input: 'src/index.js',
+	output: [
+		{ ...sharedOutput, format: 'es', entryFileNames: 'es/[name].mjs' },
+		{ ...sharedOutput, format: 'cjs', entryFileNames: 'cjs/[name].cjs' }
+	]
+};
+```
+
+With [`output.preserveModules`](#output-preservemodules), `entryFileNames` names every emitted JavaScript module. If you turn it off and generate additional chunks, set `chunkFileNames` to use the same format-specific directories and extensions.
+
+If both outputs emit an asset with the same name and contents, its filename is the same in `dist/assets`. The content hash keeps asset variants with different contents apart. This only applies when an emitted asset uses the naming pattern rather than an explicit `fileName`.
 
 ### output.banner/output.footer
 
@@ -2580,6 +2608,8 @@ Set to `false` to disable all chunk name sanitizations (removal of `\0`, `?` and
 
 Alternatively set to a function to allow custom chunk name sanitization.
 
+Plugins that receive the normalized output options in hooks such as `renderStart` can check whether the default implementation is active via `outputOptions.sanitizeFileName.isDefaultImplementation === true`. For custom functions and when this option is set to `false`, the property is `undefined`.
+
 ### output.strict
 
 |          |                          |
@@ -3100,6 +3130,20 @@ Note that plugin hook timings only include the synchronous time spent in a hook 
 ```
 
 For each key, the first number represents the elapsed time while the second represents the change in memory consumption, and the third represents the total memory consumption after this step. The order of these steps is the order used by `Object.keys`. Top level keys start with `#` and contain the timings of nested steps, i.e. in the example above, the 698ms of the `# BUILD` step include the 538ms of the `## parse modules` step.
+
+### Investigating a slow build
+
+Run `rollup -c --perf` on both the fast and slow versions of your project. Compare the same build step across runs. If a plugin hook stands out, try disabling that plugin or narrowing the files it processes. A short hook time does not rule out a plugin that waits for I/O.
+
+To see where Node.js spends CPU time, run the locally installed Rollup CLI with the [Node.js CPU profiler](https://nodejs.org/api/cli.html#--cpu-prof):
+
+```shell
+node --cpu-prof ./node_modules/rollup/dist/bin/rollup -c --perf
+```
+
+Load the resulting `.cpuprofile` file from the current directory in the Performance panel of Chrome DevTools. Use the **Bottom-up** view to find functions with high self time and expand them to see their callers. If most of the time is idle, try timing asynchronous work in the suspected plugin.
+
+Reduce the build to the smallest example that still shows the slowdown. Report it to the affected plugin or to Rollup with the reproduction, the versions you compared and the corresponding `--perf` output.
 
 ## watch
 

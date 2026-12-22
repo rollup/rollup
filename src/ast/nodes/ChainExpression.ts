@@ -57,9 +57,17 @@ export default class ChainExpression extends NodeBase implements DeoptimizableEn
 	render(
 		code: MagicString,
 		options: RenderOptions,
-		{ renderedSurroundingElement }: NodeRenderOptions = BLANK
+		{
+			isCalleeOfRenderedParent,
+			renderedParentType,
+			renderedSurroundingElement
+		}: NodeRenderOptions = BLANK
 	): void {
-		this.expression.render(code, options, { renderedSurroundingElement });
+		this.expression.render(code, options, {
+			isCalleeOfRenderedParent,
+			renderedParentType,
+			renderedSurroundingElement
+		});
 	}
 }
 

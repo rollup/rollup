@@ -48,6 +48,13 @@ Because static analysis in a dynamic language like JavaScript is hard, there wil
 
 Rollup's static analysis will improve over time, but it will never be perfect in all cases – that's just JavaScript.
 
+## Rollup asks for `@rollup/plugin-json` but my code does not import JSON
+
+Check the file path and line number in the error. A dependency can load JSON even if your entry point only imports JavaScript. For example, if you import a CommonJS package that calls `require('./settings.json')`, Rollup may report a parse error in `node_modules/your-package/settings.json` while processing the package's JavaScript file.
+
+- To bundle the JSON, [install and configure `@rollup/plugin-json`](../tutorial/index.md#using-plugins). If you already use it, check that its `include` and `exclude` patterns allow the file shown in the error.
+- If the dependency will be installed at runtime, you can instead mark the package as [`external`](../configuration-options/index.md#external), for example `external: ['your-package']`. Rollup then leaves the package import in the output and does not follow it to the JSON file.
+
 ## Error: "[name] is not exported by [module]"
 
 Occasionally you will see an error message like this:
@@ -98,6 +105,14 @@ export default {
 If you _do_ want to include the module in your bundle, you need to tell Rollup how to find it. In most cases, this is a question of using [@rollup/plugin-node-resolve](https://github.com/rollup/plugins/tree/master/packages/node-resolve).
 
 Some modules, like `events` or `util`, are built in to Node.js. If you want to include those (for example, so that your bundle runs in the browser), you may need to include [rollup-plugin-polyfill-node](https://github.com/FredKSchott/rollup-plugin-polyfill-node).
+
+## Warning: "Missing shims for Node.js built-ins"
+
+For AMD, IIFE, and UMD output, Rollup warns when a Node.js built-in remains external. If you are targeting browsers, check whether the dependency provides a browser entry. For example, a package could import `node:path` in its Node.js entry but not in its browser entry.
+
+If the package declares a browser entry in `package.json`, try `nodeResolve({ browser: true })` with `@rollup/plugin-node-resolve` before adding a polyfill. This selects the browser entry but does not supply Node.js APIs by itself.
+
+If the selected code still imports a Node.js built-in, use a browser-compatible dependency or a polyfill for that API, if one is available.
 
 ## Error: JavaScript heap out of memory
 

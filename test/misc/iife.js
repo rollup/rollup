@@ -63,7 +63,7 @@ function runTestsWithCode(code, outputOptions, expectedExports) {
 	});
 }
 
-for (const name of ['bundle', '@my.@nested/value.bundle'])
+for (const name of ['bundle', '@my.@nested/value.bundle', 'ünï', 'π', '변수', 'cafe\u0301', '𠮷'])
 	for (const compact of [false, true])
 		describe(`The IIFE wrapper with name="${name}", compact=${compact}`, () => {
 			const outputOptions = { compact, name };
@@ -122,6 +122,20 @@ describe('The IIFE wrapper with an illegal name', () => {
 						'Given name "my=name" is not a legal JS identifier. If you need this, you can try "output.extend: true".',
 					url: 'https://rollupjs.org/configuration-options/#output-extend'
 				})
+			));
+
+	for (const name of ['1a', 'a-b', 'a b', '\u0301a', 'class', 'arguments', 'ü-ï', '²'])
+		it(`fails for the name "${name}"`, () =>
+			getIifeCode('export const x = 42;', { name }).then(
+				() => {
+					throw new Error('Expected an error to be thrown.');
+				},
+				error =>
+					compareError(error, {
+						code: 'ILLEGAL_IDENTIFIER_AS_NAME',
+						message: `Given name "${name}" is not a legal JS identifier. If you need this, you can try "output.extend: true".`,
+						url: 'https://rollupjs.org/configuration-options/#output-extend'
+					})
 			));
 
 	it('does not fail for illegal characters if the extend option is used', () =>
