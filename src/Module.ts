@@ -266,7 +266,7 @@ export default class Module {
 	readonly includedImports = new Set<Variable>();
 	readonly info: ModuleInfo;
 	isExecuted = false;
-	entryIndicesByName?: Map<string | undefined, number>;
+	inputIndexByEntryName?: Map<string | null, number>;
 	declare magicString: MagicString;
 	declare namespace: NamespaceVariable;
 	needsExportShim = false;
@@ -448,7 +448,7 @@ export default class Module {
 	}
 
 	get isUserDefinedEntryPoint(): boolean {
-		return this.entryIndicesByName !== undefined;
+		return this.inputIndexByEntryName !== undefined;
 	}
 
 	basename(): string {

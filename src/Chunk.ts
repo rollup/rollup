@@ -887,14 +887,14 @@ export default class Chunk {
 	}
 
 	private assignFacadeName(
-		{ fileName, name }: FacadeName,
+		{ fileName, name = null }: FacadeName,
 		facadedModule: Module,
 		preservePath?: boolean
 	): void {
 		if (fileName) {
 			this.fileName = fileName;
 		} else {
-			this.inputIndex = facadedModule.entryIndicesByName?.get(name);
+			this.inputIndex = facadedModule.inputIndexByEntryName?.get(name);
 			this.name = this.outputOptions.sanitizeFileName(
 				name ||
 					(preservePath

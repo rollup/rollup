@@ -164,8 +164,8 @@ export class ModuleLoader {
 				let shouldReorder = false;
 				for (const [index, entryModule] of entryModules.entries()) {
 					if (isUserDefined) {
-						const indices = (entryModule.entryIndicesByName ??= new Map());
-						const name = unresolvedEntryModules[index].name ?? undefined;
+						const indices = (entryModule.inputIndexByEntryName ??= new Map());
+						const { name } = unresolvedEntryModules[index];
 						if (!indices.has(name)) {
 							indices.set(name, index);
 						}
