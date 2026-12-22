@@ -20,7 +20,7 @@ import {
 	UNKNOWN_PATH
 } from '../../utils/PathTracker';
 import type Variable from '../../variables/Variable';
-import type * as NodeType from '../NodeType';
+import * as NodeType from '../NodeType';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
 import type { InclusionOptions, LiteralValueOrUnknown } from './Expression';
 import { ExpressionEntity } from './Expression';
@@ -308,6 +308,17 @@ export class NodeBase extends ExpressionEntity implements ExpressionNode {
 
 	shouldBeIncluded(context: InclusionContext): boolean {
 		return this.included || (!context.brokenFlow && this.hasEffects(createHasEffectsContext()));
+	}
+
+	isInSingleStatementPosition(): boolean {
+		const { type } = this.parent!;
+		return !(
+			type === NodeType.Program ||
+			type === NodeType.BlockStatement ||
+			type === NodeType.StaticBlock ||
+			type === NodeType.SwitchCase ||
+			type === NodeType.ExportNamedDeclaration
+		);
 	}
 
 	/**
