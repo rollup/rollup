@@ -16,15 +16,18 @@ import {
 } from '../utils/PathTracker';
 import { getRenderedLiteralValue } from '../utils/renderLiteralValue';
 import ExternalVariable from '../variables/ExternalVariable';
+import LocalVariable from '../variables/LocalVariable';
 import NamespaceVariable from '../variables/NamespaceVariable';
 import SyntheticNamedExportVariable from '../variables/SyntheticNamedExportVariable';
 import ExpressionStatement from './ExpressionStatement';
+import Identifier from './Identifier';
 import Literal, { type LiteralValue } from './Literal';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import {
 	type InclusionOptions,
 	type LiteralValueOrUnknown,
+	UnknownBigIntValue,
 	UnknownValue
 } from './shared/Expression';
 import { doNotDeoptimize, type IncludeChildren, NodeBase } from './shared/Node';
@@ -150,24 +153,42 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 		) {
 			return true;
 		}
-		return this.throwsOnBigIntLiterals() || super.hasEffects(context);
+		return this.throwsOnBigIntOperands() || super.hasEffects(context);
 	}
 
-	private throwsOnBigIntLiterals(): boolean {
+	private throwsOnBigIntOperands(): boolean {
 		const { left, operator, right } = this;
-		if (!(left instanceof Literal && right instanceof Literal && numericOperators[operator])) {
+		if (!numericOperators[operator]) return false;
+
+		const leftLiteral = getOperandLiteral(left);
+		const rightLiteral = getOperandLiteral(right);
+		if (
+			!leftLiteral ||
+			!rightLiteral ||
+			(typeof leftLiteral.value !== 'bigint' && typeof rightLiteral.value !== 'bigint')
+		) {
 			return false;
 		}
-		const leftIsBigInt = typeof left.value === 'bigint';
-		const rightIsBigInt = typeof right.value === 'bigint';
+
+		const leftValue =
+			left === leftLiteral
+				? leftLiteral.value
+				: left.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this);
+		const rightValue =
+			right === rightLiteral
+				? rightLiteral.value
+				: right.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this);
+		const leftIsBigInt = typeof leftValue === 'bigint' || leftValue === UnknownBigIntValue;
+		const rightIsBigInt = typeof rightValue === 'bigint' || rightValue === UnknownBigIntValue;
 		if (leftIsBigInt === rightIsBigInt) {
 			// BigInts have no unsigned right shift and reject a zero divisor
 			return (
 				leftIsBigInt &&
-				(operator === '>>>' || ((operator === '/' || operator === '%') && right.value === 0n))
+				(operator === '>>>' || ((operator === '/' || operator === '%') && rightValue === 0n))
 			);
 		}
-		const otherValue = leftIsBigInt ? right.value : left.value;
+		const otherValue = leftIsBigInt ? rightValue : leftValue;
+		if (typeof otherValue === 'symbol') return false;
 		const isConcatenation =
 			operator === '+' && (typeof otherValue === 'string' || otherValue instanceof RegExp);
 		return !isConcatenation;
@@ -216,6 +237,16 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 			this.right.render(code, options);
 		}
 	}
+}
+
+function getOperandLiteral(operand: nodes.Expression): Literal | null {
+	if (operand instanceof Literal) return operand;
+	// Only look through literal initializers to avoid re-evaluating expression trees.
+	if (operand instanceof Identifier && operand.variable instanceof LocalVariable) {
+		const { init } = operand.variable;
+		if (init instanceof Literal) return init;
+	}
+	return null;
 }
 
 BinaryExpression.prototype.applyDeoptimizations = doNotDeoptimize;
