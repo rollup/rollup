@@ -13,8 +13,9 @@ import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
 import { EMPTY_PATH, SHARED_RECURSION_TRACKER, UNKNOWN_PATH } from '../utils/PathTracker';
 import { tryCastLiteralValueToBoolean } from '../utils/tryCastLiteralValueToBoolean';
+import type ForStatement from './ForStatement';
 import type * as nodes from './node-unions';
-import type * as NodeType from './NodeType';
+import * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
 import {
@@ -24,7 +25,7 @@ import {
 	UnknownValue
 } from './shared/Expression';
 import { MultiExpression } from './shared/MultiExpression';
-import type { IncludeChildren } from './shared/Node';
+import type { IncludeChildren, Node } from './shared/Node';
 import { doNotDeoptimize, NodeBase, onlyIncludeSelfNoDeoptimize } from './shared/Node';
 
 export default class ConditionalExpression extends NodeBase implements DeoptimizableEntity {
@@ -246,6 +247,10 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 			if (this.consequent.included) {
 				code.remove(colonPos, this.end);
 			}
+			if (isInForInitializer(this) && expressionNeedsInParenthesesInForInitializer(usedBranch!)) {
+				code.appendRight(usedBranch!.start, '(');
+				code.prependLeft(usedBranch!.end, ')');
+			}
 			this.test.removeAnnotations(code);
 			usedBranch!.render(code, options, {
 				isCalleeOfRenderedParent,
@@ -272,3 +277,51 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 
 ConditionalExpression.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
 ConditionalExpression.prototype.applyDeoptimizations = doNotDeoptimize;
+
+function isInForInitializer(node: Node): boolean {
+	let child = node;
+	let parent = node.parent;
+	while (parent) {
+		if (parent.type === NodeType.ForStatement) {
+			return (parent as ForStatement).init === child;
+		}
+		if (
+			parent.type === NodeType.AssignmentExpression ||
+			parent.type === NodeType.BinaryExpression ||
+			parent.type === NodeType.ChainExpression ||
+			parent.type === NodeType.ConditionalExpression ||
+			parent.type === NodeType.LogicalExpression ||
+			parent.type === NodeType.SequenceExpression ||
+			parent.type === NodeType.VariableDeclaration ||
+			parent.type === NodeType.VariableDeclarator
+		) {
+			child = parent;
+			parent = parent.parent;
+		} else {
+			return false;
+		}
+	}
+	return false;
+}
+
+function expressionNeedsInParenthesesInForInitializer(expression: nodes.Expression): boolean {
+	switch (expression.type) {
+		case NodeType.AssignmentExpression:
+			return expressionNeedsInParenthesesInForInitializer(expression.right);
+		case NodeType.BinaryExpression:
+			return (
+				expression.operator === 'in' ||
+				expressionNeedsInParenthesesInForInitializer(expression.left) ||
+				expressionNeedsInParenthesesInForInitializer(expression.right)
+			);
+		case NodeType.LogicalExpression:
+			return (
+				expressionNeedsInParenthesesInForInitializer(expression.left) ||
+				expressionNeedsInParenthesesInForInitializer(expression.right)
+			);
+		case NodeType.SequenceExpression:
+			return expression.expressions.some(expressionNeedsInParenthesesInForInitializer);
+		default:
+			return false;
+	}
+}
