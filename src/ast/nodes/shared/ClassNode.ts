@@ -20,6 +20,7 @@ import type Literal from '../Literal';
 import MethodDefinition from '../MethodDefinition';
 import type * as nodes from '../node-unions';
 import * as NodeType from '../NodeType';
+import PrivateIdentifier from '../PrivateIdentifier';
 import PropertyDefinition from '../PropertyDefinition';
 import { type ExpressionEntity, type LiteralValueOrUnknown } from './Expression';
 import type { ExpressionNode } from './Node';
@@ -144,6 +145,12 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 			) {
 				// Calls to methods are not tracked, ensure that the return value is deoptimized
 				definition.deoptimizePath(UNKNOWN_PATH);
+			} else if (
+				definition.type !== NodeType.StaticBlock &&
+				definition.key instanceof PrivateIdentifier
+			) {
+				// Not all reassignments of static members are detected, e.g. "this.constructor.#key = value"
+				this.deoptimizePath([definition.key.propertyKey]);
 			}
 		}
 		this.scope.context.requestTreeshakingPass();
@@ -211,6 +218,8 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 				} else {
 					key = String(keyValue);
 				}
+			} else if (definition.key instanceof PrivateIdentifier) {
+				key = definition.key.propertyKey;
 			} else {
 				key =
 					definition.key instanceof Identifier

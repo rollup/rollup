@@ -41,7 +41,7 @@ import Identifier from './Identifier';
 import Literal from './Literal';
 import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
-import type PrivateIdentifier from './PrivateIdentifier';
+import PrivateIdentifier from './PrivateIdentifier';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import { getChainElementLiteralValueAtPath } from './shared/chainElements';
 import {
@@ -59,9 +59,13 @@ import type { PatternNode } from './shared/Pattern';
 import type Super from './Super';
 
 function getResolvablePropertyKey(memberExpression: MemberExpression): string | null {
-	return memberExpression.computed
-		? getResolvableComputedPropertyKey(memberExpression.property)
-		: (memberExpression.property as Identifier).name;
+	const { computed, property } = memberExpression;
+	if (computed) {
+		return getResolvableComputedPropertyKey(property);
+	}
+	return property instanceof PrivateIdentifier
+		? property.propertyKey
+		: (property as Identifier).name;
 }
 
 function getResolvableComputedPropertyKey(
