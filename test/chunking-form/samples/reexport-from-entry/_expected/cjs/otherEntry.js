@@ -1,10 +1,8 @@
 'use strict';
 
-let a = {};
-let b = {};
+var otherEntry = require('./generated-main.js');
 
-let c = {};
 
-exports.a = a;
-exports.b = b;
-exports.c = c;
+
+exports.b = otherEntry.b;
+exports.c = otherEntry.c;
