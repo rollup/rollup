@@ -8,9 +8,9 @@ module.exports = defineTest({
 		assert.equal(
 			code,
 			'\n' +
+				"//→ x.js:\nconsole.log('x.js');\n\n" +
 				"//→ main.js:\nconsole.log('a/main.js');\n\n" +
-				"//→ main2.js:\nconsole.log('b/main.js');\n\n" +
-				"//→ x.js:\nconsole.log('x.js');\n"
+				"//→ main2.js:\nconsole.log('b/main.js');\n"
 		);
 	}
 });

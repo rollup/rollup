@@ -42,6 +42,7 @@ import {
 } from './utils/urls';
 
 export default class Bundle {
+	readonly inputIndexByFileName = new Map<string, number>();
 	private readonly facadeChunkByModule = new Map<Module, Chunk>();
 	private readonly includedNamespaces = new Set<Module>();
 
@@ -87,6 +88,11 @@ export default class Bundle {
 				this.outputOptions,
 				this.inputOptions.onLog
 			);
+			for (const chunk of chunks) {
+				if (chunk.inputIndex !== undefined) {
+					this.inputIndexByFileName.set(chunk.getFileName(), chunk.inputIndex);
+				}
+			}
 		} catch (error_: any) {
 			try {
 				await this.pluginDriver.hookParallel('renderError', [error_]);
