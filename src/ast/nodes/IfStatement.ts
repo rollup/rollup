@@ -75,19 +75,32 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 		const hoistedDeclarations: Identifier[] = [];
 		const includesIfElse = this.test.included;
 		const noTreeshake = !this.scope.context.options.treeshake;
+		const rendersConsequent =
+			this.consequent.included && (noTreeshake || typeof testValue === 'symbol' || testValue);
+		const rendersAlternate =
+			this.alternate?.included && (noTreeshake || typeof testValue === 'symbol' || !testValue);
+		const rendersEmptyStatement =
+			!includesIfElse &&
+			!rendersConsequent &&
+			!rendersAlternate &&
+			this.isInSingleStatementPosition();
 		if (includesIfElse) {
 			this.test.render(code, options);
 		} else {
 			code.remove(this.start, this.consequent.start);
 		}
-		if (this.consequent.included && (noTreeshake || typeof testValue === 'symbol' || testValue)) {
+		if (rendersConsequent) {
 			this.consequent.render(code, options);
 		} else {
-			code.overwrite(this.consequent.start, this.consequent.end, includesIfElse ? ';' : '');
+			code.overwrite(
+				this.consequent.start,
+				this.consequent.end,
+				includesIfElse || rendersEmptyStatement ? ';' : ''
+			);
 			hoistedDeclarations.push(...this.consequentScope.hoistedDeclarations);
 		}
 		if (this.alternate) {
-			if (this.alternate.included && (noTreeshake || typeof testValue === 'symbol' || !testValue)) {
+			if (rendersAlternate) {
 				if (includesIfElse) {
 					if (code.original.charCodeAt(this.alternate.start - 1) === 101) {
 						code.prependLeft(this.alternate.start, ' ');

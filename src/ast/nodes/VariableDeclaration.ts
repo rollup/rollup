@@ -143,17 +143,6 @@ export default class VariableDeclaration extends NodeBase {
 		);
 	}
 
-	isInSingleStatementPosition(): boolean {
-		const { type } = this.parent;
-		return !(
-			type === NodeType.Program ||
-			type === NodeType.BlockStatement ||
-			type === NodeType.StaticBlock ||
-			type === NodeType.SwitchCase ||
-			type === NodeType.ExportNamedDeclaration
-		);
-	}
-
 	private renderForInOfHead(code: MagicString, options: RenderOptions): void {
 		const declarator = this.declarations[0];
 		if (
