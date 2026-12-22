@@ -4,11 +4,11 @@ keep();
 const foo = (/*@__PURE__*/keep());
 
 // Conditional expression
-(keep() ? 1 : 2);
+(keep());
 keep();
 
 // Logical expression
-(keep() || 1);
+(keep());
 keep();
 
 // Binary expression

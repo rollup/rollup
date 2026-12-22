@@ -16,4 +16,4 @@ if (returnTrueWithEffect()) {
 	console.log('retained');
 }
 
-if (returnFalseWithEffect()) ;
+returnFalseWithEffect();

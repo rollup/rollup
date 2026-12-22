@@ -5,13 +5,23 @@ import type { RenderOptions } from '../../utils/renderHelpers';
 import type { InclusionContext } from '../ExecutionContext';
 import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
-import { doNotDeoptimize, NodeBase, onlyIncludeSelfNoDeoptimize } from './shared/Node';
+import {
+	doNotDeoptimize,
+	type IncludeChildren,
+	NodeBase,
+	onlyIncludeSelfNoDeoptimize
+} from './shared/Node';
 
 export default class ExpressionStatement extends NodeBase {
 	declare parent: nodes.ExpressionStatementParent;
 	directive?: string;
 	declare expression: nodes.Expression;
 	declare type: NodeType.tExpressionStatement;
+
+	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
+		this.included = true;
+		this.expression.include(context, includeChildrenRecursively, { valueIsUnused: true });
+	}
 
 	initialise(): void {
 		super.initialise();
