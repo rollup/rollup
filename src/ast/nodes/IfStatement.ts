@@ -83,7 +83,9 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 		if (this.consequent.included && (noTreeshake || typeof testValue === 'symbol' || testValue)) {
 			this.consequent.render(code, options);
 		} else {
-			code.overwrite(this.consequent.start, this.consequent.end, includesIfElse ? ';' : '');
+			const needsStatement =
+				includesIfElse || !(this.isInStatementList() || (this.alternate?.included && !testValue));
+			code.overwrite(this.consequent.start, this.consequent.end, needsStatement ? ';' : '');
 			hoistedDeclarations.push(...this.consequentScope.hoistedDeclarations);
 		}
 		if (this.alternate) {
@@ -153,6 +155,11 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 		}
 	}
 
+	private isInStatementList(): boolean {
+		const parentType = this.parent.type;
+		return parentType === NodeType.Program || parentType === NodeType.BlockStatement;
+	}
+
 	private renderHoistedDeclarations(
 		hoistedDeclarations: readonly Identifier[],
 		code: MagicString,
@@ -169,8 +176,7 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 			.filter(Boolean)
 			.join(', ');
 		if (hoistedVariables) {
-			const parentType = this.parent.type;
-			const needsBraces = parentType !== NodeType.Program && parentType !== NodeType.BlockStatement;
+			const needsBraces = !this.isInStatementList();
 			code.prependRight(this.start, `${needsBraces ? '{ ' : ''}var ${hoistedVariables}; `);
 			if (needsBraces) {
 				code.appendLeft(this.end, ` }`);
