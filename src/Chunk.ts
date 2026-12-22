@@ -916,8 +916,11 @@ export default class Chunk {
 		const variableModule = variable.module;
 		if (variableModule instanceof Module) {
 			const exportChunk = this.chunkByModule.get(variableModule);
+			// Modules in a cycle can point to each other
+			const checkedModules = new Set<Module>();
 			let alternativeReexportModule;
 			do {
+				checkedModules.add(importingModule);
 				alternativeReexportModule = importingModule.alternativeReexportModules.get(variable);
 				if (alternativeReexportModule) {
 					const exportingChunk = this.chunkByModule.get(alternativeReexportModule);
@@ -936,7 +939,7 @@ export default class Chunk {
 					}
 					importingModule = alternativeReexportModule;
 				}
-			} while (alternativeReexportModule);
+			} while (alternativeReexportModule && !checkedModules.has(importingModule));
 		}
 	}
 
