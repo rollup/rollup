@@ -417,7 +417,10 @@ const knownGlobals: GlobalDescription = {
 	parseInt: PF,
 	Promise: {
 		__proto__: null,
-		[ValueProperties]: IMPURE,
+		[ValueProperties]: {
+			...IMPURE,
+			deoptimizeArgumentsOnCall: deoptimizeArguments
+		},
 		all: O_RETURNING_ARG_VALUES,
 		allSettled: O_RETURNING_ARG_VALUES,
 		any: O_RETURNING_ARG_VALUES,
