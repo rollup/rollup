@@ -17,7 +17,14 @@ import {
 	UNKNOWN_LITERAL_NUMBER,
 	UNKNOWN_LITERAL_STRING
 } from '../../values';
-import { ExpressionEntity, UNKNOWN_EXPRESSION, UNKNOWN_RETURN_EXPRESSION } from './Expression';
+import type { LiteralValueOrUnknown } from './Expression';
+import {
+	ExpressionEntity,
+	UNKNOWN_EXPRESSION,
+	UNKNOWN_RETURN_EXPRESSION,
+	UnknownNonConstructorObject,
+	UnknownValue
+} from './Expression';
 
 type MethodDescription = {
 	callsArgs: number[] | null;
@@ -50,6 +57,10 @@ export class Method extends ExpressionEntity {
 				}
 			}
 		}
+	}
+
+	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+		return path.length === 0 ? UnknownNonConstructorObject : UnknownValue;
 	}
 
 	getReturnExpressionWhenCalledAtPath(

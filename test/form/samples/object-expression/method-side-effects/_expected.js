@@ -1,3 +1,8 @@
+({
+	[globalThis.unknown]() {
+		console.log('effect');
+	}});
+
 const y = {
 	a() {},
 	b: () => {},

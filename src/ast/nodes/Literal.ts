@@ -19,6 +19,7 @@ import {
 	type LiteralValueOrUnknown,
 	UNKNOWN_RETURN_EXPRESSION,
 	UnknownBigIntValue,
+	UnknownNonConstructorObject,
 	UnknownValue
 } from './shared/Expression';
 import { NodeBase, onlyIncludeSelf } from './shared/Node';
@@ -44,6 +45,9 @@ export default class Literal<
 	deoptimizeArgumentsOnInteractionAtPath(): void {}
 
 	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
+		if (path.length === 0 && this.value instanceof RegExp) {
+			return UnknownNonConstructorObject;
+		}
 		if (
 			path.length > 0 ||
 			// unknown literals can also be null but do not start with an "n"

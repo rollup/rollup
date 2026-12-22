@@ -1,4 +1,6 @@
+import type { NormalizedTreeshakingOptions } from '../../../rollup/types';
 import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
+import { NOOP_DEOPTIMIZABLE_ENTITY } from '../../DeoptimizableEntity';
 import { type HasEffectsContext, type InclusionContext } from '../../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
 import { INTERACTION_CALLED } from '../../NodeInteractions';
@@ -13,6 +15,7 @@ import {
 	UNKNOWN_PATH,
 	UnknownKey
 } from '../../utils/PathTracker';
+import GlobalVariable from '../../variables/GlobalVariable';
 import type ClassBody from '../ClassBody';
 import type Decorator from '../Decorator';
 import Identifier from '../Identifier';
@@ -21,7 +24,13 @@ import MethodDefinition from '../MethodDefinition';
 import type * as nodes from '../node-unions';
 import * as NodeType from '../NodeType';
 import PropertyDefinition from '../PropertyDefinition';
-import { type ExpressionEntity, type LiteralValueOrUnknown } from './Expression';
+import {
+	type ExpressionEntity,
+	isKnownConstructor,
+	type LiteralValueOrUnknown,
+	UnknownConstructorObject,
+	UnknownValue
+} from './Expression';
 import type { ExpressionNode } from './Node';
 import { type IncludeChildren, NodeBase, onlyIncludeSelf } from './Node';
 import { ObjectEntity, type ObjectProperty } from './ObjectEntity';
@@ -67,7 +76,9 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
+		return path.length === 0
+			? UnknownConstructorObject
+			: this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
 	}
 
 	getReturnExpressionWhenCalledAtPath(
@@ -86,7 +97,10 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (!this.deoptimized) this.applyDeoptimizations();
-		const initEffect = this.superClass?.hasEffects(context) || this.body.hasEffects(context);
+		const initEffect =
+			this.superClass?.hasEffects(context) ||
+			this.superClassHasDefinitionSideEffects() ||
+			this.body.hasEffects(context);
 		this.id?.markDeclarationReached();
 		return initEffect || super.hasEffects(context) || checkEffectForNodes(this.decorators, context);
 	}
@@ -147,6 +161,27 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 			}
 		}
 		this.scope.context.requestTreeshakingPass();
+	}
+
+	private superClassHasDefinitionSideEffects(): boolean {
+		if (!this.superClass) {
+			return false;
+		}
+		const superClassValue = this.superClass.getLiteralValueAtPath(
+			EMPTY_PATH,
+			SHARED_RECURSION_TRACKER,
+			NOOP_DEOPTIMIZABLE_ENTITY
+		);
+		if (superClassValue === null || isKnownConstructor(superClassValue)) {
+			return false;
+		}
+		return !(
+			superClassValue === UnknownValue &&
+			this.superClass instanceof Identifier &&
+			this.superClass.variable instanceof GlobalVariable &&
+			!(this.scope.context.options.treeshake as NormalizedTreeshakingOptions)
+				.unknownGlobalSideEffects
+		);
 	}
 
 	private hasEffectsOnInstanceFieldInitialization(context: HasEffectsContext): boolean {

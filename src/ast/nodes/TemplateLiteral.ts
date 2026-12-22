@@ -13,7 +13,11 @@ import {
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
-import { UNKNOWN_RETURN_EXPRESSION, UnknownValue } from './shared/Expression';
+import {
+	UNKNOWN_RETURN_EXPRESSION,
+	UnknownNonNullPrimitive,
+	UnknownValue
+} from './shared/Expression';
 import { NodeBase } from './shared/Node';
 import type TemplateElement from './TemplateElement';
 
@@ -26,10 +30,10 @@ export default class TemplateLiteral extends NodeBase {
 	deoptimizeArgumentsOnInteractionAtPath(): void {}
 
 	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
-		if (path.length > 0 || this.quasis.length !== 1) {
+		if (path.length > 0) {
 			return UnknownValue;
 		}
-		return this.quasis[0].value.cooked;
+		return this.quasis.length === 1 ? this.quasis[0].value.cooked : UnknownNonNullPrimitive;
 	}
 
 	getReturnExpressionWhenCalledAtPath(
