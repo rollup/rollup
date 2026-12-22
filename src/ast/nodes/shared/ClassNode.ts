@@ -1,3 +1,4 @@
+import type { NormalizedTreeshakingOptions } from '../../../rollup/types';
 import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
 import { NOOP_DEOPTIMIZABLE_ENTITY } from '../../DeoptimizableEntity';
 import { type HasEffectsContext, type InclusionContext } from '../../ExecutionContext';
@@ -14,6 +15,7 @@ import {
 	UNKNOWN_PATH,
 	UnknownKey
 } from '../../utils/PathTracker';
+import GlobalVariable from '../../variables/GlobalVariable';
 import type ClassBody from '../ClassBody';
 import type Decorator from '../Decorator';
 import Identifier from '../Identifier';
@@ -24,9 +26,10 @@ import * as NodeType from '../NodeType';
 import PropertyDefinition from '../PropertyDefinition';
 import {
 	type ExpressionEntity,
-	isKnownNonConstructorObject,
-	isKnownNonNullPrimitive,
-	type LiteralValueOrUnknown
+	isKnownConstructor,
+	type LiteralValueOrUnknown,
+	UnknownConstructorObject,
+	UnknownValue
 } from './Expression';
 import type { ExpressionNode } from './Node';
 import { type IncludeChildren, NodeBase, onlyIncludeSelf } from './Node';
@@ -73,7 +76,9 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
+		return path.length === 0
+			? UnknownConstructorObject
+			: this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
 	}
 
 	getReturnExpressionWhenCalledAtPath(
@@ -167,7 +172,16 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 			SHARED_RECURSION_TRACKER,
 			NOOP_DEOPTIMIZABLE_ENTITY
 		);
-		return isKnownNonNullPrimitive(superClassValue) || isKnownNonConstructorObject(superClassValue);
+		if (superClassValue === null || isKnownConstructor(superClassValue)) {
+			return false;
+		}
+		return !(
+			superClassValue === UnknownValue &&
+			this.superClass instanceof Identifier &&
+			this.superClass.variable instanceof GlobalVariable &&
+			!(this.scope.context.options.treeshake as NormalizedTreeshakingOptions)
+				.unknownGlobalSideEffects
+		);
 	}
 
 	private hasEffectsOnInstanceFieldInitialization(context: HasEffectsContext): boolean {

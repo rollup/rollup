@@ -18,7 +18,11 @@ import type * as nodes from '../node-unions';
 import * as NodeType from '../NodeType';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './Expression';
-import { UNKNOWN_RETURN_EXPRESSION, UnknownNonConstructorObject } from './Expression';
+import {
+	UNKNOWN_RETURN_EXPRESSION,
+	UnknownConstructorObject,
+	UnknownNonConstructorObject
+} from './Expression';
 import {
 	doNotDeoptimize,
 	type IncludeChildren,
@@ -109,8 +113,8 @@ export default abstract class FunctionBase extends NodeBase {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		if (path.length === 0 && this.isNonConstructible()) {
-			return UnknownNonConstructorObject;
+		if (path.length === 0) {
+			return this.isNonConstructible() ? UnknownNonConstructorObject : UnknownConstructorObject;
 		}
 		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
 	}

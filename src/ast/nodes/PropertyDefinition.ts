@@ -76,6 +76,7 @@ export default class PropertyDefinition extends NodeBase {
 		if (this.computed) {
 			this.key.deoptimizePath(UNKNOWN_PATH);
 		}
+		this.scope.context.requestTreeshakingPass();
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {

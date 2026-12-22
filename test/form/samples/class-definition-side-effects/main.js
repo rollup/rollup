@@ -250,3 +250,144 @@ if (new Boolean(true)) {
 }
 
 console.log('retained');
+
+class ExtendsArray extends Array {}
+
+class ExtendsError extends Error {}
+
+class ExtendsProxy extends Proxy {}
+
+class ExtendsIntlMember extends Intl.DateTimeFormat {}
+
+class ExtendsCustomEvent extends CustomEvent {}
+
+class ExtendsSymbolGlobal extends Symbol {}
+
+class ExtendsBigIntGlobal extends BigInt {}
+
+class ExtendsParseInt extends parseInt {}
+
+class ExtendsMathMax extends Math.max {}
+
+class ExtendsObjectPrototype extends Object.prototype {}
+
+class ExtendsNewBoolean extends new Boolean(true) {}
+
+class ExtendsSetTimeout extends setTimeout {}
+
+class ExtendsConsoleLog extends console.log {}
+
+class ExtendsObjectEntries extends Object.entries {}
+
+class ExtendsObjectDefineProperty extends Object.defineProperty {}
+
+class ExtendsArrayFrom extends Array.from {}
+
+class ExtendsPromiseResolve extends Promise.resolve {}
+
+class ExtendsPromiseAll extends Promise.all {}
+
+class ExtendsObjectCreate extends Object.create {}
+
+class ExtendsGetOwnPropertyDescriptor extends Object.getOwnPropertyDescriptor {}
+
+class ExtendsSupportedLocalesOf extends Intl.DateTimeFormat.supportedLocalesOf {}
+
+class ExtendsObjectToString extends ({}).toString {}
+
+function functionKey() {}
+functionKey.toString = () => {
+	console.log('function key');
+	return 'method';
+};
+class FunctionKeyWithToString {
+	[functionKey]() {}
+}
+
+class ClassKeyBase {
+	static toString() {
+		console.log('class key');
+		return 'method';
+	}
+}
+class ClassKeyWithToString {
+	[ClassKeyBase]() {}
+}
+
+class SafeComputedKeys {
+	[null]() {}
+	[undefined]() {}
+	[42]() {}
+	[true]() {}
+	[1n]() {}
+	[Symbol.keyFor(Symbol.for('symbol'))]() {}
+}
+
+export function extendsParameter(Base) {
+	class ExtendsParameter extends Base {}
+	return 1;
+}
+
+export function extendsConditionalParameter(flag) {
+	class ExtendsConditionalParameter extends (flag ? 42 : 'text') {}
+	return 1;
+}
+
+class OtherBase {}
+
+export function extendsConditionalConstructors(flag) {
+	class ExtendsConditionalConstructors extends (flag ? Base : OtherBase) {}
+	return 1;
+}
+
+export function computedKeyParameter(key) {
+	class ComputedKeyParameter {
+		[key]() {}
+	}
+	return 1;
+}
+
+export function computedFieldKeyParameter(key) {
+	class ComputedFieldKeyParameter {
+		[key] = 1;
+	}
+	return 1;
+}
+
+export function objectComputedKeyParameter(key) {
+	const objectWithParameterKey = { [key]: 1 };
+	return 1;
+}
+
+export function conditionalComputedKeyParameter(flag) {
+	class ConditionalComputedKeyParameter {
+		[flag
+			? 'method'
+			: {
+					toString() {
+						console.log('conditional key');
+						return 'method';
+					}
+				}]() {}
+	}
+	return 1;
+}
+
+export function extendsLogicalConstructors() {
+	class ExtendsLogicalConstructors extends (Base || OtherBase) {}
+	return 1;
+}
+
+export function conditionalSymbolKeyParameter(flag) {
+	class ConditionalSymbolKeyParameter {
+		[flag ? Symbol.iterator : Symbol.for('symbol')]() {}
+	}
+	return 1;
+}
+
+export function conditionalPrimitiveKeyParameter(flag) {
+	class ConditionalPrimitiveKeyParameter {
+		[flag ? 'method' : '']() {}
+	}
+	return 1;
+}

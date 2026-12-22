@@ -128,6 +128,7 @@ export default class PropertyBase extends NodeBase implements DeoptimizableEntit
 		if (this.computed) {
 			this.key.deoptimizePath(UNKNOWN_PATH);
 		}
+		this.scope.context.requestTreeshakingPass();
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {

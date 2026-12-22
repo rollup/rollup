@@ -1,6 +1,6 @@
 import { NOOP_DEOPTIMIZABLE_ENTITY } from '../DeoptimizableEntity';
 import type { ExpressionEntity } from '../nodes/shared/Expression';
-import { isKnownNonConstructorObject, isKnownNonNullPrimitive } from '../nodes/shared/Expression';
+import { isKnownPrimitive } from '../nodes/shared/Expression';
 import { EMPTY_PATH, SHARED_RECURSION_TRACKER } from './PathTracker';
 
 export function computedKeyHasConversionSideEffects(
@@ -15,10 +15,5 @@ export function computedKeyHasConversionSideEffects(
 		SHARED_RECURSION_TRACKER,
 		NOOP_DEOPTIMIZABLE_ENTITY
 	);
-	if (isKnownNonConstructorObject(keyValue)) {
-		return true;
-	}
-	return (
-		propertyReadSideEffects === 'always' && keyValue !== null && !isKnownNonNullPrimitive(keyValue)
-	);
+	return !isKnownPrimitive(keyValue);
 }

@@ -19,6 +19,7 @@ export const UnknownBigIntValue = Symbol('Unknown BigInt Value');
 export const UnknownTruthyValue = Symbol('Unknown Truthy Value');
 export const UnknownFalsyValue = Symbol('Unknown Falsy Value');
 export const UnknownNonNullPrimitive = Symbol('Unknown Non-Null Primitive');
+export const UnknownConstructorObject = Symbol('Unknown Constructor Object');
 export const UnknownNonConstructorObject = Symbol('Unknown Non-Constructor Object');
 export const UnknownSymbolValue = Symbol('Unknown Symbol Value');
 
@@ -30,6 +31,7 @@ export type LiteralValueOrUnknown =
 	| typeof UnknownTruthyValue
 	| typeof UnknownFalsyValue
 	| typeof UnknownNonNullPrimitive
+	| typeof UnknownConstructorObject
 	| typeof UnknownNonConstructorObject
 	| typeof UnknownSymbolValue
 	| WellKnownSymbol;
@@ -44,8 +46,43 @@ export const isKnownNonNullPrimitive = (value: LiteralValueOrUnknown): boolean =
 	value === UnknownSymbolValue ||
 	isAnyWellKnown(value);
 
+export const isKnownPrimitive = (value: LiteralValueOrUnknown): boolean =>
+	value === null || value === UnknownFalsyValue || isKnownNonNullPrimitive(value);
+
+export const isKnownConstructor = (value: LiteralValueOrUnknown): boolean =>
+	value === UnknownConstructorObject;
+
 export const isKnownNonConstructorObject = (value: LiteralValueOrUnknown): boolean =>
 	value === UnknownNonConstructorObject;
+
+const isKnownSymbol = (value: LiteralValueOrUnknown): boolean =>
+	value === UnknownSymbolValue || isAnyWellKnown(value);
+
+export const getCommonLiteralValueCategory = (
+	firstValue: LiteralValueOrUnknown,
+	secondValue: LiteralValueOrUnknown
+): LiteralValueOrUnknown => {
+	if (isKnownConstructor(firstValue) && isKnownConstructor(secondValue)) {
+		return UnknownConstructorObject;
+	}
+	if (isKnownNonConstructorObject(firstValue) && isKnownNonConstructorObject(secondValue)) {
+		return UnknownNonConstructorObject;
+	}
+	if (isKnownSymbol(firstValue) && isKnownSymbol(secondValue)) {
+		return UnknownSymbolValue;
+	}
+	if (
+		firstValue !== undefined &&
+		secondValue !== undefined &&
+		!isKnownSymbol(firstValue) &&
+		!isKnownSymbol(secondValue) &&
+		isKnownNonNullPrimitive(firstValue) &&
+		isKnownNonNullPrimitive(secondValue)
+	) {
+		return UnknownNonNullPrimitive;
+	}
+	return UnknownValue;
+};
 
 export interface InclusionOptions {
 	/**

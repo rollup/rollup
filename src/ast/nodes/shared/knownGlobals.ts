@@ -28,7 +28,12 @@ import {
 } from '../../values';
 import ArrayExpression from '../ArrayExpression';
 import type { LiteralValueOrUnknown } from './Expression';
-import { ExpressionEntity, UnknownValue } from './Expression';
+import {
+	ExpressionEntity,
+	UnknownConstructorObject,
+	UnknownNonConstructorObject,
+	UnknownValue
+} from './Expression';
 
 const ValueProperties = Symbol('Value Properties');
 
@@ -64,6 +69,16 @@ const PURE: ValueDescription = {
 	hasEffectsWhenCalled: returnFalse
 };
 
+const asConstructor = (description: ValueDescription): ValueDescription => ({
+	...description,
+	getLiteralValue: () => UnknownConstructorObject
+});
+
+const asNonConstructor = (description: ValueDescription): ValueDescription => ({
+	...description,
+	getLiteralValue: () => UnknownNonConstructorObject
+});
+
 const PURE_RETURNING_BOOLEAN: ValueDescription = {
 	...PURE,
 	returnExpression: UNKNOWN_LITERAL_BOOLEAN
@@ -87,7 +102,13 @@ const PURE_RETURNING_SYMBOL: ValueDescription = {
 /* PURE FUNCTION RETURNING A SYMBOL */
 const PF_RETURNING_SYMBOL: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: PURE_RETURNING_SYMBOL
+	[ValueProperties]: asNonConstructor(PURE_RETURNING_SYMBOL)
+};
+
+/* PURE FUNCTION RETURNING A STRING OR UNDEFINED */
+const PF_RETURNING_STRING: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: asNonConstructor(PURE_RETURNING_STRING)
 };
 
 const IMPURE: ValueDescription = {
@@ -149,7 +170,7 @@ const PURE_WITH_ARRAY_OR_LENGTH: ValueDescription = {
 // Used for Object.entries and Object.values, which return the property values
 const GETTER_ACCESS: ValueDescription = {
 	deoptimizeArgumentsOnCall: deoptimizeArgumentValues,
-	getLiteralValue: getUnknownValue,
+	getLiteralValue: () => UnknownNonConstructorObject,
 	hasEffectsWhenCalled({ args }, context) {
 		const [_thisArgument, firstArgument] = args;
 		return (
@@ -173,26 +194,39 @@ const O: GlobalDescription = {
 /* PURE FUNCTION */
 const PF: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: PURE
+	[ValueProperties]: asNonConstructor(PURE)
+};
+
+/* NON-CONSTRUCTOR FUNCTION */
+const NC: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: asNonConstructor(IMPURE),
+	prototype: O
+};
+
+/* PROTOTYPE OBJECT */
+const PROTOTYPE: GlobalDescription = {
+	__proto__: null,
+	[ValueProperties]: asNonConstructor(IMPURE)
 };
 
 /* OBJECT THAT RETURNS ITS ARGUMENTS WHEN CALLED */
 const O_RETURNING_ARGS: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: returningArguments(IMPURE)
+	[ValueProperties]: returningArguments(asNonConstructor(IMPURE))
 };
 
 /* OBJECT THAT RETURNS VALUES STORED IN ITS ARGUMENTS WHEN CALLED */
 const O_RETURNING_ARG_VALUES: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: returningArgumentValues(IMPURE)
+	[ValueProperties]: returningArgumentValues(asNonConstructor(IMPURE))
 };
 
 /* Array.from RETURNS THE VALUES OF THE ITERABLE OR WHATEVER THE MAPPER RETURNS */
 const ARRAY_FROM: GlobalDescription = {
 	__proto__: null,
 	[ValueProperties]: {
-		...IMPURE,
+		...asNonConstructor(IMPURE),
 		deoptimizeArgumentsOnCall({ args: [, iterable, ...otherArguments] }: NodeInteractionCalled) {
 			iterable?.deoptimizePath(UNKNOWN_VALUES_PATH);
 			// The mapper is called by the global, so its return value and its
@@ -210,13 +244,13 @@ const ARRAY_FROM: GlobalDescription = {
 /* PURE FUNCTION THAT RETURNS ITS ARGUMENTS */
 const PF_RETURNING_ARGS: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: returningArguments(PURE)
+	[ValueProperties]: returningArguments(asNonConstructor(PURE))
 };
 
 /* PURE FUNCTION THAT RETURNS VALUES STORED IN ITS ARGUMENTS */
 const PF_RETURNING_ARG_VALUES: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: returningArgumentValues(PURE)
+	[ValueProperties]: returningArgumentValues(asNonConstructor(PURE))
 };
 
 /* PURE FUNCTION IF FIRST ARG DOES NOT CONTAIN A GETTER */
@@ -239,7 +273,7 @@ const MUTATES_ARG_WITHOUT_ACCESSOR: GlobalDescription = {
 				argument.deoptimizePath(UNKNOWN_VALUES_PATH);
 			}
 		},
-		getLiteralValue: getUnknownValue,
+		getLiteralValue: () => UnknownNonConstructorObject,
 		hasEffectsWhenCalled({ args }, context) {
 			return (
 				args.length <= 1 ||
@@ -256,49 +290,49 @@ const MUTATES_ARG_WITHOUT_ACCESSOR: GlobalDescription = {
 /* CONSTRUCTOR */
 const C: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: IMPURE,
-	prototype: O
+	[ValueProperties]: asConstructor(IMPURE),
+	prototype: PROTOTYPE
 };
 
 /* PURE CONSTRUCTOR */
 const PC: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: PURE,
-	prototype: O
+	[ValueProperties]: asConstructor(PURE),
+	prototype: PROTOTYPE
 };
 
 const PC_WITH_ARRAY = {
 	__proto__: null,
-	[ValueProperties]: PURE_WITH_ARRAY,
-	prototype: O
+	[ValueProperties]: asConstructor(PURE_WITH_ARRAY),
+	prototype: PROTOTYPE
 };
 
 /* PURE CONSTRUCTOR WITH ARRAY WHOSE INSTANCES EXPOSE THE VALUES OF THE ARRAY */
 const PC_WITH_ARRAY_RETURNING_ARG_VALUES = {
 	__proto__: null,
-	[ValueProperties]: returningArgumentValues(PURE_WITH_ARRAY),
-	prototype: O
+	[ValueProperties]: returningArgumentValues(asConstructor(PURE_WITH_ARRAY)),
+	prototype: PROTOTYPE
 };
 
 /* PURE CONSTRUCTOR WHOSE INSTANCES EXPOSE VALUES STORED IN ITS ARGUMENTS */
 const PC_RETURNING_ARG_VALUES: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: returningArgumentValues(PURE),
-	prototype: O
+	[ValueProperties]: returningArgumentValues(asConstructor(PURE)),
+	prototype: PROTOTYPE
 };
 
 const ARRAY_TYPE: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: PURE_WITH_ARRAY_OR_LENGTH,
+	[ValueProperties]: asConstructor(PURE_WITH_ARRAY_OR_LENGTH),
 	from: O,
 	of: PF,
-	prototype: O
+	prototype: PROTOTYPE
 };
 
 const INTL_MEMBER: GlobalDescription = {
 	__proto__: null,
-	[ValueProperties]: PURE,
-	supportedLocalesOf: PC
+	[ValueProperties]: asConstructor(PURE),
+	supportedLocalesOf: PF
 };
 
 const UNKNOWN_WELL_KNOWN: ValueDescription = {
@@ -316,39 +350,39 @@ const knownGlobals: GlobalDescription = {
 
 	// Common globals
 	__proto__: null,
-	[ValueProperties]: IMPURE,
+	[ValueProperties]: asNonConstructor(IMPURE),
 	Array: {
 		__proto__: null,
-		[ValueProperties]: returningArguments(IMPURE),
+		[ValueProperties]: returningArguments(asConstructor(IMPURE)),
 		from: ARRAY_FROM,
 		isArray: PF,
 		of: PF_RETURNING_ARGS,
-		prototype: O
+		prototype: PROTOTYPE
 	},
 	ArrayBuffer: {
 		__proto__: null,
-		[ValueProperties]: PURE,
+		[ValueProperties]: asConstructor(PURE),
 		isView: PF,
-		prototype: O
+		prototype: PROTOTYPE
 	},
 	AggregateError: PC_WITH_ARRAY_RETURNING_ARG_VALUES,
 	Atomics: O,
-	BigInt: C,
+	BigInt: NC,
 	BigInt64Array: C,
 	BigUint64Array: C,
 	Boolean: {
 		__proto__: null,
-		[ValueProperties]: PURE_RETURNING_BOOLEAN,
-		prototype: O
+		[ValueProperties]: asConstructor(PURE_RETURNING_BOOLEAN),
+		prototype: PROTOTYPE
 	},
 	constructor: C,
 	DataView: PC,
 	Date: {
 		__proto__: null,
-		[ValueProperties]: PURE,
+		[ValueProperties]: asConstructor(PURE),
 		now: PF,
 		parse: PF,
-		prototype: O,
+		prototype: PROTOTYPE,
 		UTC: PF
 	},
 	decodeURI: PF,
@@ -375,7 +409,7 @@ const knownGlobals: GlobalDescription = {
 	Map: PC_WITH_ARRAY_RETURNING_ARG_VALUES,
 	Math: {
 		__proto__: null,
-		[ValueProperties]: IMPURE,
+		[ValueProperties]: asNonConstructor(IMPURE),
 		abs: PF,
 		acos: PF,
 		acosh: PF,
@@ -415,18 +449,18 @@ const knownGlobals: GlobalDescription = {
 	NaN: O,
 	Number: {
 		__proto__: null,
-		[ValueProperties]: PURE_RETURNING_NUMBER,
+		[ValueProperties]: asConstructor(PURE_RETURNING_NUMBER),
 		isFinite: PF,
 		isInteger: PF,
 		isNaN: PF,
 		isSafeInteger: PF,
 		parseFloat: PF,
 		parseInt: PF,
-		prototype: O
+		prototype: PROTOTYPE
 	},
 	Object: {
 		__proto__: null,
-		[ValueProperties]: returningArguments(PURE),
+		[ValueProperties]: returningArguments(asConstructor(PURE)),
 		create: PF_RETURNING_ARGS,
 		// Technically those can throw in certain situations, but we ignore this as
 		// code that relies on this will hopefully wrap this in a try-catch, which
@@ -448,17 +482,17 @@ const knownGlobals: GlobalDescription = {
 		fromEntries: O_RETURNING_ARG_VALUES,
 		entries: PF_NO_GETTER,
 		values: PF_NO_GETTER,
-		prototype: O
+		prototype: PROTOTYPE
 	},
 	parseFloat: PF,
 	parseInt: PF,
 	Promise: {
 		__proto__: null,
-		[ValueProperties]: IMPURE,
+		[ValueProperties]: asConstructor(IMPURE),
 		all: O_RETURNING_ARG_VALUES,
 		allSettled: O_RETURNING_ARG_VALUES,
 		any: O_RETURNING_ARG_VALUES,
-		prototype: O,
+		prototype: PROTOTYPE,
 		race: O_RETURNING_ARG_VALUES,
 		reject: O_RETURNING_ARGS,
 		resolve: O_RETURNING_ARGS
@@ -473,18 +507,18 @@ const knownGlobals: GlobalDescription = {
 	SharedArrayBuffer: C,
 	String: {
 		__proto__: null,
-		[ValueProperties]: PURE_RETURNING_STRING,
+		[ValueProperties]: asConstructor(PURE_RETURNING_STRING),
 		fromCharCode: PF,
 		fromCodePoint: PF,
-		prototype: O,
+		prototype: PROTOTYPE,
 		raw: PF
 	},
 	Symbol: {
 		__proto__: null,
-		[ValueProperties]: PURE_RETURNING_SYMBOL,
+		[ValueProperties]: asNonConstructor(PURE_RETURNING_SYMBOL),
 		for: PF_RETURNING_SYMBOL,
-		keyFor: PF,
-		prototype: O,
+		keyFor: PF_RETURNING_STRING,
+		prototype: PROTOTYPE,
 		asyncDispose: getWellKnownSymbol(SymbolAsyncDispose),
 		dispose: getWellKnownSymbol(SymbolDispose),
 		hasInstance: getWellKnownSymbol(SymbolHasInstance),
@@ -506,41 +540,41 @@ const knownGlobals: GlobalDescription = {
 	WeakMap: PC_WITH_ARRAY_RETURNING_ARG_VALUES,
 	WeakRef: {
 		__proto__: null,
-		[ValueProperties]: returningArguments(IMPURE),
-		prototype: O
+		[ValueProperties]: returningArguments(asConstructor(IMPURE)),
+		prototype: PROTOTYPE
 	},
 	WeakSet: PC_WITH_ARRAY,
 
 	// Additional globals shared by Node and Browser that are not strictly part of the language
-	clearInterval: C,
-	clearTimeout: C,
+	clearInterval: NC,
+	clearTimeout: NC,
 	console: {
 		__proto__: null,
-		[ValueProperties]: IMPURE,
-		assert: C,
-		clear: C,
-		count: C,
-		countReset: C,
-		debug: C,
-		dir: C,
-		dirxml: C,
-		error: C,
-		exception: C,
-		group: C,
-		groupCollapsed: C,
-		groupEnd: C,
-		info: C,
-		log: C,
-		table: C,
-		time: C,
-		timeEnd: C,
-		timeLog: C,
-		trace: C,
-		warn: C
+		[ValueProperties]: asNonConstructor(IMPURE),
+		assert: NC,
+		clear: NC,
+		count: NC,
+		countReset: NC,
+		debug: NC,
+		dir: NC,
+		dirxml: NC,
+		error: NC,
+		exception: NC,
+		group: NC,
+		groupCollapsed: NC,
+		groupEnd: NC,
+		info: NC,
+		log: NC,
+		table: NC,
+		time: NC,
+		timeEnd: NC,
+		timeLog: NC,
+		trace: NC,
+		warn: NC
 	},
 	Intl: {
 		__proto__: null,
-		[ValueProperties]: IMPURE,
+		[ValueProperties]: asNonConstructor(IMPURE),
 		Collator: INTL_MEMBER,
 		DateTimeFormat: INTL_MEMBER,
 		DisplayNames: INTL_MEMBER,
@@ -551,14 +585,14 @@ const knownGlobals: GlobalDescription = {
 		RelativeTimeFormat: INTL_MEMBER,
 		Segmenter: INTL_MEMBER
 	},
-	setInterval: C,
-	setTimeout: C,
+	setInterval: NC,
+	setTimeout: NC,
 	TextDecoder: C,
 	TextEncoder: C,
 	URL: {
 		__proto__: null,
-		[ValueProperties]: IMPURE,
-		prototype: O,
+		[ValueProperties]: asConstructor(IMPURE),
+		prototype: PROTOTYPE,
 		canParse: PF
 	},
 	URLSearchParams: C,
@@ -651,10 +685,10 @@ const knownGlobals: GlobalDescription = {
 			deoptimizeArgumentsOnCall({ args }: NodeInteractionCalled) {
 				args[2]?.deoptimizePath(['detail']);
 			},
-			getLiteralValue: getUnknownValue,
+			getLiteralValue: () => UnknownConstructorObject,
 			hasEffectsWhenCalled: returnFalse
 		},
-		prototype: O
+		prototype: PROTOTYPE
 	},
 	DataTransfer: C,
 	DataTransferItem: C,

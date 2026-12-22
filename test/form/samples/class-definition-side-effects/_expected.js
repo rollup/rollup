@@ -11,6 +11,8 @@ class ExtendsSymbol extends Symbol('symbol') {}
 
 class ExtendsSymbolFor extends Symbol.for('symbol') {}
 
+class ExtendsSymbolKeyFor extends Symbol.keyFor(Symbol.for('symbol')) {}
+
 class ExtendsStringCall extends String(42) {}
 
 class ExtendsNumberCall extends Number('42') {}
@@ -24,6 +26,8 @@ class ExtendsTemplate extends `template` {}
 class ExtendsTemplateWithExpression extends `a${'b'}` {}
 
 class ExtendsSequence extends (42) {}
+
+class ExtendsNewObject extends new Object() {}
 
 const nonConstructor = {};
 class ExtendsObject extends nonConstructor {}
@@ -68,6 +72,8 @@ class ExtendsMemberObject extends holder.object {}
 
 class ExtendsMemberNested extends holder.nested.number {}
 
+class ExtendsMemberMissing extends holder.missing {}
+
 class ExtendsMemberMissingNested extends holder.missing.nested {}
 
 const arrayHolder = [42];
@@ -75,6 +81,10 @@ class ExtendsArrayElement extends arrayHolder[0] {}
 
 const { destructured } = { destructured: 42 };
 class ExtendsDestructured extends destructured {}
+
+let reassigned = 42;
+reassigned = 43;
+class ExtendsReassigned extends reassigned {}
 
 function returnsNumber() {
 	return 42;
@@ -108,23 +118,35 @@ class ComputedFieldKey {
 	[key] = 1;
 }
 
+class ComputedConstructorKey {
+	[Base]() {}
+}
+
 class ExtendsUndefined extends undefined {}
+
+class ExtendsLiteralMember extends 'text'.length {}
 
 class ExtendsDynamicMember extends holder[unknownValue] {}
 
 class ExtendsGlobalMember extends Symbol.iterator {}
 
 returnsNumber.extra = 42;
+class ExtendsFunctionExtra extends returnsNumber.extra {}
 
 const emptyObject = {};
+class ExtendsEmptyMissing extends emptyObject.missing {}
 
 class ExtendsEmptyMissingDeep extends emptyObject.missing.deep {}
 
 class ExtendsLogicalCallUnknown extends (unknownFunction() && 42) {}
 
-({ value: unknownValue ? 42 : 43 });
+const mutatedConditional = { value: unknownValue ? 42 : 43 };
+mutatedConditional.value = 44;
+class ExtendsMutatedConditional extends mutatedConditional.value {}
 
-({ value: (unknownValue ? 42 : 43) });
+const mutatedLogical = { value: (unknownValue ? 42 : 43) };
+mutatedLogical.value = 'other';
+class ExtendsMutatedLogical extends mutatedLogical.value {}
 
 class ExtendsNewStringValue extends new String('text').valueOf() {}
 
@@ -135,8 +157,16 @@ class ExtendsNamespaceNumber extends namespaceNumber {}
 class ExtendsNamespaceMissing extends undefined {}
 
 class EmptyClass {}
+class ExtendsClassMissing extends EmptyClass.missing {}
 
 class ExtendsClassMissingDeep extends EmptyClass.missing.deep {}
+
+function emptyFunction() {}
+class ExtendsFunctionMissing extends emptyFunction.missing {}
+
+class ExtendsObjectLiteralMissing extends ({}).missing {}
+
+class ExtendsArrayMissing extends [42].missing {}
 
 class ExtendsNewNumberValue extends new Number(42).valueOf() {}
 
@@ -159,9 +189,29 @@ const objectWithGetter = {
 };
 class ExtendsGetterValue extends objectWithGetter.value {}
 
+function returnsClass() {
+	return class {};
+}
+class ExtendsNewReturningClass extends new returnsClass() {}
+
+const unknownKey = globalThis.unknownKey;
+class ComputedUnknownKey {
+	[unknownKey]() {}
+}
+
 ({ [key]: 1 });
 
 const { [key]: destructuredValue } = {};
+
+class FunctionComputedKey {
+	[function () {}]() {}
+}
+
+({
+	get [function () {}]() {
+		return 1;
+	}
+});
 
 class ExtendsBooleanCallMember extends Boolean(unknownValue).member {}
 
@@ -184,3 +234,119 @@ if (new Boolean(true)) {
 }
 
 console.log('retained');
+
+class ExtendsProxy extends Proxy {}
+
+class ExtendsSymbolGlobal extends Symbol {}
+
+class ExtendsBigIntGlobal extends BigInt {}
+
+class ExtendsParseInt extends parseInt {}
+
+class ExtendsMathMax extends Math.max {}
+
+class ExtendsObjectPrototype extends Object.prototype {}
+
+class ExtendsNewBoolean extends new Boolean(true) {}
+
+class ExtendsSetTimeout extends setTimeout {}
+
+class ExtendsConsoleLog extends console.log {}
+
+class ExtendsObjectEntries extends Object.entries {}
+
+class ExtendsObjectDefineProperty extends Object.defineProperty {}
+
+class ExtendsArrayFrom extends Array.from {}
+
+class ExtendsPromiseResolve extends Promise.resolve {}
+
+class ExtendsPromiseAll extends Promise.all {}
+
+class ExtendsObjectCreate extends Object.create {}
+
+class ExtendsGetOwnPropertyDescriptor extends Object.getOwnPropertyDescriptor {}
+
+class ExtendsSupportedLocalesOf extends Intl.DateTimeFormat.supportedLocalesOf {}
+
+class ExtendsObjectToString extends ({}).toString {}
+
+function functionKey() {}
+functionKey.toString = () => {
+	console.log('function key');
+	return 'method';
+};
+class FunctionKeyWithToString {
+	[functionKey]() {}
+}
+
+class ClassKeyBase {
+	static toString() {
+		console.log('class key');
+		return 'method';
+	}
+}
+class ClassKeyWithToString {
+	[ClassKeyBase]() {}
+}
+
+function extendsParameter(Base) {
+	class ExtendsParameter extends Base {}
+	return 1;
+}
+
+function extendsConditionalParameter(flag) {
+	class ExtendsConditionalParameter extends (flag ? 42 : 'text') {}
+	return 1;
+}
+
+function extendsConditionalConstructors(flag) {
+	return 1;
+}
+
+function computedKeyParameter(key) {
+	class ComputedKeyParameter {
+		[key]() {}
+	}
+	return 1;
+}
+
+function computedFieldKeyParameter(key) {
+	class ComputedFieldKeyParameter {
+		[key] = 1;
+	}
+	return 1;
+}
+
+function objectComputedKeyParameter(key) {
+	({ [key]: 1 });
+	return 1;
+}
+
+function conditionalComputedKeyParameter(flag) {
+	class ConditionalComputedKeyParameter {
+		[flag
+			? 'method'
+			: {
+					toString() {
+						console.log('conditional key');
+						return 'method';
+					}
+				}]() {}
+	}
+	return 1;
+}
+
+function extendsLogicalConstructors() {
+	return 1;
+}
+
+function conditionalSymbolKeyParameter(flag) {
+	return 1;
+}
+
+function conditionalPrimitiveKeyParameter(flag) {
+	return 1;
+}
+
+export { computedFieldKeyParameter, computedKeyParameter, conditionalComputedKeyParameter, conditionalPrimitiveKeyParameter, conditionalSymbolKeyParameter, extendsConditionalConstructors, extendsConditionalParameter, extendsLogicalConstructors, extendsParameter, objectComputedKeyParameter };

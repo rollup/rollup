@@ -1,4 +1,4 @@
 module.exports = defineTest({
-	description: 'removes unknown setter access without side effect',
+	description: 'retains objects with unknown computed setter keys, as converting the key can have side effects',
 	options: { external: ['external'] }
 });

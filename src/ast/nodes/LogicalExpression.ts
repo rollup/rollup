@@ -26,8 +26,10 @@ import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import {
 	type ExpressionEntity,
+	getCommonLiteralValueCategory,
 	type LiteralValueOrUnknown,
 	UnknownFalsyValue,
+	UnknownNonNullPrimitive,
 	UnknownTruthyValue,
 	UnknownValue
 } from './shared/Expression';
@@ -120,6 +122,14 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 			this.expressionsToBeDeoptimized.push(origin);
 			return usedBranch.getLiteralValueAtPath(path, recursionTracker, origin);
 		} else if (!this.hasDeoptimizedCache && !path.length) {
+			const commonCategory = getCommonLiteralValueCategory(
+				this.left.getLiteralValueAtPath(path, recursionTracker, origin),
+				this.right.getLiteralValueAtPath(path, recursionTracker, origin)
+			);
+			if (commonCategory !== UnknownValue && commonCategory !== UnknownNonNullPrimitive) {
+				this.expressionsToBeDeoptimized.push(origin);
+				return commonCategory;
+			}
 			const rightValue = this.right.getLiteralValueAtPath(path, recursionTracker, origin);
 			const booleanOrUnknown = tryCastLiteralValueToBoolean(rightValue);
 			if (typeof booleanOrUnknown !== 'symbol') {
@@ -131,6 +141,10 @@ export default class LogicalExpression extends NodeBase implements Deoptimizable
 					this.expressionsToBeDeoptimized.push(origin);
 					return UnknownTruthyValue;
 				}
+			}
+			if (commonCategory !== UnknownValue) {
+				this.expressionsToBeDeoptimized.push(origin);
+				return commonCategory;
 			}
 		}
 		return UnknownValue;

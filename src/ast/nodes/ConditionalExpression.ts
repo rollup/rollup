@@ -18,8 +18,10 @@ import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
 import {
+	getCommonLiteralValueCategory,
 	includeInteraction,
 	UnknownFalsyValue,
+	UnknownNonNullPrimitive,
 	UnknownTruthyValue,
 	UnknownValue
 } from './shared/Expression';
@@ -99,15 +101,30 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 				return UnknownValue;
 			}
 			const consequentValue = this.consequent.getLiteralValueAtPath(path, recursionTracker, origin);
-			const castedConsequentValue = tryCastLiteralValueToBoolean(consequentValue);
-			if (castedConsequentValue === UnknownValue) return UnknownValue;
 			const alternateValue = this.alternate.getLiteralValueAtPath(path, recursionTracker, origin);
+			if (consequentValue === alternateValue && consequentValue !== UnknownValue) {
+				this.expressionsToBeDeoptimized.push(origin);
+				return consequentValue;
+			}
+			const castedConsequentValue = tryCastLiteralValueToBoolean(consequentValue);
 			const castedAlternateValue = tryCastLiteralValueToBoolean(alternateValue);
-			if (castedConsequentValue !== castedAlternateValue) return UnknownValue;
-			this.expressionsToBeDeoptimized.push(origin);
-			if (consequentValue !== alternateValue)
-				return castedConsequentValue ? UnknownTruthyValue : UnknownFalsyValue;
-			return consequentValue;
+			if (
+				castedConsequentValue !== UnknownValue &&
+				castedConsequentValue === castedAlternateValue
+			) {
+				const commonCategory = getCommonLiteralValueCategory(consequentValue, alternateValue);
+				this.expressionsToBeDeoptimized.push(origin);
+				return commonCategory === UnknownValue || commonCategory === UnknownNonNullPrimitive
+					? castedConsequentValue
+						? UnknownTruthyValue
+						: UnknownFalsyValue
+					: commonCategory;
+			}
+			const commonCategory = getCommonLiteralValueCategory(consequentValue, alternateValue);
+			if (commonCategory !== UnknownValue) {
+				this.expressionsToBeDeoptimized.push(origin);
+			}
+			return commonCategory;
 		}
 		this.expressionsToBeDeoptimized.push(origin);
 		return usedBranch.getLiteralValueAtPath(path, recursionTracker, origin);

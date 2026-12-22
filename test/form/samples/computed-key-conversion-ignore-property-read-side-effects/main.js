@@ -14,3 +14,10 @@ class ComputedFieldKey {
 }
 
 const objectWithComputedKey = { [key]: 1 };
+
+export function computedKeyParameter(key) {
+	class ComputedKeyParameter {
+		[key]() {}
+	}
+	return 1;
+}
