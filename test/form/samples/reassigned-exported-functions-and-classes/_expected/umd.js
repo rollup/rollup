@@ -10,7 +10,15 @@
 	class bar {}
 	bar = 1;
 
-	exports.bar = bar;
-	exports.foo = foo;
+	Object.defineProperty(exports, "bar", {
+		configurable: true,
+		enumerable: true,
+		get: function () { return bar; }
+	});
+	Object.defineProperty(exports, "foo", {
+		configurable: true,
+		enumerable: true,
+		get: function () { return foo; }
+	});
 
 }));

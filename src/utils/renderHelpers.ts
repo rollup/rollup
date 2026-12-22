@@ -230,10 +230,20 @@ export function getCommaSeparatedNodesWithBoundaries<N extends Node>(
 
 // This assumes there are only white-space and comments between start and end
 export function removeLineBreaks(code: MagicString, start: number, end: number): void {
-	while (true) {
-		const [removeStart, removeEnd] = findFirstLineBreakOutsideComment(
-			code.original.slice(start, end)
-		);
+	while (start < end) {
+		const text = code.original.slice(start, end);
+		const [removeStart, removeEnd] = findFirstLineBreakOutsideComment(text);
+
+		// Earlier line breaks are inside block comments but still trigger ASI.
+		// Replace them with spaces so that '*' and '/' cannot form a closing delimiter.
+		const comments = removeStart === -1 ? text : text.slice(0, removeStart);
+		let position = findLineTerminator(comments, 0);
+		while (position !== -1) {
+			const next = getLineBreakEnd(comments, position);
+			code.overwrite(start + position, start + next, ' ');
+			position = findLineTerminator(comments, next);
+		}
+
 		if (removeStart === -1) {
 			break;
 		}

@@ -16,7 +16,9 @@ A List of Plugins may be found at [github.com/rollup/awesome](https://github.com
 
 ## A Simple Example
 
-The following plugin will intercept any imports of `virtual-module` without accessing the file system. This is for instance necessary if you want to use Rollup in a browser. It can even be used to replace entry points as shown in the example.
+A virtual module is a module whose source comes from a plugin instead of a file on disk. For example, a plugin can generate build metadata or start a browser-based build without reading an entry file.
+
+In this example, the config asks Rollup to use `virtual-module` as its entry point. Rollup passes that name to `resolveId`, which returns a module ID for it. Rollup then passes the resolved ID to `load`, which returns the JavaScript source to bundle. Both hooks return `null` for other IDs so that Rollup can continue with its usual lookup.
 
 ```js twoslash
 // @filename: rollup-plugin-my-example.js

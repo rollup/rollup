@@ -181,11 +181,12 @@ export default class Identifier extends IdentifierBase implements DeclarationPat
 					code.prependRight(this.start, `${this.name}: `);
 				}
 			}
-			// In strict mode, any variable named "eval" must be the actual "eval" function
+			// A simplified "delete" or "typeof" operand must not become a reference, and in strict
+			// mode, any variable named "eval" must be the actual "eval" function
 			if (
-				name === 'eval' &&
-				renderedParentType === NodeType.CallExpression &&
-				isCalleeOfRenderedParent
+				isCalleeOfRenderedParent &&
+				(renderedParentType === NodeType.UnaryExpression ||
+					(name === 'eval' && renderedParentType === NodeType.CallExpression))
 			) {
 				code.appendRight(this.start, '0, ');
 			}

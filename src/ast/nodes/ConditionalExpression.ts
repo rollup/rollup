@@ -227,7 +227,7 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 		}: NodeRenderOptions = BLANK
 	): void {
 		if (this.test.included) {
-			this.test.render(code, options, { renderedSurroundingElement });
+			this.test.render(code, options, { preventASI, renderedSurroundingElement });
 			this.consequent.render(code, options);
 			this.alternate.render(code, options);
 		} else {

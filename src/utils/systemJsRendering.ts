@@ -3,6 +3,7 @@ import * as NodeType from '../ast/nodes/NodeType';
 import type Variable from '../ast/variables/Variable';
 import { unescapeExportName } from './exportNames';
 import type { RenderOptions } from './renderHelpers';
+import { getSafeName } from './safeName';
 
 export function getSystemExportStatement(
 	exportedVariables: readonly Variable[],
@@ -54,12 +55,17 @@ export function renderSystemExportFunction(
 	code: MagicString,
 	options: RenderOptions
 ): void {
-	const { _, getDirectReturnIifeLeft } = options.snippets;
+	const { _, getDirectReturnIifeLeft, getPropertyAccess } = options.snippets;
+	const valueName = getSafeName(
+		'v',
+		new Set(exportedVariables.map(variable => variable.getName(getPropertyAccess))),
+		null
+	);
 	code.prependRight(
 		expressionStart,
 		getDirectReturnIifeLeft(
-			['v'],
-			`${getSystemExportStatement(exportedVariables, options)},${_}v`,
+			[valueName],
+			`${getSystemExportStatement(exportedVariables, options)},${_}${valueName}`,
 			{ needsArrowReturnParens: true, needsWrappedFunction: needsParens }
 		)
 	);
