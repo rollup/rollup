@@ -1,8 +1,8 @@
-System.register(['./main1.js'], (function (exports) {
+System.register(['./generated-main3.js'], (function (exports) {
 	'use strict';
 	return {
 		setters: [function (module) {
-			exports({ main2: module.m, shared: module.shared });
+			exports({ main2: module.b, shared: module.a });
 		}],
 		execute: (function () {
 
