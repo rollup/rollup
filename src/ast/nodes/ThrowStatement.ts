@@ -24,6 +24,7 @@ export default class ThrowStatement extends NodeBase {
 	includeNode(context: InclusionContext) {
 		if (!this.included) {
 			this.included = true;
+			if (!this.deoptimized) this.applyDeoptimizations();
 			this.argument.includePath(UNKNOWN_PATH, context);
 		}
 	}
