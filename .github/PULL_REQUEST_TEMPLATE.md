@@ -1,9 +1,16 @@
 <!--
-  ⚡️ katchow! We ❤️ Pull Requests!
+  This template is MANDATORY, do not remove it!
 
-  If you remove or skip this template, you'll make the 🐼 sad and the mighty god
-  of GitHub will appear and pile-drive the close button from a great height
-  while making animal noises.
+  Note that we are drowning in AI generated pull requests. Are you sure the
+  change you are proposing is useful to actual users of Rollup?
+  If you stumbled upon the issue yourself, then the answer is likely yes.
+  
+  Otherwise, as a guideline: If Rollup removes a code snippet that is
+  completely unused but might throw an Error in edge case scenarios, then
+  this is most likely not useful to fix: People who care about this error
+  might just retain it with a try...catch. Such PRs will most likely not be
+  merged to keep the Rollup code base manageable and not completely stall
+  development.
 
   Pull Request Requirements:
   * Please include tests to illustrate the problem this PR resolves.
