@@ -155,7 +155,7 @@ export interface AstContext {
 	requestTreeshakingPass: () => void;
 	traceExport: (
 		name: string,
-		options?: { probe?: boolean; probeRoot?: boolean }
+		options?: { importerForSideEffects?: Module; probe?: boolean; probeRoot?: boolean }
 	) => [variable: Variable | null, options?: VariableOptions];
 	traceVariable: (name: string) => Variable | null;
 	usesTopLevelAwait: boolean;
@@ -828,7 +828,14 @@ export default class Module {
 			}
 			if (foundNamespaceReexport[0]) {
 				const [namespaceReexportVariable, namespaceReexportOptions] = foundNamespaceReexport;
-				if (!probe && importerForSideEffects) {
+				// Also report these modules when the result comes from the cache
+				for (const module of namespaceReexportOptions.exportOrReexportModules) {
+					exportOrReexportModules?.add(module);
+				}
+				for (const module of namespaceReexportOptions.sideEffectModules) {
+					sideEffectModules?.add(module);
+				}
+				if (importerForSideEffects) {
 					const { exportOrReexportModules, sideEffectModules } = namespaceReexportOptions;
 					for (const module of exportOrReexportModules) {
 						if (importerForSideEffects.alternativeReexportModules.has(namespaceReexportVariable)) {
@@ -1078,7 +1085,7 @@ export default class Module {
 			newlyIncludedVariableInits: this.graph.newlyIncludedVariableInits,
 			options: this.options,
 			requestTreeshakingPass: () => (this.graph.needsTreeshakingPass = true),
-			traceExport: (name: string, options?: { probe?: boolean; probeRoot?: boolean }) =>
+			traceExport: (name, options) =>
 				this.getVariableForExportName(escapeExportName(name), options),
 			traceVariable: this.traceVariable.bind(this),
 			usesTopLevelAwait: false
@@ -1490,6 +1497,9 @@ export default class Module {
 		const foundExternalDeclarations = new Set<ExternalVariable>();
 		const sideEffectModules = new Set<Module>();
 		const exportOrReexportModules = new Set<Module>();
+		if (this.info.moduleSideEffects) {
+			sideEffectModules.add(this);
+		}
 		for (const module of this.exportAllModules) {
 			// Synthetic namespaces should not hide "regular" exports of the same name
 			if (module.info.syntheticNamedExports === name) {
