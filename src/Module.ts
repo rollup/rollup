@@ -187,7 +187,9 @@ function getVariableForExportNameRecursive(
 	const searchedModules = searchedNamesAndModules.get(name);
 	if (searchedModules) {
 		if (searchedModules.has(target)) {
-			return isExportAllSearch ? [null] : error(logCircularReexport(name, target.id));
+			return isExportAllSearch
+				? [null, { circularReexport: true }]
+				: error(logCircularReexport(name, target.id));
 		}
 		searchedModules.add(target);
 	} else {
@@ -727,7 +729,7 @@ export default class Module {
 				reexportDeclaration.module,
 				reexportDeclaration.localName,
 				importerForSideEffects,
-				false,
+				isExportAllSearch,
 				searchedNamesAndModules,
 				[...importChain, this.id],
 				sideEffectModules,
@@ -735,6 +737,9 @@ export default class Module {
 				probe
 			);
 			if (!variable) {
+				if (options?.circularReexport) {
+					return [null, options];
+				}
 				return this.error(
 					logMissingExport(
 						unescapeExportName(reexportDeclaration.localName),
@@ -771,11 +776,19 @@ export default class Module {
 			const variable = this.traceVariable(name, {
 				exportOrReexportModules,
 				importerForSideEffects,
+				isExportAllSearch,
 				searchedNamesAndModules,
 				sideEffectModules
 			});
 			if (!variable) {
-				return [null, { missingButExportExists: true }];
+				// traceVariable only returns null for an imported name when the
+				// import cycles back into the current export-all search
+				return [
+					null,
+					this.importDescriptions.has(name) && isExportAllSearch
+						? { circularReexport: true }
+						: { missingButExportExists: true }
+				];
 			}
 			if (importerForSideEffects) {
 				setAlternativeExporterIfCyclic(variable, importerForSideEffects, this);
@@ -1170,6 +1183,9 @@ export default class Module {
 			);
 
 			if (!declaration) {
+				if (options?.circularReexport) {
+					return null;
+				}
 				return this.error(
 					logMissingExport(
 						unescapeExportName(importDescription.name),
@@ -1676,6 +1692,7 @@ const copyNameToModulesMap = (
 	new Map(Array.from(searchedNamesAndModules, ([name, modules]) => [name, new Set(modules)]));
 
 interface VariableOptions {
+	circularReexport?: boolean;
 	exportOrReexportModules?: Set<Module>;
 	indirectExternal?: boolean;
 	missingButExportExists?: boolean;
