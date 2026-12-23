@@ -238,14 +238,16 @@ function needsForInitParentheses(node: BinaryExpression, code: string): boolean 
 		switch (parent.type) {
 			case NodeType.ConditionalExpression: {
 				if (child === parent.consequent) {
-					if (
-						parent.test.included ||
-						findFirstOccurrenceOutsideComment(
-							code.slice(0, child.start),
-							'(',
-							findFirstOccurrenceOutsideComment(code, '?', parent.test.end)
-						) !== -1
-					) {
+					if (parent.test.included) {
+						return false;
+					}
+					const questionPosition = findFirstOccurrenceOutsideComment(code, '?', parent.test.end);
+					const parenthesisPosition = findFirstOccurrenceOutsideComment(
+						code,
+						'(',
+						questionPosition
+					);
+					if (parenthesisPosition !== -1 && parenthesisPosition < child.start) {
 						return false;
 					}
 					isUnwrappedConsequent = true;
