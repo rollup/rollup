@@ -13,6 +13,7 @@ import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import { ARRAY_PROTOTYPE } from './shared/ArrayPrototype';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
+import { UnknownObjectValue } from './shared/Expression';
 import { NodeBase } from './shared/Node';
 import { ObjectEntity, type ObjectProperty } from './shared/ObjectEntity';
 import SpreadElement from './SpreadElement';
@@ -49,7 +50,9 @@ export default class ArrayExpression extends NodeBase {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		return this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
+		return path.length === 0
+			? UnknownObjectValue
+			: this.getObjectEntity().getLiteralValueAtPath(path, recursionTracker, origin);
 	}
 
 	getReturnExpressionWhenCalledAtPath(
