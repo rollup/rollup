@@ -239,7 +239,7 @@ async function handleGenerateWrite(
 			await outputPluginDriver.hookParallel('writeBundle', [outputOptions, generated]);
 			timeEnd('WRITE', 1);
 		}
-		return createOutput(generated);
+		return createOutput(generated, bundle.inputIndexByFileName);
 	});
 }
 
@@ -296,7 +296,10 @@ function getOutputOptions(
 	);
 }
 
-function createOutput(outputBundle: OutputBundle): RollupOutput {
+function createOutput(
+	outputBundle: OutputBundle,
+	inputIndexByFileName: ReadonlyMap<string, number>
+): RollupOutput {
 	return {
 		output: (
 			Object.values(outputBundle).filter(outputFile => Object.keys(outputFile).length > 0) as (
@@ -304,7 +307,9 @@ function createOutput(outputBundle: OutputBundle): RollupOutput {
 			)[]
 		).sort(
 			(outputFileA, outputFileB) =>
-				getSortingFileType(outputFileA) - getSortingFileType(outputFileB)
+				getSortingFileType(outputFileA) - getSortingFileType(outputFileB) ||
+				(inputIndexByFileName.get(outputFileA.fileName) ?? Number.MAX_SAFE_INTEGER) -
+					(inputIndexByFileName.get(outputFileB.fileName) ?? Number.MAX_SAFE_INTEGER)
 		) as [OutputChunk, ...(OutputChunk | OutputAsset)[]]
 	};
 }

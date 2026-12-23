@@ -113,7 +113,11 @@ export default class Property extends PropertyBase implements DeclarationPattern
 	}
 
 	includePath(path: ObjectPath, context: InclusionContext) {
-		this.included = true;
+		if (!this.included) {
+			this.included = true;
+			// This may happen after the parent object was already included in this pass
+			this.scope.context.requestTreeshakingPass();
+		}
 		this.value.includePath(path, context);
 	}
 
