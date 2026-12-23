@@ -3,11 +3,13 @@ import { type RenderOptions, renderStatementList } from '../../utils/renderHelpe
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import BlockScope from '../scopes/BlockScope';
 import type ChildScope from '../scopes/ChildScope';
+import type ReturnValueScope from '../scopes/ReturnValueScope';
+import { ReturnReachability } from '../utils/ReturnReachability';
+import { UNDEFINED_EXPRESSION } from '../values';
 import ExpressionStatement from './ExpressionStatement';
 import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
-import { UNKNOWN_EXPRESSION } from './shared/Expression';
 import {
 	doNotDeoptimize,
 	type IncludeChildren,
@@ -20,6 +22,8 @@ export default class BlockStatement extends NodeBase {
 	declare parent: nodes.BlockStatementParent;
 	declare body: readonly nodes.Statement[];
 	declare type: NodeType.tBlockStatement;
+	private implicitReturnReachability: ReturnReachability | null = null;
+	private returnValueScope: ReturnValueScope | null = null;
 
 	private get deoptimizeBody(): boolean {
 		return isFlagSet(this.flags, Flag.deoptimizeBody);
@@ -35,10 +39,14 @@ export default class BlockStatement extends NodeBase {
 		this.flags = setFlag(this.flags, Flag.directlyIncluded, value);
 	}
 
-	addImplicitReturnExpressionToScope(): void {
+	addImplicitReturnExpressionToScope(returnValueScope: ReturnValueScope): void {
+		this.returnValueScope = returnValueScope;
 		const lastStatement = this.body[this.body.length - 1];
 		if (!lastStatement || lastStatement.type !== NodeType.ReturnStatement) {
-			this.scope.addReturnExpression(UNKNOWN_EXPRESSION);
+			const reachability = new ReturnReachability(this.scope.context);
+			this.implicitReturnReachability = reachability;
+			returnValueScope.addReturnExpression(UNDEFINED_EXPRESSION, reachability);
+			if (this.deoptimizeBody) reachability.markReached();
 		}
 	}
 
@@ -50,11 +58,23 @@ export default class BlockStatement extends NodeBase {
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (this.deoptimizeBody) return true;
+		let hasEffect = false;
+		let analysedAllReachableStatements = true;
 		for (const node of this.body) {
 			if (context.brokenFlow) break;
-			if (node.hasEffects(context)) return true;
+			if ((hasEffect = node.hasEffects(context))) {
+				analysedAllReachableStatements = false;
+				break;
+			}
 		}
-		return false;
+
+		if (analysedAllReachableStatements) {
+			if (!context.brokenFlow && this.implicitReturnReachability) {
+				this.implicitReturnReachability.markReached();
+			}
+			this.returnValueScope?.markReturnExpressionsAnalysed();
+		}
+		return hasEffect;
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren): void {
@@ -66,6 +86,11 @@ export default class BlockStatement extends NodeBase {
 				if (includeChildrenRecursively || node.shouldBeIncluded(context))
 					node.include(context, includeChildrenRecursively);
 			}
+
+			if (this.implicitReturnReachability && (includeChildrenRecursively || !context.brokenFlow)) {
+				this.implicitReturnReachability.markReached();
+			}
+			this.returnValueScope?.markReturnExpressionsAnalysed();
 		}
 	}
 

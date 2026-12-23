@@ -1,6 +1,7 @@
 import type MagicString from 'magic-string';
 import type { ast } from '../../rollup/types';
 import type { RenderOptions } from '../../utils/renderHelpers';
+import UNASSIGNED from '../../utils/unassigned';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
@@ -14,6 +15,7 @@ import {
 import { getRenderedLiteralValue } from '../utils/renderLiteralValue';
 import Identifier from './Identifier';
 import type { LiteralValue } from './Literal';
+import MemberExpression from './MemberExpression';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
@@ -27,6 +29,7 @@ import {
 } from './shared/Expression';
 import type { IncludeChildren } from './shared/Node';
 import { NodeBase, onlyIncludeSelf } from './shared/Node';
+import type Super from './Super';
 
 const unaryOperators: Record<
 	ast.UnaryExpression['operator'],
@@ -41,8 +44,6 @@ const unaryOperators: Record<
 	'~': value => ~(value as NonNullable<LiteralValue>)
 };
 
-const UNASSIGNED = Symbol('Unassigned');
-
 export default class UnaryExpression extends NodeBase {
 	declare parent: nodes.UnaryExpressionParent;
 	declare argument: nodes.Expression;
@@ -55,6 +56,19 @@ export default class UnaryExpression extends NodeBase {
 	}
 	set prefix(value: boolean) {
 		this.flags = setFlag(this.flags, Flag.prefix, value);
+	}
+
+	bind(): void {
+		super.bind();
+		if (this.operator === 'delete' && this.argument instanceof MemberExpression) {
+			let object: nodes.Expression | Super = this.argument;
+			while (object instanceof MemberExpression) {
+				object = object.object;
+			}
+			if (object instanceof Identifier && object.variable) {
+				this.scope.markVariableMutation(object.variable);
+			}
+		}
 	}
 
 	deoptimizeCache(): void {

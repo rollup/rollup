@@ -6,23 +6,24 @@ import {
 	findNonWhiteSpace,
 	removeLineBreaks
 } from '../../utils/renderHelpers';
+import UNASSIGNED from '../../utils/unassigned';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { createInclusionContext } from '../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
+import { PathMap } from '../utils/PathMap';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
 import { EMPTY_PATH, SHARED_RECURSION_TRACKER, UNKNOWN_PATH } from '../utils/PathTracker';
-import { tryCastLiteralValueToBoolean } from '../utils/tryCastLiteralValueToBoolean';
+import { memoizeReturnComposition, type ReturnCompositionState } from '../utils/returnComposition';
+import {
+	mergeLiteralValues,
+	tryCastLiteralValueToBoolean
+} from '../utils/tryCastLiteralValueToBoolean';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
-import {
-	includeInteraction,
-	UnknownFalsyValue,
-	UnknownTruthyValue,
-	UnknownValue
-} from './shared/Expression';
+import { includeInteraction, UnknownValue } from './shared/Expression';
 import { MultiExpression } from './shared/MultiExpression';
 import type { IncludeChildren } from './shared/Node';
 import { doNotDeoptimize, NodeBase, onlyIncludeSelfNoDeoptimize } from './shared/Node';
@@ -50,12 +51,28 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 
 	private expressionsToBeDeoptimized: DeoptimizableEntity[] = [];
 	private usedBranch: nodes.Expression | null = null;
+	private literalValues: PathMap<LiteralValueOrUnknown> | null = null;
+	private invalidations = 0;
+	private dependentEntities: Set<DeoptimizableEntity> | null = null;
+	private deoptimizedArguments: WeakMap<NodeInteraction, PathMap<true>> | null = null;
+	private includedCallArguments: WeakMap<
+		InclusionContext,
+		WeakMap<NodeInteractionCalled, PathMap<true>>
+	> | null = null;
 
 	deoptimizeArgumentsOnInteractionAtPath(
 		interaction: NodeInteraction,
 		path: ObjectPath,
 		recursionTracker: EntityPathTracker
 	): void {
+		let paths = this.deoptimizedArguments?.get(interaction);
+		if (!paths) {
+			paths = new PathMap<true>();
+			(this.deoptimizedArguments ??= new WeakMap()).set(interaction, paths);
+		}
+		const entry = paths.at(path);
+		if (entry.value === true) return;
+		entry.value = true;
 		this.consequent.deoptimizeArgumentsOnInteractionAtPath(interaction, path, recursionTracker);
 		this.alternate.deoptimizeArgumentsOnInteractionAtPath(interaction, path, recursionTracker);
 	}
@@ -63,6 +80,8 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 	deoptimizeCache(): void {
 		if (this.hasDeoptimizedCache) return;
 		this.hasDeoptimizedCache = true;
+		this.invalidations++;
+		this.literalValues = null;
 		if (this.usedBranch !== null) {
 			const unusedBranch = this.usedBranch === this.consequent ? this.alternate : this.consequent;
 			this.usedBranch = null;
@@ -74,6 +93,13 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 			this.expressionsToBeDeoptimized = EMPTY_ARRAY as unknown as DeoptimizableEntity[];
 			for (const expression of expressionsToBeDeoptimized) {
 				expression.deoptimizeCache();
+			}
+		}
+		const { dependentEntities } = this;
+		this.dependentEntities = null;
+		if (dependentEntities) {
+			for (const entity of dependentEntities) {
+				entity.deoptimizeCache();
 			}
 		}
 	}
@@ -98,52 +124,71 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 			if (this.hasDeoptimizedCache) {
 				return UnknownValue;
 			}
-			const consequentValue = this.consequent.getLiteralValueAtPath(path, recursionTracker, origin);
-			const castedConsequentValue = tryCastLiteralValueToBoolean(consequentValue);
-			if (castedConsequentValue === UnknownValue) return UnknownValue;
-			const alternateValue = this.alternate.getLiteralValueAtPath(path, recursionTracker, origin);
-			const castedAlternateValue = tryCastLiteralValueToBoolean(alternateValue);
-			if (castedConsequentValue !== castedAlternateValue) return UnknownValue;
-			this.expressionsToBeDeoptimized.push(origin);
-			if (consequentValue !== alternateValue)
-				return castedConsequentValue ? UnknownTruthyValue : UnknownFalsyValue;
-			return consequentValue;
+			let entry = (this.literalValues ??= new PathMap()).at(path);
+			if (entry.value === UNASSIGNED) {
+				let invalidations: number;
+				do {
+					invalidations = this.invalidations;
+					entry = (this.literalValues ??= new PathMap()).at(path);
+					// Cut cycles while computing the value for this path
+					entry.value = UnknownValue;
+					entry.value = this.doGetLiteralValueAtPath(path, recursionTracker);
+				} while (invalidations !== this.invalidations);
+			}
+			if (origin !== this) (this.dependentEntities ??= new Set()).add(origin);
+			return entry.value;
 		}
 		this.expressionsToBeDeoptimized.push(origin);
 		return usedBranch.getLiteralValueAtPath(path, recursionTracker, origin);
+	}
+
+	private doGetLiteralValueAtPath(
+		path: ObjectPath,
+		recursionTracker: EntityPathTracker
+	): LiteralValueOrUnknown {
+		if (this.hasDeoptimizedCache) return UnknownValue;
+		const consequentValue = this.consequent.getLiteralValueAtPath(path, recursionTracker, this);
+		if (consequentValue === UnknownValue) return UnknownValue;
+		const alternateValue = this.alternate.getLiteralValueAtPath(path, recursionTracker, this);
+		return mergeLiteralValues(consequentValue, alternateValue);
 	}
 
 	getReturnExpressionWhenCalledAtPath(
 		path: ObjectPath,
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
+		origin: DeoptimizableEntity,
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		const usedBranch = this.getUsedBranch();
-		if (!usedBranch)
-			return [
-				new MultiExpression([
+		if (!usedBranch) {
+			return memoizeReturnComposition(compositionState, this, path, interaction, origin, state => [
+				MultiExpression.of([
 					this.consequent.getReturnExpressionWhenCalledAtPath(
 						path,
 						interaction,
 						recursionTracker,
-						origin
+						origin,
+						state
 					)[0],
 					this.alternate.getReturnExpressionWhenCalledAtPath(
 						path,
 						interaction,
 						recursionTracker,
-						origin
+						origin,
+						state
 					)[0]
 				]),
 				false
-			];
+			]);
+		}
 		this.expressionsToBeDeoptimized.push(origin);
 		return usedBranch.getReturnExpressionWhenCalledAtPath(
 			path,
 			interaction,
 			recursionTracker,
-			origin
+			origin,
+			compositionState
 		);
 	}
 
@@ -200,6 +245,19 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 		context: InclusionContext
 	): void {
 		if (path.length === 0) {
+			let interactionsByContext = this.includedCallArguments?.get(context);
+			if (!interactionsByContext) {
+				interactionsByContext = new WeakMap();
+				(this.includedCallArguments ??= new WeakMap()).set(context, interactionsByContext);
+			}
+			let paths = interactionsByContext.get(interaction);
+			if (!paths) {
+				paths = new PathMap<true>();
+				interactionsByContext.set(interaction, paths);
+			}
+			const entry = paths.at(EMPTY_PATH);
+			if (entry.value === true) return;
+			entry.value = true;
 			const usedBranch = this.getUsedBranch();
 			if (usedBranch) {
 				usedBranch.includeCallArgumentsWhenCalledAtPath(EMPTY_PATH, interaction, context);
@@ -264,9 +322,8 @@ export default class ConditionalExpression extends NodeBase implements Deoptimiz
 		const testValue = tryCastLiteralValueToBoolean(
 			this.test.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
 		);
-		return typeof testValue === 'symbol'
-			? null
-			: (this.usedBranch = testValue ? this.consequent : this.alternate);
+		if (typeof testValue === 'symbol' || this.hasDeoptimizedCache) return null;
+		return (this.usedBranch = testValue ? this.consequent : this.alternate);
 	}
 }
 

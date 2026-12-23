@@ -54,6 +54,7 @@ export default class Identifier extends IdentifierBase implements DeclarationPat
 			this.isVariableReference = true;
 			if (this.assignmentInteraction) {
 				this.variable.markTargetOfAssignment();
+				this.scope.markVariableMutation(this.variable);
 			}
 		}
 	}
