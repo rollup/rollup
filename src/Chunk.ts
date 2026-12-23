@@ -217,6 +217,7 @@ export default class Chunk {
 	execIndex: number;
 	exportMode: 'none' | 'named' | 'default' = 'named';
 	facadeModule: Module | null = null;
+	inputIndex?: number;
 	namespaceVariableName = '';
 	suggestedVariableName: string;
 	variableName = '';
@@ -903,6 +904,7 @@ export default class Chunk {
 		if (fileName) {
 			this.fileName = fileName;
 		} else {
+			this.inputIndex = facadedModule.inputIndexByEntryName?.get(name ?? null);
 			this.name = this.outputOptions.sanitizeFileName(
 				name ||
 					(preservePath

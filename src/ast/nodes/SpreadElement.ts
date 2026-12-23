@@ -49,7 +49,11 @@ export default class SpreadElement extends NodeBase {
 	}
 
 	includeNode(context: InclusionContext) {
-		this.included = true;
+		if (!this.included) {
+			this.included = true;
+			// This may happen after the parent object was already included in this pass
+			this.scope.context.requestTreeshakingPass();
+		}
 		if (!this.deoptimized) this.applyDeoptimizations();
 		this.argument.includePath(UNKNOWN_PATH, context);
 	}
