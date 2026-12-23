@@ -1,7 +1,11 @@
 import type MagicString from 'magic-string';
 import type { ast } from '../../rollup/types';
 import { BLANK } from '../../utils/blank';
-import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
+import {
+	findFirstOccurrenceOutsideComment,
+	type NodeRenderOptions,
+	type RenderOptions
+} from '../../utils/renderHelpers';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
@@ -23,7 +27,7 @@ import ExpressionStatement from './ExpressionStatement';
 import Identifier from './Identifier';
 import Literal, { type LiteralValue } from './Literal';
 import type * as nodes from './node-unions';
-import type * as NodeType from './NodeType';
+import * as NodeType from './NodeType';
 import {
 	type InclusionOptions,
 	type LiteralValueOrUnknown,
@@ -235,6 +239,10 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 		} else {
 			this.left.render(code, options, { renderedSurroundingElement });
 			this.right.render(code, options);
+			if (this.operator === 'in' && needsForInitParentheses(this, code.original)) {
+				code.prependRight(this.start, '(');
+				code.appendLeft(this.end, ')');
+			}
 		}
 	}
 }
@@ -250,3 +258,51 @@ function getOperandLiteral(operand: nodes.Expression): Literal | null {
 }
 
 BinaryExpression.prototype.applyDeoptimizations = doNotDeoptimize;
+
+// An unparenthesized "in" is not allowed in the initializer of a "for" loop except in the
+// consequent of a conditional expression, which may be simplified
+function needsForInitParentheses(node: BinaryExpression, code: string): boolean {
+	let isUnwrappedConsequent = false;
+	let child: nodes.AstNode = node;
+	let parent: nodes.AstNode = node.parent;
+	while (true) {
+		switch (parent.type) {
+			case NodeType.ConditionalExpression: {
+				if (child === parent.consequent) {
+					if (parent.test.included) {
+						return false;
+					}
+					const questionPosition = findFirstOccurrenceOutsideComment(code, '?', parent.test.end);
+					const parenthesisPosition = findFirstOccurrenceOutsideComment(
+						code,
+						'(',
+						questionPosition
+					);
+					if (parenthesisPosition !== -1 && parenthesisPosition < child.start) {
+						return false;
+					}
+					isUnwrappedConsequent = true;
+				}
+				break;
+			}
+			case NodeType.ArrowFunctionExpression:
+			case NodeType.AssignmentExpression:
+			case NodeType.BinaryExpression:
+			case NodeType.LogicalExpression:
+			case NodeType.SequenceExpression:
+			case NodeType.VariableDeclaration:
+			case NodeType.VariableDeclarator:
+			case NodeType.YieldExpression: {
+				break;
+			}
+			case NodeType.ForStatement: {
+				return isUnwrappedConsequent && child === parent.init;
+			}
+			default: {
+				return false;
+			}
+		}
+		child = parent;
+		parent = parent.parent as nodes.AstNode;
+	}
+}
