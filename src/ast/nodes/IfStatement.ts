@@ -3,6 +3,7 @@ import type { RenderOptions } from '../../utils/renderHelpers';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import { type HasEffectsContext, type InclusionContext } from '../ExecutionContext';
 import type TrackingScope from '../scopes/TrackingScope';
+import { isStatementList } from '../utils/isStatementList';
 import { EMPTY_PATH, SHARED_RECURSION_TRACKER } from '../utils/PathTracker';
 import { tryCastLiteralValueToBoolean } from '../utils/tryCastLiteralValueToBoolean';
 import type Variable from '../variables/Variable';
@@ -72,24 +73,34 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 		} = options;
 		// Note that unknown test values are always included
 		const testValue = this.getTestValue();
-		const hoistedDeclarations: Identifier[] = [];
 		const includesIfElse = this.test.included;
 		const noTreeshake = !this.scope.context.options.treeshake;
+		const rendersConsequent =
+			this.consequent.included && (noTreeshake || typeof testValue === 'symbol' || testValue);
+		const rendersAlternate =
+			this.alternate?.included && (noTreeshake || typeof testValue === 'symbol' || !testValue);
+		const hoistedDeclarations: Identifier[] = [];
+		if (!rendersConsequent) {
+			hoistedDeclarations.push(...this.consequentScope.hoistedDeclarations);
+		}
+		if (this.alternate && !rendersAlternate) {
+			hoistedDeclarations.push(...this.alternateScope!.hoistedDeclarations);
+		}
+		const hoistedVariables = this.getHoistedVariables(hoistedDeclarations, getPropertyAccess);
 		if (includesIfElse) {
 			this.test.render(code, options);
 		} else {
 			code.remove(this.start, this.consequent.start);
 		}
-		if (this.consequent.included && (noTreeshake || typeof testValue === 'symbol' || testValue)) {
+		if (rendersConsequent) {
 			this.consequent.render(code, options);
 		} else {
 			const needsStatement =
-				includesIfElse || !(this.isInStatementList() || (this.alternate?.included && !testValue));
+				includesIfElse || !(rendersAlternate || hoistedVariables || isStatementList(this.parent));
 			code.overwrite(this.consequent.start, this.consequent.end, needsStatement ? ';' : '');
-			hoistedDeclarations.push(...this.consequentScope.hoistedDeclarations);
 		}
 		if (this.alternate) {
-			if (this.alternate.included && (noTreeshake || typeof testValue === 'symbol' || !testValue)) {
+			if (rendersAlternate) {
 				if (includesIfElse) {
 					if (code.original.charCodeAt(this.alternate.start - 1) === 101) {
 						code.prependLeft(this.alternate.start, ' ');
@@ -104,10 +115,31 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 				} else {
 					code.remove(this.consequent.end, this.end);
 				}
-				hoistedDeclarations.push(...this.alternateScope!.hoistedDeclarations);
 			}
 		}
-		this.renderHoistedDeclarations(hoistedDeclarations, code, getPropertyAccess);
+		if (hoistedVariables) {
+			const needsBraces = !isStatementList(this.parent);
+			code.prependRight(this.start, `${needsBraces ? '{ ' : ''}var ${hoistedVariables}; `);
+			if (needsBraces) {
+				code.appendLeft(this.end, ` }`);
+			}
+		}
+	}
+
+	private getHoistedVariables(
+		hoistedDeclarations: readonly Identifier[],
+		getPropertyAccess: (name: string) => string
+	): string {
+		return [
+			...new Set(
+				hoistedDeclarations.map(identifier => {
+					const variable = identifier.variable!;
+					return this.shouldHoistVariable(variable) ? variable.getName(getPropertyAccess) : '';
+				})
+			)
+		]
+			.filter(Boolean)
+			.join(', ');
 	}
 
 	private getTestValue(): LiteralValueOrUnknown {
@@ -152,35 +184,6 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 		if (this.alternate?.shouldBeIncluded(context)) {
 			this.alternate.include(context, false, { asSingleStatement: true });
 			context.brokenFlow = context.brokenFlow && consequentBrokenFlow;
-		}
-	}
-
-	private isInStatementList(): boolean {
-		const parentType = this.parent.type;
-		return parentType === NodeType.Program || parentType === NodeType.BlockStatement;
-	}
-
-	private renderHoistedDeclarations(
-		hoistedDeclarations: readonly Identifier[],
-		code: MagicString,
-		getPropertyAccess: (name: string) => string
-	) {
-		const hoistedVariables = [
-			...new Set(
-				hoistedDeclarations.map(identifier => {
-					const variable = identifier.variable!;
-					return this.shouldHoistVariable(variable) ? variable.getName(getPropertyAccess) : '';
-				})
-			)
-		]
-			.filter(Boolean)
-			.join(', ');
-		if (hoistedVariables) {
-			const needsBraces = !this.isInStatementList();
-			code.prependRight(this.start, `${needsBraces ? '{ ' : ''}var ${hoistedVariables}; `);
-			if (needsBraces) {
-				code.appendLeft(this.end, ` }`);
-			}
 		}
 	}
 

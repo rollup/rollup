@@ -27,7 +27,12 @@ log.push('do-while');
 for (const name of ['a', 'b'])
 	if (!debug);
 	else log.push(name);
-log.push('else');
+log.push('removed else');
+
+for (const name of ['a', 'b'])
+	if (debug) log.push('unused');
+	else log.push(name);
+log.push('included else');
 
 for (const name of ['a', 'b']) label: if (debug) log.push(name);
 log.push('label');
