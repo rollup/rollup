@@ -18,6 +18,7 @@ export const UnknownValue = Symbol('Unknown Value');
 export const UnknownBigIntValue = Symbol('Unknown BigInt Value');
 export const UnknownTruthyValue = Symbol('Unknown Truthy Value');
 export const UnknownFalsyValue = Symbol('Unknown Falsy Value');
+export const UnknownObjectValue = Symbol('Unknown Object Value');
 
 export type LiteralValueOrUnknown =
 	| LiteralValue
@@ -26,6 +27,7 @@ export type LiteralValueOrUnknown =
 	| typeof UnknownWellKnown
 	| typeof UnknownTruthyValue
 	| typeof UnknownFalsyValue
+	| typeof UnknownObjectValue
 	| WellKnownSymbol;
 
 export interface InclusionOptions {
