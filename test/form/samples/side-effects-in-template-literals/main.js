@@ -8,6 +8,8 @@ function modifyX () {
 
 const a = `${noEffects()}has an unknown substitution`;
 const primitive = `${42}is removed`;
+const bigint = `${1n}is removed`;
+const falsy = `${globalThis.unknownCondition ? false : 0}is removed`;
 
 const b = `${globalThis.unknown()}has effects`;
 

@@ -1,6 +1,6 @@
 import type MagicString from 'magic-string';
-import { doNothing } from '../../utils/doNothing';
 import type { RenderOptions } from '../../utils/renderHelpers';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
 import { INTERACTION_ACCESSED, INTERACTION_CALLED } from '../NodeInteractions';
@@ -14,17 +14,24 @@ import {
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
 import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expression';
-import { UNKNOWN_RETURN_EXPRESSION, UnknownValue } from './shared/Expression';
+import {
+	UNKNOWN_RETURN_EXPRESSION,
+	UnknownBigIntValue,
+	UnknownFalsyValue,
+	UnknownValue
+} from './shared/Expression';
 import { NodeBase } from './shared/Node';
 import type TemplateElement from './TemplateElement';
 
-export default class TemplateLiteral extends NodeBase {
+export default class TemplateLiteral extends NodeBase implements DeoptimizableEntity {
 	declare parent: nodes.TemplateLiteralParent;
 	declare expressions: nodes.Expression[];
 	declare quasis: TemplateElement[];
 	declare type: NodeType.tTemplateLiteral;
 
 	deoptimizeArgumentsOnInteractionAtPath(): void {}
+
+	deoptimizeCache(): void {}
 
 	getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
 		if (path.length > 0 || this.quasis.length !== 1) {
@@ -46,10 +53,10 @@ export default class TemplateLiteral extends NodeBase {
 		if (super.hasEffects(context)) return true;
 		// Unknown values may call a coercion method or be a Symbol, which throws.
 		return this.expressions.some(expression => {
-			const value = expression.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, {
-				deoptimizeCache: doNothing
-			});
-			return typeof value === 'symbol';
+			const value = expression.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this);
+			return (
+				typeof value === 'symbol' && value !== UnknownBigIntValue && value !== UnknownFalsyValue
+			);
 		});
 	}
 
