@@ -590,6 +590,8 @@ Pass the `cache` property of a previous bundle to [`rollup.rollup`](../javascrip
 
 [`rollup.watch`](../javascript-api/index.md#rollup-watch) and the CLI's `--watch` mode manage their own cache across rebuilds. They ignore the `cache` option, including `false`. If a plugin’s `transform` hook reads additional files, call [`this.addWatchFile`](../plugin-development/index.md#this-addwatchfile) for each file so Rollup reruns the transform when the file changes.
 
+For unchanged modules, Rollup can reuse cached decisions about which imports are [external](#external). Start with a fresh cache if you change `external` or if your `external` function returns different results for the same imports. If you alternate between configurations, keep a separate cache for each one.
+
 ```js twoslash
 const rollup = require('rollup');
 // ---cut-start---
