@@ -266,9 +266,7 @@ export default class Module {
 	declare originalCode: string;
 	declare originalSourcemap: ExistingDecodedSourceMap | null;
 	preserveSignature: PreserveEntrySignaturesOption;
-	declare cachedResolutions: ModuleJSON | undefined;
-	declare externalChecks: ModuleJSON['externalChecks'];
-	readonly resolvedIds: ResolvedIdMap = Object.create(null);
+	declare resolvedIds: ResolvedIdMap;
 	declare scope: ModuleScope;
 	readonly sideEffectDependenciesByVariable = new Map<Variable, Set<Module>>();
 	declare sourcemapChain: DecodedSourceMapOrMissing[];
@@ -948,12 +946,14 @@ export default class Module {
 		loadSourcemap,
 		originalCode,
 		originalSourcemap,
+		resolvedIds,
 		sourcemapChain,
 		transformDependencies,
 		transformFiles,
 		safeVariableNames,
 		...moduleOptions
 	}: TransformModuleJSON & {
+		resolvedIds?: ResolvedIdMap;
 		transformFiles?: EmittedFile[] | undefined;
 	}): Promise<void> {
 		timeStart('generate ast', 3);
@@ -984,6 +984,8 @@ export default class Module {
 		this.transformDependencies = transformDependencies;
 		this.customTransformCache = customTransformCache;
 		this.updateOptions(moduleOptions);
+
+		this.resolvedIds = resolvedIds ?? Object.create(null);
 
 		// By default, `id` is the file name. Custom resolvers and loaders
 		// can change that, but it makes sense to use it for the source file name
@@ -1074,7 +1076,6 @@ export default class Module {
 			code: this.info.code!,
 			customTransformCache: this.customTransformCache,
 			dependencies: Array.from(this.dependencies, getId),
-			externalChecks: this.externalChecks,
 			id: this.id,
 			loadSourcemap: this.loadSourcemap,
 			meta: this.info.meta,

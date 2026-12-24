@@ -153,12 +153,6 @@ export interface ModuleJSON extends TransformModuleJSON, ModuleOptions {
 	safeVariableNames: Record<string, string> | null;
 	ast: ProgramNode;
 	dependencies: string[];
-	externalChecks?:
-		| Record<
-				string,
-				{ external: boolean; id: string; importer: string | undefined; resolved: boolean }[]
-		  >
-		| undefined;
 	id: string;
 	resolvedIds: ResolvedIdMap;
 	transformFiles: EmittedFile[] | undefined;

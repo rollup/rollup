@@ -583,6 +583,8 @@ export default (async () => ({
 
 The `cache` property of a previous bundle. Use it to speed up subsequent builds in watch mode — Rollup will only reanalyse the modules that have changed. Setting this option explicitly to `false` will prevent generating the `cache` property on the bundle and also deactivate caching for plugins.
 
+For unchanged modules, Rollup can reuse cached decisions about which imports are [external](#external). Start with a fresh cache if you change `external` or if your `external` function returns different results for the same imports. If you alternate between configurations, keep a separate cache for each one.
+
 ```js twoslash
 const rollup = require('rollup');
 // ---cut-start---
