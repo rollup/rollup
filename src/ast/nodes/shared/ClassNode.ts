@@ -21,7 +21,11 @@ import MethodDefinition from '../MethodDefinition';
 import type * as nodes from '../node-unions';
 import * as NodeType from '../NodeType';
 import PropertyDefinition from '../PropertyDefinition';
-import { type ExpressionEntity, type LiteralValueOrUnknown } from './Expression';
+import {
+	type ExpressionEntity,
+	type LiteralValueOrUnknown,
+	UNKNOWN_RETURN_EXPRESSION
+} from './Expression';
 import type { ExpressionNode } from './Node';
 import { type IncludeChildren, NodeBase, onlyIncludeSelf } from './Node';
 import { ObjectEntity, type ObjectProperty } from './ObjectEntity';
@@ -76,6 +80,17 @@ export default class ClassNode extends NodeBase implements DeoptimizableEntity {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): [expression: ExpressionEntity, isPure: boolean] {
+		if (path.length === 0) {
+			const instantiatedConstructor = this.classConstructor ?? this.superClass;
+			return instantiatedConstructor
+				? instantiatedConstructor.getReturnExpressionWhenCalledAtPath(
+						path,
+						interaction,
+						recursionTracker,
+						origin
+					)
+				: UNKNOWN_RETURN_EXPRESSION;
+		}
 		return this.getObjectEntity().getReturnExpressionWhenCalledAtPath(
 			path,
 			interaction,

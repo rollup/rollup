@@ -2,6 +2,7 @@ import type MagicString from 'magic-string';
 import type { NormalizedTreeshakingOptions } from '../../rollup/types';
 import { renderCallArguments } from '../../utils/renderCallArguments';
 import type { RenderOptions } from '../../utils/renderHelpers';
+import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
 import { INTERACTION_ACCESSED, INTERACTION_CALLED } from '../NodeInteractions';
@@ -16,7 +17,7 @@ import type * as NodeType from './NodeType';
 import type { IncludeChildren } from './shared/Node';
 import { NodeBase } from './shared/Node';
 
-export default class NewExpression extends NodeBase {
+export default class NewExpression extends NodeBase implements DeoptimizableEntity {
 	declare parent: nodes.NewExpressionParent;
 	declare arguments: nodes.Expression[];
 	declare callee: nodes.Expression;
@@ -24,6 +25,9 @@ export default class NewExpression extends NodeBase {
 	declare private interaction: NodeInteractionCalled;
 	/** Marked with #__PURE__ annotation */
 	annotationPure?: boolean;
+
+	// Reassigning the callee already deoptimizes what its previous value returns
+	deoptimizeCache(): void {}
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (!this.deoptimized) this.applyDeoptimizations();
@@ -86,6 +90,14 @@ export default class NewExpression extends NodeBase {
 			EMPTY_PATH,
 			SHARED_RECURSION_TRACKER
 		);
+		// If a constructor returns an object, mutating the instance mutates that object
+		const [returnExpression] = this.callee.getReturnExpressionWhenCalledAtPath(
+			EMPTY_PATH,
+			this.interaction,
+			SHARED_RECURSION_TRACKER,
+			this
+		);
+		returnExpression.deoptimizePath(UNKNOWN_PATH);
 		this.scope.context.requestTreeshakingPass();
 	}
 }
