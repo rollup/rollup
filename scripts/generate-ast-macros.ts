@@ -82,13 +82,14 @@ const astMacros = astNodeNamesWithFieldOrder
 				}
 				case 'String': {
 					valuesInput += `, ${field.name} => $${field.name}_value:expr`;
+					const stringConverter = field.wtf8Bytes ? 'convert_wtf8_bytes' : 'convert_string';
 					fieldConverters += field.optional
 						? `
     if let Some(value) = $${field.name}_value.as_ref() {
-      $self.convert_string(value, end_position + ${reservedBytes});
+      $self.${stringConverter}(value, end_position + ${reservedBytes});
     }`
 						: `
-    $self.convert_string($${field.name}_value, end_position + ${reservedBytes});`;
+    $self.${stringConverter}($${field.name}_value, end_position + ${reservedBytes});`;
 					break;
 				}
 				case 'ScopeOffset': {
