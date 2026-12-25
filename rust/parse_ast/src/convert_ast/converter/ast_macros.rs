@@ -413,7 +413,7 @@ macro_rules! store_jsx_text {
     let walk_entry = $self.on_node_enter::<56>();
     let end_position = $self.add_type_and_start(&56u32.to_ne_bytes(), &$span, 12, false);
     // value
-    $self.convert_string($value_value, end_position + 4);
+    $self.convert_wtf8_bytes($value_value, end_position + 4);
     // raw
     $self.convert_string($raw_value, end_position + 8);
     // end
@@ -534,7 +534,7 @@ macro_rules! store_literal_string {
     let walk_entry = $self.on_node_enter::<63>();
     let end_position = $self.add_type_and_start(&63u32.to_ne_bytes(), &$span, 12, false);
     // value
-    $self.convert_string($value_value, end_position + 4);
+    $self.convert_wtf8_bytes($value_value, end_position + 4);
     // raw
     if let Some(value) = $raw_value.as_ref() {
       $self.convert_string(value, end_position + 8);
@@ -710,7 +710,7 @@ macro_rules! store_template_element {
     store_template_element_flags!($self, end_position, tail => $tail_value);
     // cooked
     if let Some(value) = $cooked_value.as_ref() {
-      $self.convert_string(value, end_position + 8);
+      $self.convert_wtf8_bytes(value, end_position + 8);
     }
     // raw
     $self.convert_string($raw_value, end_position + 12);
