@@ -4,7 +4,7 @@
   Note that we are drowning in AI generated pull requests. Are you sure the
   change you are proposing is useful to actual users of Rollup?
   If you stumbled upon the issue yourself, then the answer is likely yes.
-  
+
   Otherwise, as a guideline: If Rollup removes a code snippet that is
   completely unused but might throw an Error in edge case scenarios, then
   this is most likely not useful to fix: People who care about this error
