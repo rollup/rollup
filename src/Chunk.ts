@@ -990,6 +990,7 @@ export default class Chunk {
 
 	private getChunkExportDeclarations(format: InternalModuleFormat): ChunkExports {
 		const exports: ChunkExports = [];
+		let importedReexportsByDependency: Map<ChunkDependency, Set<string>> | undefined;
 		for (const exportName of this.getExportNames()) {
 			if (isNamespaceExportName(exportName)) continue;
 
@@ -1007,13 +1008,22 @@ export default class Chunk {
 							continue;
 						}
 						const { imports, reexports } = chunkDependency;
-						const importedByReexported = reexports?.find(
-							({ reexported }) => reexported === exportName
-						);
-						const isImported = imports?.find(
-							({ imported }) => imported === importedByReexported?.imported
-						);
-						if (!isImported) {
+						if (!imports || !reexports) {
+							continue;
+						}
+						importedReexportsByDependency ??= new Map();
+						let importedReexports = importedReexportsByDependency.get(chunkDependency);
+						if (!importedReexports) {
+							importedReexports = new Set();
+							const importedNames = new Set(imports.map(({ imported }) => imported));
+							for (const { imported, reexported } of reexports) {
+								if (importedNames.has(imported)) {
+									importedReexports.add(reexported);
+								}
+							}
+							importedReexportsByDependency.set(chunkDependency, importedReexports);
+						}
+						if (!importedReexports.has(exportName)) {
 							continue;
 						}
 					}
