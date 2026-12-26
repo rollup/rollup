@@ -1,7 +1,10 @@
 import type MagicString from 'magic-string';
+import type { NormalizedTreeshakingOptions } from '../../rollup/types';
 import type { RenderOptions } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
+import { createHasEffectsContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
+import { NODE_INTERACTION_UNKNOWN_ACCESS } from '../NodeInteractions';
 import { EMPTY_PATH, type ObjectPath, UnknownInteger, UnknownKey } from '../utils/PathTracker';
 import type LocalVariable from '../variables/LocalVariable';
 import type Variable from '../variables/Variable';
@@ -64,6 +67,15 @@ export default class ArrayPattern extends NodeBase implements DeclarationPattern
 		init: ExpressionEntity
 	): boolean {
 		const includedPatternPath = getIncludedPatternPath(destructuredInitPath);
+		if (
+			init.hasEffectsOnInteractionAtPath(
+				includedPatternPath,
+				NODE_INTERACTION_UNKNOWN_ACCESS,
+				context
+			)
+		) {
+			return true;
+		}
 		for (const element of this.elements) {
 			if (element?.hasEffectsWhenDestructuring(context, includedPatternPath, init)) {
 				return true;
@@ -89,8 +101,18 @@ export default class ArrayPattern extends NodeBase implements DeclarationPattern
 		destructuredInitPath: ObjectPath,
 		init: ExpressionEntity
 	): boolean {
-		let included = false;
 		const includedPatternPath = getIncludedPatternPath(destructuredInitPath);
+		const { propertyReadSideEffects } = this.scope.context.options
+			.treeshake as NormalizedTreeshakingOptions;
+		let included =
+			!context.brokenFlow &&
+			propertyReadSideEffects &&
+			init.hasEffectsOnInteractionAtPath(
+				includedPatternPath,
+				NODE_INTERACTION_UNKNOWN_ACCESS,
+				createHasEffectsContext()
+			);
+		if (included) init.includePath(includedPatternPath, context);
 		for (const element of [...this.elements].reverse()) {
 			if (element) {
 				if (included && !element.included) {

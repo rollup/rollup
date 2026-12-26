@@ -12,6 +12,7 @@ export const SymbolToStringTag = Symbol('Symbol.toStringTag');
 export const SymbolDispose = Symbol('Symbol.dispose');
 export const SymbolAsyncDispose = Symbol('Symbol.asyncDispose');
 export const SymbolHasInstance = Symbol('Symbol.hasInstance');
+export const SymbolIterator = Symbol('Symbol.iterator');
 
 interface SymbolSet<T extends symbol> extends Set<T> {
 	has(symbol: symbol): symbol is T;
@@ -21,7 +22,8 @@ const WELL_KNOWN_SYMBOLS_LIST = [
 	SymbolToStringTag,
 	SymbolDispose,
 	SymbolAsyncDispose,
-	SymbolHasInstance
+	SymbolHasInstance,
+	SymbolIterator
 ] as const;
 export type WellKnownSymbol = (typeof WELL_KNOWN_SYMBOLS_LIST)[number];
 export const WELL_KNOWN_SYMBOLS = new Set(WELL_KNOWN_SYMBOLS_LIST) as SymbolSet<WellKnownSymbol>;
@@ -65,6 +67,7 @@ interface EntityPaths {
 	[EntitiesKey]: Set<Entity>;
 	[SymbolToStringTag]?: EntityPaths;
 	[SymbolHasInstance]?: EntityPaths;
+	[SymbolIterator]?: EntityPaths;
 	[SymbolDispose]?: EntityPaths;
 	[SymbolAsyncDispose]?: EntityPaths;
 	[UnknownInteger]?: EntityPaths;
@@ -117,6 +120,7 @@ interface DiscriminatedEntityPaths {
 	[EntitiesKey]: Map<unknown, Set<Entity>>;
 	[SymbolToStringTag]?: DiscriminatedEntityPaths;
 	[SymbolHasInstance]?: DiscriminatedEntityPaths;
+	[SymbolIterator]?: DiscriminatedEntityPaths;
 	[SymbolDispose]?: DiscriminatedEntityPaths;
 	[SymbolAsyncDispose]?: DiscriminatedEntityPaths;
 	[UnknownInteger]?: DiscriminatedEntityPaths;
