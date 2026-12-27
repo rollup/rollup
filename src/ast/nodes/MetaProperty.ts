@@ -163,20 +163,20 @@ export const formatsMaybeAccessDocumentCurrentScript = ['cjs', 'iife', 'umd'];
 
 const accessedMetaUrlGlobals = {
 	amd: ['document', 'module', 'URL'],
-	cjs: ['document', 'require', 'URL', DOCUMENT_CURRENT_SCRIPT, IS_NODE],
+	cjs: ['__filename', 'document', 'require', 'URL', DOCUMENT_CURRENT_SCRIPT, IS_NODE],
 	es: [],
 	iife: ['document', 'URL', DOCUMENT_CURRENT_SCRIPT],
 	system: ['module'],
-	umd: ['document', 'require', 'URL', DOCUMENT_CURRENT_SCRIPT]
+	umd: ['__filename', 'document', 'location', 'require', 'URL', DOCUMENT_CURRENT_SCRIPT]
 };
 
 const accessedFileUrlGlobals = {
 	amd: ['document', 'require', 'URL'],
-	cjs: ['document', 'require', 'URL', IS_NODE],
-	es: [],
+	cjs: ['__dirname', 'document', 'require', 'URL', IS_NODE],
+	es: ['URL'],
 	iife: ['document', 'URL'],
 	system: ['module', 'URL'],
-	umd: ['document', 'require', 'URL']
+	umd: ['__dirname', 'document', 'location', 'require', 'URL']
 };
 
 const getResolveUrl = (path: string, asObject: boolean, URL = 'URL') =>
