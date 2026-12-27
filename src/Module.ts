@@ -886,6 +886,20 @@ export default class Module {
 		return [null];
 	}
 
+	/**
+	 * When a namespace is only used to access one of its members, the modules
+	 * that need to be included for the namespace are needed for the member.
+	 */
+	forwardSideEffectDependencies(namespaceVariable: Variable, member: Variable): void {
+		const sideEffectModules = this.sideEffectDependenciesByVariable.get(namespaceVariable);
+		if (!sideEffectModules) return;
+		for (const module of sideEffectModules) {
+			if (module.info.moduleSideEffects) {
+				getOrCreate(this.sideEffectDependenciesByVariable, member, getNewSet<Module>).add(module);
+			}
+		}
+	}
+
 	hasEffects(): boolean {
 		return this.info.moduleSideEffects === 'no-treeshake' || this.ast!.hasCachedEffects();
 	}
@@ -1495,11 +1509,9 @@ export default class Module {
 		let foundSyntheticDeclaration: SyntheticNamedExportVariable | null = null;
 		const foundInternalDeclarations = new Map<Variable, Module>();
 		const foundExternalDeclarations = new Set<ExternalVariable>();
-		const sideEffectModules = new Set<Module>();
-		const exportOrReexportModules = new Set<Module>();
-		if (this.info.moduleSideEffects) {
-			sideEffectModules.add(this);
-		}
+		// Collect the modules per variable to ignore those of shadowed reexports
+		const reexportModulesByVariable = new Map<Variable, ReexportModules>();
+		let reexportModules = getNewReexportModules();
 		for (const module of this.exportAllModules) {
 			// Synthetic namespaces should not hide "regular" exports of the same name
 			if (module.info.syntheticNamedExports === name) {
@@ -1514,10 +1526,24 @@ export default class Module {
 				// imported through different namespace reexports gracefully
 				copyNameToModulesMap(searchedNamesAndModules),
 				importChain,
-				sideEffectModules,
-				exportOrReexportModules,
+				reexportModules.sideEffectModules,
+				reexportModules.exportOrReexportModules,
 				probe
 			);
+			if (!variable) continue;
+
+			const previousModules = reexportModulesByVariable.get(variable);
+			if (previousModules) {
+				for (const module of reexportModules.exportOrReexportModules) {
+					previousModules.exportOrReexportModules.add(module);
+				}
+				for (const module of reexportModules.sideEffectModules) {
+					previousModules.sideEffectModules.add(module);
+				}
+			} else {
+				reexportModulesByVariable.set(variable, reexportModules);
+			}
+			reexportModules = getNewReexportModules();
 
 			if (module instanceof ExternalModule || options?.indirectExternal) {
 				foundExternalDeclarations.add(variable as ExternalVariable);
@@ -1525,15 +1551,22 @@ export default class Module {
 				if (!foundSyntheticDeclaration) {
 					foundSyntheticDeclaration = variable;
 				}
-			} else if (variable) {
+			} else {
 				foundInternalDeclarations.set(variable, module);
 			}
 		}
+		const getReexportModules = (variable: Variable): ReexportModules => {
+			const modules = reexportModulesByVariable.get(variable)!;
+			if (this.info.moduleSideEffects) {
+				modules.sideEffectModules.add(this);
+			}
+			return modules;
+		};
 		if (foundInternalDeclarations.size > 0) {
 			const foundDeclarationList = [...foundInternalDeclarations];
 			const usedDeclaration = foundDeclarationList[0][0];
 			if (foundDeclarationList.length === 1) {
-				return [usedDeclaration, { exportOrReexportModules, sideEffectModules }];
+				return [usedDeclaration, getReexportModules(usedDeclaration)];
 			}
 			this.options.onLog(
 				LOGLEVEL_WARN,
@@ -1564,13 +1597,10 @@ export default class Module {
 					});
 				}
 			}
-			return [
-				usedDeclaration,
-				{ exportOrReexportModules, indirectExternal: true, sideEffectModules }
-			];
+			return [usedDeclaration, { ...getReexportModules(usedDeclaration), indirectExternal: true }];
 		}
 		if (foundSyntheticDeclaration) {
-			return [foundSyntheticDeclaration, { exportOrReexportModules, sideEffectModules }];
+			return [foundSyntheticDeclaration, getReexportModules(foundSyntheticDeclaration)];
 		}
 		return [null];
 	}
@@ -1691,6 +1721,15 @@ interface VariableOptions {
 	missingButExportExists?: boolean;
 	sideEffectModules?: Set<Module>;
 }
+
+type ReexportModules = Required<
+	Pick<VariableOptions, 'exportOrReexportModules' | 'sideEffectModules'>
+>;
+
+const getNewReexportModules = (): ReexportModules => ({
+	exportOrReexportModules: new Set(),
+	sideEffectModules: new Set()
+});
 
 const sortExportedVariables = ([a]: [string, Variable], [b]: [string, Variable]) =>
 	a < b ? -1 : a > b ? 1 : 0;

@@ -678,5 +678,6 @@ function resolveNamespaceVariables(
 		}
 		return null;
 	}
+	astContext.module.forwardSideEffectDependencies(baseVariable, variable);
 	return resolveNamespaceVariables(variable, path.slice(1), astContext);
 }
