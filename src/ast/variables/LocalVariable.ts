@@ -36,6 +36,7 @@ import {
 	UNKNOWN_PATH,
 	UnknownKey
 } from '../utils/PathTracker';
+import type { ReturnCompositionState } from '../utils/returnComposition';
 import Variable from './Variable';
 
 const tdzVariableKinds = new Set<VariableKind>([
@@ -61,6 +62,7 @@ export default class LocalVariable extends Variable {
 	// We track deoptimization when we do not return something unknown
 	protected deoptimizationTracker: EntityPathTracker;
 	protected includedPathTracker: IncludedPathTracker = new IncludedFullPathTracker();
+	protected propertiesDeoptimized = false;
 	private expressionsToBeDeoptimized: DeoptimizableEntity[] = [];
 
 	constructor(
@@ -83,6 +85,12 @@ export default class LocalVariable extends Variable {
 		this.markInitializersForDeoptimization().push(init);
 	}
 
+	markPropertiesDeoptimized(): void {
+		if (this.propertiesDeoptimized) return;
+		this.propertiesDeoptimized = true;
+		this.init.deoptimizePath(limitConcatenatedPathDepth(this.initPath, UNKNOWN_PATH));
+	}
+
 	consolidateInitializers(): void {
 		if (this.additionalInitializers) {
 			for (const initializer of this.additionalInitializers) {
@@ -96,7 +104,11 @@ export default class LocalVariable extends Variable {
 		path: ObjectPath,
 		recursionTracker: EntityPathTracker
 	): void {
-		if (this.isReassigned || path.length + this.initPath.length > MAX_PATH_DEPTH) {
+		if (
+			this.isReassigned ||
+			(this.propertiesDeoptimized && path.length > 0) ||
+			path.length + this.initPath.length > MAX_PATH_DEPTH
+		) {
 			deoptimizeInteraction(interaction);
 			return;
 		}
@@ -139,7 +151,11 @@ export default class LocalVariable extends Variable {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): FunctionBase | null {
-		if (this.isReassigned || path.length + this.initPath.length > MAX_PATH_DEPTH) {
+		if (
+			this.isReassigned ||
+			(this.propertiesDeoptimized && path.length > 0) ||
+			path.length + this.initPath.length > MAX_PATH_DEPTH
+		) {
 			return null;
 		}
 		return recursionTracker.withTrackedEntityAtPath(
@@ -162,7 +178,11 @@ export default class LocalVariable extends Variable {
 		recursionTracker: EntityPathTracker,
 		origin: DeoptimizableEntity
 	): LiteralValueOrUnknown {
-		if (this.isReassigned || path.length + this.initPath.length > MAX_PATH_DEPTH) {
+		if (
+			this.isReassigned ||
+			(this.propertiesDeoptimized && path.length > 0) ||
+			path.length + this.initPath.length > MAX_PATH_DEPTH
+		) {
 			return UnknownValue;
 		}
 		return recursionTracker.withTrackedEntityAtPath(
@@ -184,9 +204,14 @@ export default class LocalVariable extends Variable {
 		path: ObjectPath,
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
+		origin: DeoptimizableEntity,
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
-		if (this.isReassigned || path.length + this.initPath.length > MAX_PATH_DEPTH) {
+		if (
+			this.isReassigned ||
+			(this.propertiesDeoptimized && path.length > 0) ||
+			path.length + this.initPath.length > MAX_PATH_DEPTH
+		) {
 			return UNKNOWN_RETURN_EXPRESSION;
 		}
 		return recursionTracker.withTrackedEntityAtPath(
@@ -198,7 +223,8 @@ export default class LocalVariable extends Variable {
 					[...this.initPath, ...path],
 					interaction,
 					recursionTracker,
-					origin
+					origin,
+					compositionState
 				);
 			},
 			UNKNOWN_RETURN_EXPRESSION
@@ -210,7 +236,10 @@ export default class LocalVariable extends Variable {
 		interaction: NodeInteraction,
 		context: HasEffectsContext
 	): boolean {
-		if (path.length + this.initPath.length > MAX_PATH_DEPTH) {
+		if (
+			path.length + this.initPath.length > MAX_PATH_DEPTH ||
+			(this.propertiesDeoptimized && path.length > 0)
+		) {
 			return true;
 		}
 		switch (interaction.type) {

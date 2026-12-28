@@ -1,5 +1,6 @@
 import type MagicString from 'magic-string';
 import type { RenderOptions } from '../../utils/renderHelpers';
+import UNASSIGNED from '../../utils/unassigned';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import { type HasEffectsContext, type InclusionContext } from '../ExecutionContext';
 import type TrackingScope from '../scopes/TrackingScope';
@@ -9,15 +10,13 @@ import type Variable from '../variables/Variable';
 import type Identifier from './Identifier';
 import type * as nodes from './node-unions';
 import * as NodeType from './NodeType';
-import { type LiteralValueOrUnknown, UnknownValue } from './shared/Expression';
+import type { LiteralValueOrUnknown } from './shared/Expression';
 import {
 	doNotDeoptimize,
 	type IncludeChildren,
 	NodeBase,
 	onlyIncludeSelfNoDeoptimize
 } from './shared/Node';
-
-const unset = Symbol('unset');
 
 export default class IfStatement extends NodeBase implements DeoptimizableEntity {
 	declare parent: nodes.IfStatementParent;
@@ -28,10 +27,20 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 
 	alternateScope?: TrackingScope;
 	declare consequentScope: TrackingScope;
-	private testValue: LiteralValueOrUnknown | typeof unset = unset;
+	private testValue: LiteralValueOrUnknown | typeof UNASSIGNED = UNASSIGNED;
+	private isComputingTestValue = false;
+	private wasInvalidatedWhileComputing = false;
 
 	deoptimizeCache(): void {
-		this.testValue = UnknownValue;
+		if (this.isComputingTestValue) {
+			this.wasInvalidatedWhileComputing = true;
+			return;
+		}
+		if (this.testValue === UNASSIGNED) return;
+		this.testValue = UNASSIGNED;
+		// Request another pass so that the inclusion decisions are based on the
+		// recomputed test value before "render" observes it
+		this.scope.context.requestTreeshakingPass();
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
@@ -109,10 +118,18 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 	}
 
 	private getTestValue(): LiteralValueOrUnknown {
-		if (this.testValue === unset) {
-			return (this.testValue = tryCastLiteralValueToBoolean(
-				this.test.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
-			));
+		if (this.testValue === UNASSIGNED) {
+			this.isComputingTestValue = true;
+			try {
+				do {
+					this.wasInvalidatedWhileComputing = false;
+					this.testValue = tryCastLiteralValueToBoolean(
+						this.test.getLiteralValueAtPath(EMPTY_PATH, SHARED_RECURSION_TRACKER, this)
+					);
+				} while (this.wasInvalidatedWhileComputing);
+			} finally {
+				this.isComputingTestValue = false;
+			}
 		}
 		return this.testValue;
 	}
@@ -134,14 +151,18 @@ export default class IfStatement extends NodeBase implements DeoptimizableEntity
 		context: InclusionContext
 	) {
 		this.test.include(context, includeChildrenRecursively);
+		const { brokenFlow } = context;
 		this.consequent.include(context, includeChildrenRecursively);
+		const consequentBrokenFlow = context.brokenFlow;
+		context.brokenFlow = brokenFlow;
 		this.alternate?.include(context, includeChildrenRecursively);
+		context.brokenFlow = context.brokenFlow && consequentBrokenFlow;
 	}
 
 	private includeUnknownTest(context: InclusionContext) {
 		this.test.include(context, false);
 		const { brokenFlow } = context;
-		let consequentBrokenFlow = false;
+		let consequentBrokenFlow = brokenFlow;
 		if (this.consequent.shouldBeIncluded(context)) {
 			this.consequent.include(context, false, { asSingleStatement: true });
 			consequentBrokenFlow = context.brokenFlow;

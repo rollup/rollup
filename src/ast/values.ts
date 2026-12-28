@@ -6,12 +6,11 @@ import {
 	NODE_INTERACTION_UNKNOWN_CALL
 } from './NodeInteractions';
 import type { LiteralValueOrBigInt } from './nodes/Literal';
-import type { LiteralValueOrUnknown } from './nodes/shared/Expression';
 import {
 	ExpressionEntity,
+	LiteralExpression,
 	UNKNOWN_EXPRESSION,
-	UNKNOWN_RETURN_EXPRESSION,
-	UnknownValue
+	UNKNOWN_RETURN_EXPRESSION
 } from './nodes/shared/Expression';
 import {
 	EMPTY_PATH,
@@ -28,6 +27,8 @@ export interface MemberDescription {
 
 export type MemberDescriptions = Record<string, MemberDescription>;
 
+const NO_MEMBERS: MemberDescriptions = Object.freeze(Object.create(null));
+
 interface RawMemberDescription {
 	value: MemberDescription;
 }
@@ -39,12 +40,7 @@ function assembleMemberDescriptions(
 	return Object.create(inheritedDescriptions, memberDescriptions);
 }
 
-export const UNDEFINED_EXPRESSION: ExpressionEntity =
-	new (class UndefinedExpression extends ExpressionEntity {
-		getLiteralValueAtPath(path: ObjectPath): LiteralValueOrUnknown {
-			return path.length > 0 ? UnknownValue : undefined;
-		}
-	})();
+export const UNDEFINED_EXPRESSION: ExpressionEntity = new LiteralExpression(undefined);
 
 const returnsUnknown: RawMemberDescription = {
 	value: {
@@ -284,7 +280,7 @@ export function getLiteralMembersForValue<T extends LiteralValueOrBigInt = Liter
 			return literalStringMembers;
 		}
 	}
-	return Object.create(null);
+	return NO_MEMBERS;
 }
 
 export function hasMemberEffectWhenCalled(

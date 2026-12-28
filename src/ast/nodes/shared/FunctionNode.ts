@@ -89,10 +89,8 @@ export default class FunctionNode extends FunctionBase {
 				returnYield: true,
 				this: interaction.withNew
 			};
-			if (this.body.hasEffects(context)) {
-				this.hasCachedEffects = true;
-				return true;
-			}
+			context.brokenFlow = false;
+			const bodyHasEffects = this.body.hasEffects(context);
 			context.brokenFlow = brokenFlow;
 			if (thisInit) {
 				replacedVariableInits.set(this.scope.thisVariable, thisInit);
@@ -100,6 +98,10 @@ export default class FunctionNode extends FunctionBase {
 				replacedVariableInits.delete(this.scope.thisVariable);
 			}
 			context.ignore = ignore;
+			if (bodyHasEffects) {
+				this.hasCachedEffects = true;
+				return true;
+			}
 		}
 		return false;
 	}

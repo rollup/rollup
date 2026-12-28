@@ -15,3 +15,15 @@ export function tryCastLiteralValueToBoolean(
 	}
 	return !!literalValue;
 }
+
+export function mergeLiteralValues(
+	first: LiteralValueOrUnknown,
+	second: LiteralValueOrUnknown
+): LiteralValueOrUnknown {
+	if (Object.is(first, second)) return first;
+	const firstTruthiness = tryCastLiteralValueToBoolean(first);
+	if (firstTruthiness === UnknownValue) return UnknownValue;
+	const secondTruthiness = tryCastLiteralValueToBoolean(second);
+	if (firstTruthiness !== secondTruthiness) return UnknownValue;
+	return firstTruthiness ? UnknownTruthyValue : UnknownFalsyValue;
+}

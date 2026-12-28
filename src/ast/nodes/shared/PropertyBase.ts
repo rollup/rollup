@@ -14,6 +14,10 @@ import {
 	type ObjectPath,
 	SHARED_RECURSION_TRACKER
 } from '../../utils/PathTracker';
+import {
+	createReturnCompositionState,
+	type ReturnCompositionState
+} from '../../utils/returnComposition';
 import type * as nodes from '../node-unions';
 import type PrivateIdentifier from '../PrivateIdentifier';
 import { Flag, isFlagSet, setFlag } from './BitFlags';
@@ -111,13 +115,15 @@ export default class PropertyBase extends NodeBase implements DeoptimizableEntit
 		path: ObjectPath,
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
+		origin: DeoptimizableEntity,
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		return this.getAccessedValue()[0].getReturnExpressionWhenCalledAtPath(
 			path,
 			interaction,
 			recursionTracker,
-			origin
+			origin,
+			compositionState
 		);
 	}
 
@@ -164,7 +170,8 @@ export default class PropertyBase extends NodeBase implements DeoptimizableEntit
 					EMPTY_PATH,
 					NODE_INTERACTION_UNKNOWN_CALL,
 					SHARED_RECURSION_TRACKER,
-					this
+					this,
+					createReturnCompositionState(this)
 				));
 			} else {
 				return (this.accessedValue = [this.value, false]);

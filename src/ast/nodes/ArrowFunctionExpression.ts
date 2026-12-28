@@ -64,9 +64,11 @@ export default class ArrowFunctionExpression extends FunctionBase {
 				returnYield: true,
 				this: false
 			};
-			if (this.body.hasEffects(context)) return true;
+			context.brokenFlow = false;
+			const bodyHasEffects = this.body.hasEffects(context);
 			context.ignore = ignore;
 			context.brokenFlow = brokenFlow;
+			if (bodyHasEffects) return true;
 		}
 		return false;
 	}

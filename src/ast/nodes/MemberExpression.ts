@@ -31,6 +31,7 @@ import {
 	UnknownNonAccessorKey,
 	WELL_KNOWN_SYMBOLS
 } from '../utils/PathTracker';
+import type { ReturnCompositionState } from '../utils/returnComposition';
 import { UNDEFINED_EXPRESSION } from '../values';
 import ExportDefaultVariable from '../variables/ExportDefaultVariable';
 import ExternalVariable from '../variables/ExternalVariable';
@@ -188,6 +189,16 @@ export default class MemberExpression
 		} else {
 			super.bind();
 		}
+		if (this.assignmentInteraction) {
+			let object: nodes.Expression | Super = this.object;
+			while (object instanceof MemberExpression) {
+				object = object.object;
+			}
+			if (object instanceof Identifier && object.variable) {
+				object.variable.markTargetOfMutation();
+				this.scope.markVariableMutation(object.variable);
+			}
+		}
 	}
 
 	deoptimizeArgumentsOnInteractionAtPath(
@@ -304,14 +315,16 @@ export default class MemberExpression
 		path: ObjectPath,
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
+		origin: DeoptimizableEntity,
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		if (this.variable) {
 			return this.variable.getReturnExpressionWhenCalledAtPath(
 				path,
 				interaction,
 				recursionTracker,
-				origin
+				origin,
+				compositionState
 			);
 		}
 		if (this.isUndefined) {
@@ -324,7 +337,8 @@ export default class MemberExpression
 				[propertyKey, ...path],
 				interaction,
 				recursionTracker,
-				origin
+				origin,
+				compositionState
 			);
 		}
 		return UNKNOWN_RETURN_EXPRESSION;
@@ -436,7 +450,7 @@ export default class MemberExpression
 	includePath(path: ObjectPath, context: InclusionContext): void {
 		if (!this.included) this.includeNode(context);
 		if (this.variable) {
-			this.variable?.includePath(path, context);
+			this.variable.includePath(path, context);
 		} else if (!this.isUndefined) {
 			this.object.includePath(
 				[

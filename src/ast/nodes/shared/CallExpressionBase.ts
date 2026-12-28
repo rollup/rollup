@@ -1,9 +1,17 @@
-import { EMPTY_ARRAY, EMPTY_SET } from '../../../utils/blank';
 import type { DeoptimizableEntity } from '../../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../../NodeInteractions';
 import { INTERACTION_ASSIGNED, INTERACTION_CALLED } from '../../NodeInteractions';
-import { type EntityPathTracker, type ObjectPath, UNKNOWN_PATH } from '../../utils/PathTracker';
+import {
+	type EntityPathTracker,
+	type ObjectPath,
+	SHARED_RECURSION_TRACKER,
+	UNKNOWN_PATH
+} from '../../utils/PathTracker';
+import {
+	createReturnCompositionState,
+	type ReturnCompositionState
+} from '../../utils/returnComposition';
 import {
 	type ExpressionEntity,
 	includeInteraction,
@@ -14,10 +22,14 @@ import {
 } from './Expression';
 import { NodeBase } from './Node';
 
+type ReturnExpression = [expression: ExpressionEntity, isPure: boolean];
+
 export default abstract class CallExpressionBase extends NodeBase implements DeoptimizableEntity {
 	declare protected interaction: NodeInteractionCalled;
-	protected returnExpression: [expression: ExpressionEntity, isPure: boolean] | null = null;
-	private deoptimizableDependentExpressions: DeoptimizableEntity[] = [];
+	protected returnExpression: ReturnExpression | null = null;
+	private isComputingReturnExpression = false;
+	private wasInvalidatedWhileComputing = false;
+	private deoptimizableDependentExpressions = new Set<DeoptimizableEntity>();
 	private expressionsToBeDeoptimized = new Set<ExpressionEntity>();
 
 	deoptimizeArgumentsOnInteractionAtPath(
@@ -27,43 +39,58 @@ export default abstract class CallExpressionBase extends NodeBase implements Deo
 	): void {
 		const { args } = interaction;
 		const [returnExpression, isPure] = this.getReturnExpression(recursionTracker);
-		if (isPure) return;
 		const deoptimizedExpressions = args.filter(
 			expression => !!expression && expression !== UNKNOWN_EXPRESSION
 		) as ExpressionEntity[];
-		if (deoptimizedExpressions.length === 0) return;
+		if (isPure) {
+			for (const expression of deoptimizedExpressions) {
+				this.expressionsToBeDeoptimized.add(expression);
+			}
+			return;
+		}
 		if (returnExpression === UNKNOWN_EXPRESSION) {
 			for (const expression of deoptimizedExpressions) {
 				expression.deoptimizePath(UNKNOWN_PATH);
 			}
-		} else {
-			recursionTracker.withTrackedEntityAtPath(
-				path,
-				returnExpression,
-				() => {
-					for (const expression of deoptimizedExpressions) {
-						this.expressionsToBeDeoptimized.add(expression);
-					}
-					returnExpression.deoptimizeArgumentsOnInteractionAtPath(
-						interaction,
-						path,
-						recursionTracker
-					);
-				},
-				null
-			);
+			return;
 		}
+		recursionTracker.withTrackedEntityAtPath(
+			path,
+			returnExpression,
+			() => {
+				for (const expression of deoptimizedExpressions) {
+					this.expressionsToBeDeoptimized.add(expression);
+				}
+				returnExpression.deoptimizeArgumentsOnInteractionAtPath(
+					interaction,
+					path,
+					recursionTracker
+				);
+			},
+			null
+		);
 	}
 
 	deoptimizeCache(): void {
-		if (this.returnExpression?.[0] !== UNKNOWN_EXPRESSION) {
-			this.returnExpression = UNKNOWN_RETURN_EXPRESSION;
-			const { deoptimizableDependentExpressions, expressionsToBeDeoptimized } = this;
-			this.expressionsToBeDeoptimized = EMPTY_SET;
-			this.deoptimizableDependentExpressions = EMPTY_ARRAY as unknown as DeoptimizableEntity[];
+		if (this.isComputingReturnExpression) {
+			this.wasInvalidatedWhileComputing = true;
+			return;
+		}
+		const { returnExpression } = this;
+		if (!returnExpression || (returnExpression[0] === UNKNOWN_EXPRESSION && !returnExpression[1])) {
+			return;
+		}
+		this.returnExpression = null;
+		this.scope.context.requestTreeshakingPass();
+		const { deoptimizableDependentExpressions, expressionsToBeDeoptimized } = this;
+		if (deoptimizableDependentExpressions.size > 0) {
+			this.deoptimizableDependentExpressions = new Set();
 			for (const expression of deoptimizableDependentExpressions) {
 				expression.deoptimizeCache();
 			}
+		}
+		if (expressionsToBeDeoptimized.size > 0) {
+			this.expressionsToBeDeoptimized = new Set();
 			for (const expression of expressionsToBeDeoptimized) {
 				expression.deoptimizePath(UNKNOWN_PATH);
 			}
@@ -96,7 +123,7 @@ export default abstract class CallExpressionBase extends NodeBase implements Deo
 			path,
 			returnExpression,
 			() => {
-				this.deoptimizableDependentExpressions.push(origin);
+				this.deoptimizableDependentExpressions.add(origin);
 				return returnExpression.getLiteralValueAtPath(path, recursionTracker, origin);
 			},
 			UnknownValue
@@ -107,22 +134,25 @@ export default abstract class CallExpressionBase extends NodeBase implements Deo
 		path: ObjectPath,
 		interaction: NodeInteractionCalled,
 		recursionTracker: EntityPathTracker,
-		origin: DeoptimizableEntity
+		origin: DeoptimizableEntity,
+		compositionState: ReturnCompositionState
 	): [expression: ExpressionEntity, isPure: boolean] {
 		const returnExpression = this.getReturnExpression(recursionTracker);
 		if (returnExpression[0] === UNKNOWN_EXPRESSION) {
+			if (returnExpression[1]) this.deoptimizableDependentExpressions.add(origin);
 			return returnExpression;
 		}
 		return recursionTracker.withTrackedEntityAtPath(
 			path,
 			returnExpression,
 			() => {
-				this.deoptimizableDependentExpressions.push(origin);
+				this.deoptimizableDependentExpressions.add(origin);
 				const [expression, isPure] = returnExpression[0].getReturnExpressionWhenCalledAtPath(
 					path,
 					interaction,
 					recursionTracker,
-					origin
+					origin,
+					compositionState
 				);
 				return [expression, isPure || returnExpression[1]];
 			},
@@ -182,7 +212,29 @@ export default abstract class CallExpressionBase extends NodeBase implements Deo
 		context.includedCallArguments.delete(returnExpression);
 	}
 
-	protected abstract getReturnExpression(
-		recursionTracker?: EntityPathTracker
-	): [expression: ExpressionEntity, isPure: boolean];
+	protected getReturnExpression(
+		recursionTracker: EntityPathTracker = SHARED_RECURSION_TRACKER
+	): ReturnExpression {
+		if (this.returnExpression) return this.returnExpression;
+		if (this.isComputingReturnExpression) return UNKNOWN_RETURN_EXPRESSION;
+		this.isComputingReturnExpression = true;
+		let returnExpression: ReturnExpression;
+		try {
+			do {
+				this.wasInvalidatedWhileComputing = false;
+				returnExpression = this.computeReturnExpression(
+					recursionTracker,
+					createReturnCompositionState(this)
+				);
+			} while (this.wasInvalidatedWhileComputing);
+		} finally {
+			this.isComputingReturnExpression = false;
+		}
+		return (this.returnExpression = returnExpression);
+	}
+
+	protected abstract computeReturnExpression(
+		recursionTracker: EntityPathTracker,
+		compositionState: ReturnCompositionState
+	): ReturnExpression;
 }

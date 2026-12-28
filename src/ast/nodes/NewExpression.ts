@@ -5,16 +5,22 @@ import type { RenderOptions } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction, NodeInteractionCalled } from '../NodeInteractions';
 import { INTERACTION_ACCESSED, INTERACTION_CALLED } from '../NodeInteractions';
+import { containsLocalVariableReference } from '../utils/containsLocalVariableReference';
 import {
 	EMPTY_PATH,
 	type ObjectPath,
 	SHARED_RECURSION_TRACKER,
 	UNKNOWN_PATH
 } from '../utils/PathTracker';
+import LocalVariable from '../variables/LocalVariable';
+import Identifier from './Identifier';
+import MemberExpression from './MemberExpression';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
+import FunctionBase from './shared/FunctionBase';
 import type { IncludeChildren } from './shared/Node';
 import { NodeBase } from './shared/Node';
+import type Super from './Super';
 
 export default class NewExpression extends NodeBase {
 	declare parent: nodes.NewExpressionParent;
@@ -24,6 +30,28 @@ export default class NewExpression extends NodeBase {
 	declare private interaction: NodeInteractionCalled;
 	/** Marked with #__PURE__ annotation */
 	annotationPure?: boolean;
+
+	bind(): void {
+		super.bind();
+		for (const argument of this.arguments) {
+			let object: nodes.Expression | Super = argument;
+			while (object instanceof MemberExpression) {
+				object = object.object;
+			}
+			if (object instanceof Identifier && object.variable) {
+				this.scope.markVariableMutation(object.variable);
+			}
+		}
+		if (this.callee instanceof FunctionBase) {
+			this.scope.addCalledFunctionScope(this.callee.scope);
+		} else if (this.callee instanceof Identifier) {
+			if (this.callee.variable instanceof LocalVariable) {
+				this.scope.addCalledLocalVariable(this.callee.variable);
+			}
+		} else if (containsLocalVariableReference(this.callee)) {
+			this.scope.markUnresolvedLocalCall();
+		}
+	}
 
 	hasEffects(context: HasEffectsContext): boolean {
 		if (!this.deoptimized) this.applyDeoptimizations();

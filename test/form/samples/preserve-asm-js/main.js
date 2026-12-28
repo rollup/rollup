@@ -40,5 +40,16 @@ function asmjs_removed() {
 	return { noop: noop };
 }
 
+function asmjs_included_3() {
+	'use asm';
+
+	function noop(e) {
+		e = e | 0;
+	}
+
+	noop(3);
+}
+
 console.log(asmjs_included_1().noop(3));
 console.log(asmjs_included_2().noop(3));
+asmjs_included_3();

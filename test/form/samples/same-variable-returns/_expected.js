@@ -1,15 +1,6 @@
 console.log('x' );
 
-// Returning different variables stays conservative
-const first = { a: 1 };
-const second = { a: 2 };
-
-function getDifferent(condition) {
-	if (condition) return first;
-	return second;
-}
-
-console.log(getDifferent(globalThis.condition).a ? 'x' : 'y');
+console.log('x' );
 
 // Returning a variable declared later stays conservative
 function getTdz(condition) {

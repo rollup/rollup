@@ -44,6 +44,11 @@ export default class Variable extends ExpressionEntity {
 		(this as { isTargetOfAssignment: boolean }).isTargetOfAssignment = true;
 	}
 
+	readonly isTargetOfMutation = false;
+	markTargetOfMutation() {
+		(this as { isTargetOfMutation: boolean }).isTargetOfMutation = true;
+	}
+
 	constructor(public name: string) {
 		super();
 	}

@@ -3,7 +3,10 @@ import type { InternalModuleFormat } from '../../rollup/types';
 import { getSafeName } from '../../utils/safeName';
 import type ImportExpression from '../nodes/ImportExpression';
 import type { ExpressionEntity } from '../nodes/shared/Expression';
+import type { ReturnReachability } from '../utils/ReturnReachability';
+import type LocalVariable from '../variables/LocalVariable';
 import type Variable from '../variables/Variable';
+import type ReturnValueScope from './ReturnValueScope';
 import Scope from './Scope';
 
 export default class ChildScope extends Scope {
@@ -46,9 +49,34 @@ export default class ChildScope extends Scope {
 		(this.parent as ChildScope).addNamespaceMemberAccess(name, variable);
 	}
 
-	addReturnExpression(expression: ExpressionEntity): void {
+	addReturnExpression(
+		expression: ExpressionEntity,
+		reachability: ReturnReachability | null = null
+	): void {
 		if (this.parent instanceof ChildScope) {
-			this.parent.addReturnExpression(expression);
+			this.parent.addReturnExpression(expression, reachability);
+		}
+	}
+
+	getReturnValueScope(): ReturnValueScope | null {
+		return this.parent instanceof ChildScope ? this.parent.getReturnValueScope() : null;
+	}
+
+	addCalledFunctionScope(scope: ReturnValueScope): void {
+		if (this.parent instanceof ChildScope) this.parent.addCalledFunctionScope(scope);
+	}
+
+	addCalledLocalVariable(variable: LocalVariable): void {
+		if (this.parent instanceof ChildScope) this.parent.addCalledLocalVariable(variable);
+	}
+
+	markUnresolvedLocalCall(): void {
+		if (this.parent instanceof ChildScope) this.parent.markUnresolvedLocalCall();
+	}
+
+	markVariableMutation(variable: Variable): void {
+		if (this.parent instanceof ChildScope) {
+			this.parent.markVariableMutation(variable);
 		}
 	}
 
