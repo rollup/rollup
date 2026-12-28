@@ -12,7 +12,10 @@ runs:
       run: cp -R artifacts/bindings-wasm/wasm .
     - name: Build JavaScript
       shell: bash
-      run: npm run build:cjs && cp artifacts/*/*.node dist/ && npm run build:bootstrap && rm -f dist/*.node
+      run: |
+        SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+        export SOURCE_DATE_EPOCH
+        npm run build:cjs && cp artifacts/*/*.node dist/ && npm run build:bootstrap && rm -f dist/*.node
     - name: Move artifacts
       shell: bash
       run: npm run ci:artifacts
