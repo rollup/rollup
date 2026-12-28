@@ -14,11 +14,6 @@
     "noEmitOnError": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "paths": {
-      "rollup": [
-        "./node_modules/rollup"
-      ]
-    },
     "pretty": true,
     "resolveJsonModule": true,
     "strict": true,

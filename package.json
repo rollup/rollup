@@ -197,7 +197,7 @@
     "pretty-bytes": "^7.2.0",
     "pretty-ms": "^10.0.0",
     "requirejs": "^2.3.8",
-    "rollup": "^4.71.0",
+    "rollup": "^5.2.1",
     "rollup-plugin-license": "^3.7.2",
     "semver": "^7.8.6",
     "signal-exit": "^4.1.0",
@@ -225,8 +225,12 @@
     "readable-stream": "npm:@built-in/readable-stream@1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "rollup": "$rollup",
     "semver": "^7.8.6",
-    "vite": "$vite"
+    "vite": {
+      ".": "$vite",
+      "rollup": "^4.71.0"
+    }
   },
   "comments": {
     "vue-tsc": "This is necessary so that prettier-plugin-organize-imports works correctly in Vue templatges",
@@ -235,7 +239,8 @@
     "@napi-rs/lzma-linux-x64-gnu": "If missing, napi build --use-napi-cross fails (#6461)",
     "react": "If missing this fails npm install for Linux ARM",
     "react-dom": "If missing this fails npm install for Linux ARM",
-    "find-yarn-workspace-root": "Stub that removes patch-package's vulnerable braces dependency; only used for yarn workspaces"
+    "find-yarn-workspace-root": "Stub that removes patch-package's vulnerable braces dependency; only used for yarn workspaces",
+    "vite": "Vite 7 relies on Rollup 4 hook filters matching virtual modules, which Rollup 5 no longer does; remove the rollup override once Vite supports Rollup 5"
   },
   "files": [
     "dist/*.node",
@@ -271,5 +276,9 @@
     },
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
+  },
+  "allowScripts": {
+    "wasm-pack@0.15.1": true,
+    "puppeteer@25.19.0": true
   }
 }
