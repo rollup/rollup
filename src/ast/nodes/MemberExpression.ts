@@ -654,7 +654,11 @@ function resolveNamespaceVariables(
 	const namespaceVariable = baseVariable as NamespaceVariable;
 	const { context } = namespaceVariable;
 	const exportName = path[0].key;
-	const [variable, options] = context.traceExport(exportName, { probe: true, probeRoot: true });
+	const [variable, options] = context.traceExport(exportName, {
+		importerForSideEffects: astContext.module,
+		probe: true,
+		probeRoot: true
+	});
 	// The external export set is unknown, so the member must stay a dynamic access.
 	if (variable && options?.indirectExternal) return null;
 	if (!variable) {
@@ -674,5 +678,6 @@ function resolveNamespaceVariables(
 		}
 		return null;
 	}
+	astContext.module.forwardSideEffectDependencies(baseVariable, variable);
 	return resolveNamespaceVariables(variable, path.slice(1), astContext);
 }
