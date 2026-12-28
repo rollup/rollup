@@ -95,17 +95,18 @@ export default function umd(
 	) {
 		amdDependencies.unshift(`'exports'`);
 		cjsDependencies.unshift(`exports`);
+		const getInitialExports = (target: string) => {
+			if (!extend) return '{}';
+			// Keep the original lookup for the temporary exports object of a reassigned
+			// default binding and for noConflict without exports.
+			const existingExports =
+				hasExports && namedExportsMode
+					? target
+					: globalProperty(name!, globalVariable, getPropertyAccess);
+			return `${existingExports}${_}||${_}{}`;
+		};
 		globalDependencies.unshift(
-			assignToDeepVariable(
-				name!,
-				globalVariable,
-				globals,
-				`${
-					extend ? `${globalProperty(name!, globalVariable, getPropertyAccess)}${_}||${_}` : ''
-				}{}`,
-				snippets,
-				log
-			)
+			assignToDeepVariable(name!, globalVariable, globals, getInitialExports, snippets, log)
 		);
 
 		factoryParameters.unshift('exports');

@@ -1,4 +1,5 @@
 const assert = require('node:assert');
+const { runInNewContext } = require('node:vm');
 const { rollup } = require('../../dist/rollup');
 const { loader } = require('../testHelpers.js');
 
@@ -214,6 +215,53 @@ for (const name of ['bundle', 'my.@nested/value.bundle'])
 					}));
 			});
 	}
+
+describe('The UMD wrapper with a mapped output name and extend', () => {
+	const getCode = () =>
+		getUmdCode('import { answer } from "external"; export const result = answer + 1;', {
+			extend: true,
+			globals: { external: 'Vendor' },
+			name: 'external.Widget'
+		});
+
+	it('keeps a dependency available when extending its global object', async () => {
+		class Item {
+			value = 42;
+		}
+		const Vendor = { Item };
+		const context = { Vendor };
+		const code = await getUmdCode(
+			'import { Item } from "external"; export const item = new Item();',
+			{
+				extend: true,
+				globals: id => (id.startsWith('external') ? 'Vendor' : null),
+				name: 'external-plugin'
+			}
+		);
+		runInNewContext(code, context);
+		assert.strictEqual(context.Vendor, Vendor);
+		assert.strictEqual(Vendor.Item, Item);
+		assert.ok(Vendor.item instanceof Item);
+		assert.strictEqual(Vendor.item.value, 42);
+	});
+
+	it('creates the export object when only the mapped global exists', async () => {
+		const context = { Vendor: { answer: 41 } };
+		runInNewContext(await getCode(), context);
+		assert.strictEqual(context.Vendor.Widget.result, 42);
+	});
+
+	it('extends the mapped object without modifying the unmapped one', async () => {
+		const widget = { existing: true };
+		const otherWidget = { unrelated: true };
+		const context = { Vendor: { answer: 41, Widget: widget }, external: { Widget: otherWidget } };
+		runInNewContext(await getCode(), context);
+		assert.strictEqual(context.Vendor.Widget, widget);
+		assert.deepStrictEqual(widget, { existing: true, result: 42 });
+		assert.strictEqual(context.external.Widget, otherWidget);
+		assert.deepStrictEqual(otherWidget, { unrelated: true });
+	});
+});
 
 describe('The UMD wrapper with an explicit amd.id', () => {
 	it('escapes backslashes and single quotes in the registered id', async () => {
