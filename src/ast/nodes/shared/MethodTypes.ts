@@ -22,7 +22,7 @@ import { ExpressionEntity, UNKNOWN_EXPRESSION, UNKNOWN_RETURN_EXPRESSION } from 
 type MethodDescription = {
 	callsArgs: number[] | null;
 	mutatesSelfAsArray: boolean | 'deopt-only';
-	mutatesArgs: boolean;
+	mutatesArgs: boolean | 'this-arg-only';
 } & (
 	| {
 			returns: 'self' | (() => ExpressionEntity);
@@ -45,7 +45,9 @@ export class Method extends ExpressionEntity {
 				args[0]?.deoptimizePath(UNKNOWN_INTEGER_PATH);
 			}
 			if (this.description.mutatesArgs) {
-				for (let index = 1; index < args.length; index++) {
+				// The callback is not deoptimized for "this-arg-only" as its return value is not exposed
+				const firstMutatedIndex = this.description.mutatesArgs === 'this-arg-only' ? 2 : 1;
+				for (let index = firstMutatedIndex; index < args.length; index++) {
 					args[index]!.deoptimizePath(UNKNOWN_PATH);
 				}
 			}
