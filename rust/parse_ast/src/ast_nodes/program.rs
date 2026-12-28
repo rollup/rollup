@@ -28,7 +28,7 @@ impl AstConverter<'_> {
             if *can_be_directive {
               if let ModuleItem::Stmt(Stmt::Expr(expression)) = module_item {
                 if let Expr::Lit(Lit::Str(string)) = &*expression.expr {
-                  ast_converter.store_directive(expression, string.value.as_atom().unwrap());
+                  ast_converter.store_directive(expression, string);
                   return (true, None);
                 }
               };
@@ -50,7 +50,7 @@ impl AstConverter<'_> {
             if *can_be_directive {
               if let Stmt::Expr(expression) = statement {
                 if let Expr::Lit(Lit::Str(string)) = &*expression.expr {
-                  ast_converter.store_directive(expression, string.value.as_atom().unwrap());
+                  ast_converter.store_directive(expression, string);
                   return (true, None);
                 }
               };

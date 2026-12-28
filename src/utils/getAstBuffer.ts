@@ -35,6 +35,47 @@ const isBigEndianHost = new Uint8Array(new Uint32Array([1]).buffer)[0] === 0;
 const scratchFloat64 = new DataView(new ArrayBuffer(8));
 let scratchStringBytes = new Uint8Array(0);
 
+// String values with lone surrogates are stored as WTF-8, which UTF-8 decoders
+// turn into U+FFFD and TextEncoder cannot produce
+const utf8Decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+const utf8Encoder = new TextEncoder();
+
+function decodeWtf8(bytes: Uint8Array): string {
+	let decoded = '';
+	let chunkStart = 0;
+	for (let index = 0; index < bytes.length - 2; index++) {
+		if (bytes[index] === 0xed && bytes[index + 1] >= 0xa0) {
+			decoded +=
+				utf8Decoder.decode(bytes.subarray(chunkStart, index)) +
+				String.fromCharCode(0xd000 | ((bytes[index + 1] & 0x3f) << 6) | (bytes[index + 2] & 0x3f));
+			index += 2;
+			chunkStart = index + 1;
+		}
+	}
+	return decoded + utf8Decoder.decode(bytes.subarray(chunkStart));
+}
+
+const restoreLoneSurrogates = (decoded: string, bytes: Uint8Array): string =>
+	decoded.includes('\uFFFD') ? decodeWtf8(bytes) : decoded;
+
+const surrogatePattern = /[\uD800-\uDFFF]/;
+
+function encodeWtf8(text: string): Uint8Array {
+	if (!surrogatePattern.test(text)) {
+		return utf8Encoder.encode(text);
+	}
+	const bytes: number[] = [];
+	for (const character of text) {
+		const codePoint = character.codePointAt(0)!;
+		if (codePoint >= 0xd800 && codePoint <= 0xdfff) {
+			bytes.push(0xed, 0x80 | ((codePoint >> 6) & 0x3f), 0x80 | (codePoint & 0x3f));
+		} else {
+			bytes.push(...utf8Encoder.encode(character));
+		}
+	}
+	return new Uint8Array(bytes);
+}
+
 const writeFloat64 = function (this: Uint32Array, value: number, wordPosition: number): void {
 	scratchFloat64.setFloat64(0, value, true);
 	this[wordPosition] = scratchFloat64.getUint32(0, true);
@@ -91,9 +132,12 @@ const expandPackedString = (array: Uint32Array, position: number, length: number
 
 const decodePackedString = (array: Uint32Array, position: number, length: number): string => {
 	const bytes = expandPackedString(array, position, length);
-	return typeof Buffer !== 'undefined'
-		? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString('utf8')
-		: new TextDecoder().decode(bytes);
+	return restoreLoneSurrogates(
+		typeof Buffer !== 'undefined'
+			? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString('utf8')
+			: utf8Decoder.decode(bytes),
+		bytes
+	);
 };
 
 const getAstBufferWords = (byteBuffer: Buffer | Uint8Array): Uint32Array => {
@@ -141,14 +185,17 @@ export function getAstBuffer(byteBuffer: Buffer | Uint8Array): AstBuffer {
 		convertString = position => {
 			const length = array[position];
 			const bytePosition = (position + 1) << 2;
-			return byteBuffer.toString('utf8', bytePosition, bytePosition + length);
+			const decoded = byteBuffer.toString('utf8', bytePosition, bytePosition + length);
+			return decoded.includes('\uFFFD')
+				? decodeWtf8(byteBuffer.subarray(bytePosition, bytePosition + length))
+				: decoded;
 		};
 	} else {
-		const textDecoder = new TextDecoder();
 		convertString = position => {
 			const length = array[position];
 			const bytePosition = (position + 1) << 2;
-			return textDecoder.decode(byteBuffer.subarray(bytePosition, bytePosition + length));
+			const bytes = byteBuffer.subarray(bytePosition, bytePosition + length);
+			return restoreLoneSurrogates(utf8Decoder.decode(bytes), bytes);
 		};
 	}
 	return Object.assign(array, {
@@ -169,7 +216,6 @@ export function createAstBufferUint8(
 	sourcemapLocations: Uint32Array
 ): AstBufferForWriting<Uint8Array> {
 	const buffer = new Uint32Array(uInt32Size) as AstBufferForWriting<Uint8Array>;
-	const encoder = new TextEncoder();
 	const byteBuffer = new Uint8Array(buffer.buffer);
 	return Object.assign(buffer, {
 		addSourcemapLocation(start, end, isBlockStatement) {
@@ -178,7 +224,7 @@ export function createAstBufferUint8(
 		addStringToBuffer(text, referencePosition) {
 			const insertPosition = buffer.position;
 			buffer[referencePosition] = insertPosition;
-			const encoded = encoder.encode(text);
+			const encoded = encodeWtf8(text);
 			const encodedByteLength = encoded.length;
 			// Round up to the next 4-byte boundary, add 1 for the length
 			const reservedSize = 1 + ((encodedByteLength + 3) >> 2);
@@ -239,7 +285,14 @@ export function createAstBufferNode(
 			const insertPosition = extendedBuffer.position;
 			extendedBuffer[referencePosition] = insertPosition;
 			const stringBytePosition = (insertPosition + 1) << 2;
-			const encodedLength = extendedBuffer.byteBuffer.write(text, stringBytePosition);
+			let encodedLength: number;
+			if (surrogatePattern.test(text)) {
+				const encoded = encodeWtf8(text);
+				extendedBuffer.byteBuffer.set(encoded, stringBytePosition);
+				encodedLength = encoded.length;
+			} else {
+				encodedLength = extendedBuffer.byteBuffer.write(text, stringBytePosition);
+			}
 			extendedBuffer[insertPosition] = encodedLength;
 			if (isBigEndianHost) {
 				writeStringWordsBigEndian(

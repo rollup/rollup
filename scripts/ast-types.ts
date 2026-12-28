@@ -175,7 +175,7 @@ export const SCOPE_NODE_FIELDS = [
 // once per pull request. Buffers written by other Rollup versions are rejected,
 // and scripts/buffer-format.json records the layout fingerprint that CI uses to
 // verify that a layout change came with an increase.
-export const BUFFER_FORMAT_VERSION = 1001;
+export const BUFFER_FORMAT_VERSION = 1002;
 
 // Layout of the buffer inventory that starts every AST buffer. It holds the
 // format version, references the AST root and the buffered sections. A section
@@ -777,7 +777,7 @@ export const AST_NODES: Record<AstNodeName, NodeDescription> = {
 	},
 	JSXText: {
 		fields: [
-			{ name: 'value', type: 'String' },
+			{ name: 'value', type: 'String', wtf8Bytes: true },
 			{ name: 'raw', type: 'String' }
 		]
 	},
@@ -842,7 +842,7 @@ export const AST_NODES: Record<AstNodeName, NodeDescription> = {
 	LiteralString: {
 		astType: 'Literal',
 		fields: [
-			{ name: 'value', type: 'String' },
+			{ name: 'value', type: 'String', wtf8Bytes: true },
 			{ name: 'raw', optional: true, type: 'String' }
 		]
 	},
@@ -986,7 +986,7 @@ export const AST_NODES: Record<AstNodeName, NodeDescription> = {
 		},
 		baseForAdditionalFields: ['cooked', 'raw'],
 		fields: [
-			{ name: 'cooked', optional: true, type: 'String' },
+			{ name: 'cooked', optional: true, type: 'String', wtf8Bytes: true },
 			{ name: 'raw', type: 'String' }
 		],
 		flags: ['tail'],
@@ -1082,6 +1082,7 @@ interface StringFieldDescription {
 	type: 'String';
 	name: string;
 	optional?: true;
+	wtf8Bytes?: true;
 }
 
 interface FixedStringFieldDescription {

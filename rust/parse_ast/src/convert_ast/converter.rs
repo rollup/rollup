@@ -593,8 +593,13 @@ impl<'a> AstConverter<'a> {
 
   // TODO SWC deduplicate strings and see if we can easily compare atoms
   pub(crate) fn convert_string(&mut self, string: &str, reference_position: usize) {
+    self.convert_wtf8_bytes(string.as_bytes(), reference_position);
+  }
+
+  // String values may contain lone surrogates, which only WTF-8 can encode
+  pub(crate) fn convert_wtf8_bytes(&mut self, bytes: &[u8], reference_position: usize) {
     self.update_reference_position(reference_position);
-    convert_string(&mut self.buffer, string);
+    convert_bytes(&mut self.buffer, bytes);
   }
 
   pub(crate) fn update_reference_position(&mut self, reference_position: usize) {
@@ -1256,10 +1261,14 @@ pub(crate) fn convert_annotation(buffer: &mut Vec<u8>, annotation: &ConvertedAnn
 // Strings are packed LSB-first into 4-byte-aligned native-order u32 words: every
 // 32-bit word of the buffer must be readable as a native-endian u32.
 pub(crate) fn convert_string(buffer: &mut Vec<u8>, string: &str) {
-  buffer.extend_from_slice(&(string.len() as u32).to_ne_bytes());
+  convert_bytes(buffer, string.as_bytes());
+}
+
+fn convert_bytes(buffer: &mut Vec<u8>, bytes: &[u8]) {
+  buffer.extend_from_slice(&(bytes.len() as u32).to_ne_bytes());
   #[cfg(target_endian = "big")]
   let start = buffer.len();
-  buffer.extend_from_slice(string.as_bytes());
+  buffer.extend_from_slice(bytes);
   buffer.resize(buffer.len().next_multiple_of(WORD_SIZE), 0);
   // On big-endian hosts, the bytes within each word are reversed so that the
   // word values match the little-endian packing of the JS readers.
