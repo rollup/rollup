@@ -11,6 +11,7 @@ import type {
 import {
 	isAnyWellKnown,
 	isConcreteKey,
+	SymbolIterator,
 	TREE_SHAKEABLE_SYMBOLS,
 	UNKNOWN_INTEGER_PATH,
 	UNKNOWN_PATH,
@@ -359,6 +360,14 @@ export class ObjectEntity extends ExpressionEntity {
 		}
 		if (key === UnknownNonAccessorKey) return false;
 		if (this.hasLostTrack) return true;
+		// Array patterns read via the iterator protocol, which can advance a shared cursor.
+		if (
+			key === UnknownInteger &&
+			interaction.type === INTERACTION_ACCESSED &&
+			this.getMemberExpression(SymbolIterator)
+		) {
+			return true;
+		}
 		const [propertiesAndAccessorsByKey, accessorsByKey, unmatchableAccessors] =
 			interaction.type === INTERACTION_ACCESSED
 				? [this.propertiesAndGettersByKey, this.gettersByKey, this.unmatchableGetters]

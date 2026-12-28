@@ -14,6 +14,7 @@ import {
 	SymbolAsyncDispose,
 	SymbolDispose,
 	SymbolHasInstance,
+	SymbolIterator,
 	SymbolToStringTag,
 	UNKNOWN_NON_ACCESSOR_PATH,
 	UNKNOWN_PATH,
@@ -451,6 +452,7 @@ const knownGlobals: GlobalDescription = {
 		asyncDispose: getWellKnownSymbol(SymbolAsyncDispose),
 		dispose: getWellKnownSymbol(SymbolDispose),
 		hasInstance: getWellKnownSymbol(SymbolHasInstance),
+		iterator: getWellKnownSymbol(SymbolIterator),
 		toStringTag: getWellKnownSymbol(SymbolToStringTag)
 	},
 	SyntaxError: PC_RETURNING_ARG_VALUES,
