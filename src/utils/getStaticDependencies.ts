@@ -1,13 +1,11 @@
-import type Chunk from '../Chunk';
-import type ExternalChunk from '../ExternalChunk';
 import ExternalModule from '../ExternalModule';
 import type Module from '../Module';
 
-export function getStaticDependencies(
+export function getStaticDependencies<Chunk, ExternalChunk = never>(
 	chunk: Chunk,
 	orderedModules: readonly Module[],
 	chunkByModule: ReadonlyMap<Module, Chunk>,
-	externalChunkByModule: ReadonlyMap<ExternalModule, ExternalChunk>
+	externalChunkByModule?: ReadonlyMap<ExternalModule, ExternalChunk>
 ): Set<Chunk | ExternalChunk> {
 	const staticDependencyBlocks: (Chunk | ExternalChunk)[][] = [];
 	const handledDependencies = new Set<Module>();
@@ -23,30 +21,30 @@ export function getStaticDependencies(
 				chunkByModule,
 				externalChunkByModule
 			);
-			staticDependencyBlocks.unshift(staticDependencies);
+			staticDependencyBlocks.push(staticDependencies);
 		}
 	}
 	const dependencies = new Set<Chunk | ExternalChunk>();
-	for (const block of staticDependencyBlocks) {
-		for (const dependency of block) {
+	for (let index = staticDependencyBlocks.length - 1; index >= 0; index--) {
+		for (const dependency of staticDependencyBlocks[index]) {
 			dependencies.add(dependency);
 		}
 	}
 	return dependencies;
 }
 
-function addStaticDependencies(
+function addStaticDependencies<Chunk, ExternalChunk>(
 	module: Module,
 	staticDependencies: (Chunk | ExternalChunk)[],
 	handledModules: Set<Module>,
 	chunk: Chunk,
 	chunkByModule: ReadonlyMap<Module, Chunk>,
-	externalChunkByModule: ReadonlyMap<ExternalModule, ExternalChunk>
+	externalChunkByModule?: ReadonlyMap<ExternalModule, ExternalChunk>
 ): void {
 	const dependencies = module.getDependenciesToBeIncluded();
 	for (const dependency of dependencies) {
 		if (dependency instanceof ExternalModule) {
-			staticDependencies.push(externalChunkByModule.get(dependency)!);
+			if (externalChunkByModule) staticDependencies.push(externalChunkByModule.get(dependency)!);
 			continue;
 		}
 		const dependencyChunk = chunkByModule.get(dependency)!;

@@ -57,8 +57,9 @@ module.exports = defineTest({
 						])
 					),
 					{
-						'main1.js': ['emptyResolved', 'main1.js'],
+						'main1.js': ['main1.js'],
 						'main2.js': ['emptyLoaded', 'main2.js'],
+						'generated-emptyResolved.js': ['emptyResolved'],
 						'generated-emptyTransformed.js': ['emptyTransformed']
 					}
 				);

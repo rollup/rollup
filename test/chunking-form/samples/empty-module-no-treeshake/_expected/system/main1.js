@@ -1,7 +1,7 @@
-System.register(['./generated-emptyTransformed.js'], (function () {
+System.register(['./generated-emptyResolved.js', './generated-emptyTransformed.js'], (function () {
 	'use strict';
 	return {
-		setters: [null],
+		setters: [null, null],
 		execute: (function () {
 
 			console.log('main1');

@@ -1,10 +1,12 @@
 import ExternalModule from '../ExternalModule';
 import Module from '../Module';
 import type { LogHandler } from '../rollup/types';
+import { sortByExecutionOrder } from './executionOrder';
 import { getNewSet, getOrCreate } from './getOrCreate';
 import { concatLazy } from './iterators';
 import { LOGLEVEL_WARN } from './logging';
 import { logEmptyManualChunk, logOptimizeChunkStatus } from './logs';
+import { preserveExecutionOrder } from './preserveExecutionOrder';
 import { timeEnd, timeStart } from './timers';
 
 type ChunkDefinitions = { alias: string | null; modules: Module[] }[];
@@ -36,7 +38,7 @@ interface AliasWithDependentEntries {
 	dependentEntries: ReadonlySet<number>;
 }
 
-interface ChunkDescription {
+export interface ChunkDescription {
 	alias: string | null;
 	awaitedDependencies: Set<ChunkDescription>;
 	awaitingChunks: Set<ChunkDescription>;
@@ -259,20 +261,23 @@ export function getChunkAssignments(
 		onlyExplicitManualChunks
 	);
 
+	const optimizedChunks = getOptimizedChunks(
+		chunks,
+		graphChunks,
+		chunkByModule,
+		minChunkSize,
+		sideEffectAtoms,
+		sizeByAtom,
+		log
+	);
+	for (const { modules } of optimizedChunks) sortByExecutionOrder(modules);
+	const assignments =
+		entries.length > 1 && sideEffectAtoms !== 0n
+			? preserveExecutionOrder(optimizedChunks, entries, chunkByModule)
+			: optimizedChunks;
 	return [
 		...topLevelAwaitingCycleSingletons,
-		...getOptimizedChunks(
-			chunks,
-			graphChunks,
-			chunkByModule,
-			minChunkSize,
-			sideEffectAtoms,
-			sizeByAtom,
-			log
-		).map(({ alias, modules }) => ({
-			alias,
-			modules
-		}))
+		...assignments.map(({ alias, modules }) => ({ alias, modules }))
 	];
 }
 

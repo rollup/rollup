@@ -1,4 +1,4 @@
 import 'empty';
-import 'emptyLoaded';
 import 'emptyTransformed';
+import 'emptyLoaded';
 console.log('main2');

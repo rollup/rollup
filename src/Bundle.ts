@@ -192,6 +192,7 @@ export default class Bundle {
 			this.outputOptions,
 			inputBase
 		);
+		if (inlineDynamicImports) sortByExecutionOrder(includedModules);
 		const executableModule = inlineDynamicImports
 			? [{ alias: null, modules: includedModules }]
 			: preserveModules
@@ -207,7 +208,6 @@ export default class Bundle {
 		const chunkByModule = new Map<Module, Chunk>();
 		let index = 0;
 		for (const { alias, modules } of executableModule) {
-			sortByExecutionOrder(modules);
 			const chunk = new Chunk(
 				modules,
 				this.inputOptions,
