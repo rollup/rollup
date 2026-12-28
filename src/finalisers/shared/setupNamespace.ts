@@ -42,7 +42,7 @@ export function assignToDeepVariable(
 	deepName: string,
 	root: string,
 	globals: GlobalsOption,
-	assignment: string,
+	assignment: string | ((target: string) => string),
 	{ _, getPropertyAccess }: GenerateCodeSnippets,
 	log?: LogHandler
 ): string {
@@ -62,16 +62,13 @@ export function assignToDeepVariable(
 	const last = parts.pop()!;
 
 	let propertyPath = root;
-	let deepAssignment =
-		[
-			...parts.map(part => {
-				propertyPath += getPropertyAccess(part);
-				return `${propertyPath}${_}=${_}${propertyPath}${_}||${_}{}`;
-			}),
-			`${propertyPath}${getPropertyAccess(last)}`
-		].join(`,${_}`) + `${_}=${_}${assignment}`;
-	if (parts.length > 0) {
-		deepAssignment = `(${deepAssignment})`;
-	}
-	return deepAssignment;
+	const assignments = parts.map(part => {
+		propertyPath += getPropertyAccess(part);
+		return `${propertyPath}${_}=${_}${propertyPath}${_}||${_}{}`;
+	});
+	const target = propertyPath + getPropertyAccess(last);
+	const value = typeof assignment === 'function' ? assignment(target) : assignment;
+	assignments.push(`${target}${_}=${_}${value}`);
+	const deepAssignment = assignments.join(`,${_}`);
+	return parts.length > 0 ? `(${deepAssignment})` : deepAssignment;
 }
