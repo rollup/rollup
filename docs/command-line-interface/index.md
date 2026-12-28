@@ -554,6 +554,13 @@ This will not throw an error if one of the entry point files is not available. I
 
 Rebuild the bundle when its source files change on disk.
 
+When you specify the entry file on the command line, put it before `--watch` or use `--input` explicitly. In `rollup --watch main.js`, the CLI treats `main.js` as the value of `--watch` and waits for input on stdin. Both of these commands watch `main.js` and rebuild `bundle.js` when it changes:
+
+```bash
+rollup main.js --watch --file bundle.js
+rollup --watch --input main.js --file bundle.js
+```
+
 _Note: While in watch mode, the `ROLLUP_WATCH` environment variable will be set to `"true"` by Rollup's command line interface and can be checked by other processes. Plugins should instead check [`this.meta.watchMode`](../plugin-development/index.md#this-meta), which is independent of the command line interface._
 
 ### `--watch.logFileEvents`
