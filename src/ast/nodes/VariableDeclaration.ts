@@ -15,6 +15,7 @@ import {
 } from '../../utils/systemJsRendering';
 import { treeshakeNode } from '../../utils/treeshakeNode';
 import type { InclusionContext } from '../ExecutionContext';
+import { isStatementList } from '../utils/isStatementList';
 import { markTopLevelAwait } from '../utils/markTopLevelAwait';
 import { EMPTY_PATH } from '../utils/PathTracker';
 import type Variable from '../variables/Variable';
@@ -144,14 +145,7 @@ export default class VariableDeclaration extends NodeBase {
 	}
 
 	isInSingleStatementPosition(): boolean {
-		const { type } = this.parent;
-		return !(
-			type === NodeType.Program ||
-			type === NodeType.BlockStatement ||
-			type === NodeType.StaticBlock ||
-			type === NodeType.SwitchCase ||
-			type === NodeType.ExportNamedDeclaration
-		);
+		return !(isStatementList(this.parent) || this.parent.type === NodeType.ExportNamedDeclaration);
 	}
 
 	private renderForInOfHead(code: MagicString, options: RenderOptions): void {
