@@ -13,7 +13,6 @@ import type * as NodeType from './NodeType';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import { type ExpressionEntity } from './shared/Expression';
 import type { IncludeChildren } from './shared/Node';
-import { doNotDeoptimize, onlyIncludeSelfNoDeoptimize } from './shared/Node';
 import type { DeclarationPatternNode } from './shared/Pattern';
 import PropertyBase from './shared/PropertyBase';
 import type { VariableKind } from './shared/VariableKinds';
@@ -60,7 +59,7 @@ export default class Property extends PropertyBase implements DeclarationPattern
 	}
 
 	hasEffects(context: HasEffectsContext): boolean {
-		return this.key.hasEffects(context) || this.value.hasEffects(context);
+		return super.hasEffects(context) || this.value.hasEffects(context);
 	}
 
 	hasEffectsWhenDestructuring(
@@ -87,7 +86,7 @@ export default class Property extends PropertyBase implements DeclarationPattern
 				path,
 				init
 			) || this.included;
-		if ((included ||= this.key.hasEffects(createHasEffectsContext()))) {
+		if ((included ||= super.hasEffects(createHasEffectsContext()))) {
 			this.key.include(context, false);
 			if (!this.value.included) {
 				this.value.includeNode(context);
@@ -107,14 +106,14 @@ export default class Property extends PropertyBase implements DeclarationPattern
 	}
 
 	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren) {
-		this.included = true;
+		if (!this.included) this.includeNode(context);
 		this.key.include(context, includeChildrenRecursively);
 		this.value.include(context, includeChildrenRecursively);
 	}
 
 	includePath(path: ObjectPath, context: InclusionContext) {
 		if (!this.included) {
-			this.included = true;
+			this.includeNode(context);
 			// This may happen after the parent object was already included in this pass
 			this.scope.context.requestTreeshakingPass();
 		}
@@ -148,6 +147,3 @@ export default class Property extends PropertyBase implements DeclarationPattern
 					: [...destructuredInitPath, String((this.key as Literal).value)];
 	}
 }
-
-Property.prototype.includeNode = onlyIncludeSelfNoDeoptimize;
-Property.prototype.applyDeoptimizations = doNotDeoptimize;
