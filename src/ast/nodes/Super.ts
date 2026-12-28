@@ -1,10 +1,12 @@
 import type { InclusionContext } from '../ExecutionContext';
 import type { NodeInteraction } from '../NodeInteractions';
+import { INTERACTION_CALLED } from '../NodeInteractions';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
 import { EMPTY_PATH } from '../utils/PathTracker';
 import type Variable from '../variables/Variable';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
+import ClassNode from './shared/ClassNode';
 import { NodeBase } from './shared/Node';
 
 export default class Super extends NodeBase {
@@ -21,6 +23,14 @@ export default class Super extends NodeBase {
 		path: ObjectPath,
 		recursionTracker: EntityPathTracker
 	) {
+		if (interaction.type === INTERACTION_CALLED && path.length === 0) {
+			this.getSuperClass().deoptimizeArgumentsOnInteractionAtPath(
+				interaction,
+				path,
+				recursionTracker
+			);
+			return;
+		}
 		this.variable.deoptimizeArgumentsOnInteractionAtPath(interaction, path, recursionTracker);
 	}
 
@@ -36,5 +46,11 @@ export default class Super extends NodeBase {
 		this.included = true;
 		if (!this.deoptimized) this.applyDeoptimizations();
 		this.scope.context.includeVariableInModule(this.variable, EMPTY_PATH, context);
+	}
+
+	private getSuperClass(): nodes.Expression {
+		let node: nodes.AstNode = this.parent;
+		while (!(node instanceof ClassNode)) node = node.parent as nodes.AstNode;
+		return node.superClass!;
 	}
 }
