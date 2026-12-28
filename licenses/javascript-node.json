@@ -79,7 +79,7 @@
 			],
 			"license": "MIT",
 			"name": "magic-string",
-			"repository": "git+https://github.com/Rich-Harris/magic-string.git",
+			"repository": "git+https://github.com/made-in-common/magic-string.git",
 			"texts": [
 				"1cbe51b907662f6c"
 			]
