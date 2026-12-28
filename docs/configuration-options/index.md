@@ -1401,6 +1401,8 @@ Keep in mind that for Rollup, `import * as ext_namespace from 'external'; consol
 
   When `esModule` is used, Rollup adds no additional interop helpers and also supports live-bindings for default exports.
 
+  Writing `import { default as Input } from 'external1'` is equivalent to `import Input from 'external1'`. Both use the value of `require('external1')` with the default settings. To read `require('external1').default` for just this dependency, set `output.interop` to `id => (id === 'external1' ? 'esModule' : 'default')`.
+
 - `"auto"` combines both `"esModule"` and `"default"` by injecting helpers that contain code that detects at runtime if the required value contains the [`__esModule` property](#output-esmodule). Adding this property is a hack implemented by TypeScript `esModuleInterop`, Babel and other tools to signify that the required value is the namespace of a transpiled ES module.:
 
   ```js twoslash
