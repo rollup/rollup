@@ -24,12 +24,7 @@ import Identifier from './Identifier';
 import Literal, { type LiteralValue } from './Literal';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
-import {
-	type InclusionOptions,
-	type LiteralValueOrUnknown,
-	UnknownBigIntValue,
-	UnknownValue
-} from './shared/Expression';
+import { type LiteralValueOrUnknown, UnknownBigIntValue, UnknownValue } from './shared/Expression';
 import { doNotDeoptimize, type IncludeChildren, NodeBase } from './shared/Node';
 
 const binaryOperators: Record<
@@ -198,15 +193,11 @@ export default class BinaryExpression extends NodeBase implements DeoptimizableE
 		return type !== INTERACTION_ACCESSED || path.length > 1;
 	}
 
-	include(
-		context: InclusionContext,
-		includeChildrenRecursively: IncludeChildren,
-		options?: InclusionOptions
-	) {
+	include(context: InclusionContext, includeChildrenRecursively: IncludeChildren) {
 		if (!this.included) this.includeNode(context);
 		if (typeof this.getRenderedLiteralValue() === 'symbol') {
-			this.left.include(context, includeChildrenRecursively, options);
-			this.right.include(context, includeChildrenRecursively, options);
+			this.left.include(context, includeChildrenRecursively);
+			this.right.include(context, includeChildrenRecursively);
 
 			// `instanceof` will attempt to call RHS's `Symbol.hasInstance` if it exists.
 			if (this.operator === 'instanceof') this.right.includePath(INSTANCEOF_PATH, context);

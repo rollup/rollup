@@ -1,7 +1,8 @@
 import type MagicString from 'magic-string';
+import { BLANK } from '../../utils/blank';
 import { LOGLEVEL_WARN } from '../../utils/logging';
 import { logCannotCallNamespace } from '../../utils/logs';
-import { type RenderOptions } from '../../utils/renderHelpers';
+import type { NodeRenderOptions, RenderOptions } from '../../utils/renderHelpers';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { INTERACTION_CALLED } from '../NodeInteractions';
 import type { EntityPathTracker } from '../utils/PathTracker';
@@ -65,8 +66,12 @@ export default class TaggedTemplateExpression extends CallExpressionBase {
 		};
 	}
 
-	render(code: MagicString, options: RenderOptions): void {
-		this.tag.render(code, options, { isCalleeOfRenderedParent: true });
+	render(
+		code: MagicString,
+		options: RenderOptions,
+		{ renderedSurroundingElement }: NodeRenderOptions = BLANK
+	): void {
+		this.tag.render(code, options, { isCalleeOfRenderedParent: true, renderedSurroundingElement });
 		this.quasi.render(code, options);
 
 		if (!this.hasCheckedForWarnings && this.tag.type === NodeType.Identifier) {
