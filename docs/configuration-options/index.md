@@ -1867,13 +1867,13 @@ export default {
 		file: 'bundle.js',
 		format: 'amd',
 		paths: {
-			d3: 'https://d3js.org/d3.v4.min'
+			d3: 'https://d3js.org/d3.v4.min.js'
 		}
 	}
 };
 
 // bundle.js
-define(['https://d3js.org/d3.v4.min'], function (d3) {
+define(['https://d3js.org/d3.v4.min.js'], function (d3) {
 	d3.selectAll('p').style('color', 'purple');
 	// ...
 });
