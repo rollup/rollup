@@ -10,6 +10,7 @@ import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { INTERACTION_CALLED } from '../NodeInteractions';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
 import { EMPTY_PATH, SHARED_RECURSION_TRACKER } from '../utils/PathTracker';
+import ArgumentsVariable from '../variables/ArgumentsVariable';
 import Identifier from './Identifier';
 import MemberExpression from './MemberExpression';
 import type * as nodes from './node-unions';
@@ -51,6 +52,10 @@ export default class CallExpression
 
 	bind(): void {
 		super.bind();
+		if (this.isDirectEval()) {
+			const argumentsVariable = this.scope.findVariable('arguments');
+			if (argumentsVariable instanceof ArgumentsVariable) argumentsVariable.addReference();
+		}
 		this.interaction = {
 			args: [
 				this.callee instanceof MemberExpression && !this.callee.variable
@@ -126,9 +131,14 @@ export default class CallExpression
 		}
 	}
 
-	includeNode(_context: InclusionContext) {
+	includeNode(context: InclusionContext) {
 		this.included = true;
+		if (this.isDirectEval()) this.scope.includeVisibleVariables(context);
 		if (!this.deoptimized) this.applyDeoptimizations();
+	}
+
+	private isDirectEval(): boolean {
+		return !this.optional && this.callee instanceof Identifier && this.callee.name === 'eval';
 	}
 
 	initialise() {
