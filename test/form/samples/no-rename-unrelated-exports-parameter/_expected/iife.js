@@ -7,7 +7,8 @@ var bundle = (function () {
 			eval('exports.bar = 1');
 		}
 	};
+	var modules_default = modules;
 
-	return modules;
+	return modules_default;
 
 })();

@@ -1,8 +1,10 @@
 import type { AstContext } from '../../Module';
 import type { InternalModuleFormat } from '../../rollup/types';
 import { getSafeName } from '../../utils/safeName';
+import type { InclusionContext } from '../ExecutionContext';
 import type ImportExpression from '../nodes/ImportExpression';
 import type { ExpressionEntity } from '../nodes/shared/Expression';
+import { EMPTY_PATH, UNKNOWN_PATH } from '../utils/PathTracker';
 import type Variable from '../variables/Variable';
 import Scope from './Scope';
 
@@ -137,5 +139,29 @@ export default class ChildScope extends Scope {
 		const variable = this.parent.findVariable(name);
 		this.accessedOutsideVariables.set(name, variable);
 		return variable;
+	}
+
+	includeVisibleVariables(context: InclusionContext): void {
+		const names = new Set(this.variables.keys());
+		for (let scope = this.parent; scope instanceof ChildScope; scope = scope.parent) {
+			for (const name of scope.variables.keys()) names.add(name);
+		}
+		for (const name of names) {
+			if (name === 'default') continue;
+			const variable = this.findVariable(name);
+			this.context.includeVariableInModule(variable, UNKNOWN_PATH, context);
+			variable.deoptimizePath(UNKNOWN_PATH);
+			if (variable.kind !== 'const' && variable.kind !== 'other') {
+				variable.deoptimizePath(EMPTY_PATH);
+			}
+		}
+		// Imported bindings are read-only, but eval can mutate their contents.
+		for (const name of this.context.importDescriptions.keys()) {
+			if (names.has(name)) continue;
+			const variable = this.findVariable(name);
+			this.context.includeVariableInModule(variable, UNKNOWN_PATH, context);
+			variable.deoptimizePath(UNKNOWN_PATH);
+		}
+		this.context.requestTreeshakingPass();
 	}
 }

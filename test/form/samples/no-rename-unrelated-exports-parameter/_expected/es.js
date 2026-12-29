@@ -4,5 +4,6 @@ var modules = {
 		eval('exports.bar = 1');
 	}
 };
+var modules_default = modules;
 
-export { modules as default };
+export { modules_default as default };

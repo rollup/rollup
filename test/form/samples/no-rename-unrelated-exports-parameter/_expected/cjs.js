@@ -6,5 +6,6 @@ var modules = {
 		eval('exports.bar = 1');
 	}
 };
+var modules_default = modules;
 
-module.exports = modules;
+module.exports = modules_default;
