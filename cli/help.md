@@ -16,7 +16,8 @@ Options:
 -g, --globals <pairs>       Comma-separate list of `moduleID:Global` pairs
 -h, --help                  Show this help message
 -i, --input <filename>      Input (alternative to <entry file>)
--m, --sourcemap             Generate sourcemap (`-m inline` for inline map)
+-m, --sourcemap             Generate a sourcemap next to the output file
+                 (`-m inline` to embed it, `-m hidden` to omit the link)
 -n, --name <name>           Name for UMD export
 -o, --file <output>         Single output file (if absent, prints to stdout)
 -p, --plugin <plugin>       Use the plugin specified (may be repeated)
@@ -136,7 +137,7 @@ rollup --format=cjs --file=bundle.js -- src/main.js
 # create self-executing IIFE using `window.jQuery`
 # and `window._` as external globals
 rollup -f iife --globals jquery:jQuery,lodash:_ \
-  -i src/app.js -o build/app.js -m build/app.js.map
+  -i src/app.js -o build/app.js -m
 
 Notes:
 
