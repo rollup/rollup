@@ -390,9 +390,10 @@ function isFileNameOutsideOutputDirectory(fileName: string): boolean {
 	if (WINDOWS_DRIVE_LETTER_PREFIX_REGEX.test(fileName)) {
 		return true;
 	}
-	// Use join() to normalize ".." segments, then replace backslashes so the
-	// string checks below work identically on Windows and POSIX.
-	const normalized = join(fileName).replaceAll('\\', '/');
+	// Replace backslashes first so that join() also normalizes ".." segments
+	// separated by backslashes on POSIX, where they are not path separators.
+	// This makes the checks below work identically on Windows and POSIX.
+	const normalized = join(fileName.replaceAll('\\', '/')).replaceAll('\\', '/');
 	return (
 		normalized === '..' ||
 		normalized.startsWith('../') ||
