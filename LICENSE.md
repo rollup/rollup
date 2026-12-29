@@ -83,7 +83,7 @@ Repository: git+https://gitlab.com/Rich-Harris/locate-character.git
 ## magic-string
 License: MIT
 By: Rich Harris
-Repository: git+https://github.com/Rich-Harris/magic-string.git
+Repository: git+https://github.com/made-in-common/magic-string.git
 License text: see MIT (1) below
 
 > Copyright 2018 Rich Harris
