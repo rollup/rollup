@@ -102,6 +102,8 @@ This is however a problem for polyfills, as those usually need to be executed fi
 1. If there are no external dependencies that depend on the polyfill, it is enough to add an import of the polyfill as first statement to each static entry point.
 2. Otherwise, additionally making the polyfill a separate entry or [manual chunk](../configuration-options/index.md#output-manualchunks) will always make sure it is executed first.
 
+Declaring a local variable such as `const fetch = …` in a polyfill module does not make it available to other modules. When Rollup combines modules into a chunk, it may rename that variable so that a reference to the global `fetch` in another module still refers to the global. To share a local implementation instead, export it from the polyfill module and import it where it is needed. To replace the global for all modules, assign it explicitly, for example `globalThis.fetch = …`.
+
 ## Is Rollup meant for building libraries or applications?
 
 Rollup is already used by many major JavaScript libraries, and can also be used to build the vast majority of applications. However, if you want to use code-splitting or dynamic imports with older browsers, you will need an additional runtime to handle loading missing chunks. We recommend using the [SystemJS Production Build](https://github.com/systemjs/systemjs#browser-production) as it integrates nicely with Rollup's system format output and is capable of properly handling all the ES module live bindings and re-export edge cases. Alternatively, an AMD loader can be used as well.
