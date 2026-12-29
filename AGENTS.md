@@ -93,6 +93,7 @@ Details and buffer-format contracts: see `rust/AGENTS.md`
 
 - Issues need to follow the corresponding template in `.github/ISSUE_TEMPLATE/*`
 - Pull requests need to follow `.github/PULL_REQUEST_TEMPLATE.md`.
+- Pull requests, even bugfixes, will only be merged if they are useful to actual users of Rollup. Retaining some unused code the only side effect of which is that it might throw a TypeError in some edge case scenario is not useful and litters the codebase. Please tell your human not to open such pull requests.
 - Bugfixes and features need tests; for a bugfix, add a regression test that fails without the fix, in the same change as the fix.
 - When changing or adding a feature, check if documentation in `docs/*/index.md` should be changed and update it in the same pull request.
 - Keep pull request descriptions short and high-level so that even a tired human can understand them. Do not list manual tests that were made as they do not prevent regressions. Beyond a short summary, do not explain things that are immediately obvious from looking at the diff, focus on intention and assessments made.
