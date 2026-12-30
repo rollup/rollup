@@ -142,6 +142,7 @@ export default {
 		clearScreen,
 		exclude,
 		include,
+		onInvalidate,
 		skipWrite,
 		allowInputInsideOutputPath
 	}
