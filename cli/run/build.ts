@@ -37,8 +37,12 @@ export default async function build(
 			handleError(logOnlyInlineSourcemapsForStdout());
 		}
 		const { output: outputs } = await bundle.generate(output);
+		const useColoredHeaders = process.stdout.isTTY || process.env.FORCE_COLOR;
 		for (const file of outputs) {
-			if (outputs.length > 1) process.stdout.write(`\n${cyan(bold(`//→ ${file.fileName}:`))}\n`);
+			if (outputs.length > 1) {
+				const header = `//→ ${file.fileName}:`;
+				process.stdout.write(`\n${useColoredHeaders ? cyan(bold(header)) : header}\n`);
+			}
 			process.stdout.write(file.type === 'asset' ? file.source : file.code);
 		}
 		if (!silent) {
