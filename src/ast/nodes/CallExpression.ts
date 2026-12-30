@@ -4,16 +4,22 @@ import { BLANK } from '../../utils/blank';
 import { LOGLEVEL_WARN } from '../../utils/logging';
 import { logCannotCallNamespace, logEval } from '../../utils/logs';
 import { renderCallArguments } from '../../utils/renderCallArguments';
-import { type NodeRenderOptions, type RenderOptions } from '../../utils/renderHelpers';
+import {
+	findFirstOccurrenceOutsideComment,
+	type NodeRenderOptions,
+	type RenderOptions
+} from '../../utils/renderHelpers';
 import type { DeoptimizableEntity } from '../DeoptimizableEntity';
 import type { HasEffectsContext, InclusionContext } from '../ExecutionContext';
 import { INTERACTION_CALLED } from '../NodeInteractions';
 import type { EntityPathTracker, ObjectPath } from '../utils/PathTracker';
 import { EMPTY_PATH, SHARED_RECURSION_TRACKER } from '../utils/PathTracker';
+import ExpressionStatement from './ExpressionStatement';
 import Identifier from './Identifier';
 import MemberExpression from './MemberExpression';
 import type * as nodes from './node-unions';
 import type * as NodeType from './NodeType';
+import SequenceExpression from './SequenceExpression';
 import { Flag, isFlagSet, setFlag } from './shared/BitFlags';
 import CallExpressionBase from './shared/CallExpressionBase';
 import { getChainElementLiteralValueAtPath } from './shared/chainElements';
@@ -21,7 +27,7 @@ import type { ExpressionEntity, LiteralValueOrUnknown } from './shared/Expressio
 import { UNKNOWN_RETURN_EXPRESSION } from './shared/Expression';
 import type { ChainElement, IncludeChildren, SkippedChain } from './shared/Node';
 import { INCLUDE_PARAMETERS, IS_SKIPPED_CHAIN } from './shared/Node';
-import type SpreadElement from './SpreadElement';
+import SpreadElement from './SpreadElement';
 import type Super from './Super';
 
 export default class CallExpression
@@ -120,6 +126,17 @@ export default class CallExpression
 			) {
 				this.callee.variable.markCalledFromTryStatement();
 			}
+		} else if (
+			this.annotationPure &&
+			(this.parent instanceof ExpressionStatement ||
+				(this.parent instanceof SequenceExpression &&
+					(this.parent.parent instanceof ExpressionStatement ||
+						this.parent.expressions.at(-1) !== this))) &&
+			!this.arguments.some(argument => argument instanceof SpreadElement)
+		) {
+			for (const argument of this.arguments) {
+				if (argument.shouldBeIncluded(context)) argument.include(context, false);
+			}
 		} else {
 			this.callee.include(context, false);
 			this.callee.includeCallArgumentsWhenCalledAtPath(EMPTY_PATH, this.interaction, context);
@@ -146,6 +163,10 @@ export default class CallExpression
 		options: RenderOptions,
 		{ renderedSurroundingElement }: NodeRenderOptions = BLANK
 	): void {
+		if (!this.callee.included) {
+			this.renderArgumentEffects(code, options);
+			return;
+		}
 		this.callee.render(code, options, {
 			isCalleeOfRenderedParent: true,
 			renderedSurroundingElement
@@ -187,5 +208,37 @@ export default class CallExpression
 			));
 		}
 		return this.returnExpression;
+	}
+
+	private renderArgumentEffects(code: MagicString, options: RenderOptions): void {
+		this.removeAnnotations(code);
+		if (!this.arguments.some(argument => argument.included)) {
+			code.overwrite(this.start, this.end, 'void 0');
+			return;
+		}
+		const openingParenthesis = findFirstOccurrenceOutsideComment(
+			code.original,
+			'(',
+			this.callee.end
+		);
+		code.remove(this.start, openingParenthesis);
+		const end = this.end - 1;
+		let lastSeparator = openingParenthesis;
+		let start = openingParenthesis + 1;
+		for (const [index, argument] of this.arguments.entries()) {
+			const nextStart = this.arguments[index + 1]?.start ?? end;
+			const comma = findFirstOccurrenceOutsideComment(
+				code.original.slice(argument.end, nextStart),
+				','
+			);
+			const separator = comma === -1 ? end : argument.end + comma;
+			if (argument.included) {
+				code.remove(lastSeparator + 1, start);
+				argument.render(code, options);
+				lastSeparator = separator;
+			}
+			start = separator + 1;
+		}
+		code.remove(lastSeparator, end);
 	}
 }
