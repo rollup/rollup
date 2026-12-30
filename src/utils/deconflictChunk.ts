@@ -227,6 +227,7 @@ function deconflictTopLevelVariables(
 	modules: readonly Module[],
 	includedNamespaces: ReadonlySet<Module>
 ): void {
+	const nextSuffixByName = modules.length > 1 ? new Map<string, number>() : undefined;
 	for (const module of modules) {
 		module.info.safeVariableNames ||= {};
 		for (const variable of module.scope.variables.values()) {
@@ -253,7 +254,7 @@ function deconflictTopLevelVariables(
 
 				variable.setRenderNames(
 					null,
-					getSafeName(variable.name, usedNames, variable.forbiddenNames)
+					getSafeName(variable.name, usedNames, variable.forbiddenNames, nextSuffixByName)
 				);
 				module.info.safeVariableNames[variable.name] = variable.renderName!;
 			}
@@ -262,7 +263,7 @@ function deconflictTopLevelVariables(
 			const namespace = module.namespace;
 			namespace.setRenderNames(
 				null,
-				getSafeName(namespace.name, usedNames, namespace.forbiddenNames)
+				getSafeName(namespace.name, usedNames, namespace.forbiddenNames, nextSuffixByName)
 			);
 		}
 	}
