@@ -180,20 +180,27 @@ export default [
 ];
 ```
 
-If you want to create your config asynchronously, Rollup can also handle a `Promise` which resolves to an object or an array.
+Rollup also accepts a promise that resolves to a configuration object or an array of configuration objects. For example, you can read the options from a JSON file next to your config file.
 
 ```javascript
-// rollup.config.js
-import fetch from 'node-fetch';
+// rollup.config.mjs
+import { readFile } from 'node:fs/promises';
 
-export default fetch('/some-remote-service-which-returns-actual-config');
+async function loadConfig(file) {
+	const json = await readFile(new URL(file, import.meta.url), 'utf8');
+	return JSON.parse(json);
+}
+
+export default loadConfig('./config.json');
 ```
 
-Similarly, you can do this as well:
+To load several configurations in parallel, replace the last line with the following export.
 
 ```javascript
-// rollup.config.js (Promise resolving an array)
-export default Promise.all([fetch('get-config-1'), fetch('get-config-2')]);
+export default Promise.all([
+	loadConfig('./config-a.json'),
+	loadConfig('./config-b.json')
+]);
 ```
 
 To use Rollup with a configuration file, pass the `--config` or `-c` flags:
