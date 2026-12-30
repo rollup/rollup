@@ -1,5 +1,6 @@
 import { parseAst, parseAstAsync, parseLazyAst } from './dist/parseAst';
 import type * as rollup from './dist/rollup';
+import { definePlugin } from './dist/rollup';
 
 // Plugin API
 interface Options {
@@ -21,6 +22,28 @@ const plugin: rollup.PluginImpl<Options> = (options = {}) => {
 
 plugin();
 plugin({ extensions: ['.js', 'json'] });
+
+const definedPlugin = definePlugin((options: Options = {}) => {
+	const _extensions = options.extensions || ['.js'];
+	return {
+		api: { version: 1 },
+		name: 'my-plugin',
+		async resolveId(source) {
+			// @ts-expect-error source is typed as string
+			const _s: number = source;
+			await this.resolve('rollup');
+		}
+	};
+});
+
+const _definedPlugin: rollup.Plugin<{ version: number }> = definedPlugin();
+definedPlugin({ extensions: ['.js', 'json'] });
+// @ts-expect-error the options of the plugin are typed
+definedPlugin({ extensions: 1 });
+// @ts-expect-error a plugin needs a name
+definePlugin(() => ({ resolveId: () => null }));
+// @ts-expect-error resolveId cannot return a number
+definePlugin(() => ({ name: 'my-plugin', resolveId: () => 1 }));
 
 const _pluginHooks: rollup.Plugin = {
 	buildStart: {
