@@ -810,7 +810,16 @@ const knownGlobals: GlobalDescription = {
 	MediaStreamTrackEvent: C,
 	menubar: O,
 	MessageChannel: C,
-	MessageEvent: C,
+	MessageEvent: {
+		__proto__: null,
+		[ValueProperties]: {
+			...IMPURE,
+			deoptimizeArgumentsOnCall({ args }: NodeInteractionCalled) {
+				args[2]?.deoptimizePath(['data', UnknownKey]);
+			}
+		},
+		prototype: O
+	},
 	MessagePort: C,
 	MIDIAccess: C,
 	MIDIConnectionEvent: C,
