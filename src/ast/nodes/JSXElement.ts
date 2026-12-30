@@ -73,7 +73,7 @@ export default class JSXElement extends JSXElementBase {
 			openingElement: { end: openingEnd, selfClosing }
 		} = this;
 		const [, ...nestedName] = factory!.split('.');
-		const { firstAttribute, hasAttributes, hasSpread, inObject, previousEnd } =
+		const { firstAttribute, hasAttributes, inObject, previousEnd, spreadCount } =
 			this.renderAttributes(
 				code,
 				options,
@@ -85,7 +85,7 @@ export default class JSXElement extends JSXElementBase {
 			code,
 			inObject,
 			hasAttributes,
-			hasSpread,
+			spreadCount,
 			firstAttribute,
 			'null',
 			previousEnd
@@ -111,7 +111,7 @@ export default class JSXElement extends JSXElementBase {
 			factoryVariable,
 			openingElement: { end: openingEnd, selfClosing }
 		} = this;
-		let { firstAttribute, hasAttributes, hasSpread, inObject, keyAttribute, previousEnd } =
+		let { firstAttribute, hasAttributes, inObject, keyAttribute, previousEnd, spreadCount } =
 			this.renderAttributes(
 				code,
 				options,
@@ -146,7 +146,7 @@ export default class JSXElement extends JSXElementBase {
 			code,
 			inObject,
 			hasAttributes || !!firstChild,
-			hasSpread,
+			spreadCount,
 			firstAttribute || firstChild,
 			'{}',
 			attributesEnd
@@ -179,10 +179,10 @@ export default class JSXElement extends JSXElementBase {
 	): {
 		firstAttribute: JSXAttribute | JSXSpreadAttribute | nodes.JSXChild | null;
 		hasAttributes: boolean;
-		hasSpread: boolean;
 		inObject: boolean;
 		keyAttribute: JSXAttribute | null;
 		previousEnd: number;
+		spreadCount: number;
 	} {
 		const {
 			jsxMode: { mode },
@@ -197,7 +197,7 @@ export default class JSXElement extends JSXElementBase {
 		code.update(openingStart, nameStart, `/*#__PURE__*/${factoryName}(`);
 		openingElement.render(code, options, { jsxMode: mode });
 		let keyAttribute: JSXAttribute | null = null;
-		let hasSpread = false;
+		let spreadCount = 0;
 		let inObject = false;
 		let previousEnd = nameEnd;
 		let hasAttributes = false;
@@ -225,20 +225,20 @@ export default class JSXElement extends JSXElementBase {
 				} else {
 					code.appendLeft(previousEnd, ',');
 				}
-				hasSpread = true;
+				spreadCount++;
 			}
 			previousEnd = attribute.end;
 			firstAttribute ??= attribute;
 		}
 		code.remove(attributes.at(-1)?.end || previousEnd, openingEnd);
-		return { firstAttribute, hasAttributes, hasSpread, inObject, keyAttribute, previousEnd };
+		return { firstAttribute, hasAttributes, inObject, keyAttribute, previousEnd, spreadCount };
 	}
 
 	private wrapAttributes(
 		code: MagicString,
 		inObject: boolean,
 		hasAttributes: boolean,
-		hasSpread: boolean,
+		spreadCount: number,
 		firstAttribute: JSXAttribute | JSXSpreadAttribute | nodes.JSXChild | null,
 		missingAttributesFallback: string,
 		attributesEnd: number
@@ -246,8 +246,8 @@ export default class JSXElement extends JSXElementBase {
 		if (inObject) {
 			code.appendLeft(attributesEnd, ' }');
 		}
-		if (hasSpread) {
-			if (hasAttributes) {
+		if (spreadCount > 0) {
+			if (hasAttributes || spreadCount > 1) {
 				const { start } = firstAttribute!;
 				if (firstAttribute instanceof JSXSpreadAttribute) {
 					code.prependRight(start, '{}, ');
