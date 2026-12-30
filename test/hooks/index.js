@@ -847,7 +847,7 @@ describe('hooks', () => {
 				watcher.close();
 				assert.strictEqual(
 					error.message,
-					'Invalid value for option "output.file" - when building multiple chunks, the "output.dir" option must be used, not "output.file". To inline dynamic imports, set the "inlineDynamicImports" option.'
+					'Invalid value for option "output.file" - when building multiple chunks, the "output.dir" option must be used, not "output.file". To inline dynamic imports, set the "inlineDynamicImports" option. The build would generate the chunks "input" (input), "dep" (dep).'
 				);
 			})
 			.then(() => watcher.close());

@@ -32,6 +32,7 @@ import { getOutputBundle, removeUnreferencedAssets } from './utils/outputBundle'
 import { parseAst } from './utils/parseAst';
 import { isAbsolute, join } from './utils/path';
 import type { PluginDriver } from './utils/PluginDriver';
+import relativeId from './utils/relativeId';
 import { renderChunks } from './utils/renderChunks';
 import { timeEnd, timeStart } from './utils/timers';
 import {
@@ -71,7 +72,7 @@ export default class Bundle {
 			const getHashPlaceholder = getHashPlaceholderGenerator();
 			const chunks = await this.generateChunks(outputBundle, getHashPlaceholder);
 			if (chunks.length > 1) {
-				validateOptionsForMultiChunkOutput(this.outputOptions, this.inputOptions.onLog);
+				validateOptionsForMultiChunkOutput(chunks, this.outputOptions, this.inputOptions.onLog);
 			}
 			this.pluginDriver.setChunkInformation(this.facadeChunkByModule);
 			for (const chunk of chunks) {
@@ -293,7 +294,19 @@ export default class Bundle {
 	}
 }
 
+const MAX_PRINTED_CHUNKS = 10;
+
+function printChunks(chunks: readonly Chunk[]): string {
+	const printedChunks = chunks.slice(0, MAX_PRINTED_CHUNKS).map(chunk => {
+		const name = `"${chunk.getChunkName()}"`;
+		return chunk.facadeModule ? `${name} (${relativeId(chunk.facadeModule.id)})` : name;
+	});
+	const omittedChunkCount = chunks.length - printedChunks.length;
+	return `${printedChunks.join(', ')}${omittedChunkCount > 0 ? ` and ${omittedChunkCount} more` : ''}`;
+}
+
 function validateOptionsForMultiChunkOutput(
+	chunks: readonly Chunk[],
 	outputOptions: NormalizedOutputOptions,
 	log: LogHandler
 ) {
@@ -311,7 +324,7 @@ function validateOptionsForMultiChunkOutput(
 			logInvalidOption(
 				'output.file',
 				URL_OUTPUT_DIR,
-				'when building multiple chunks, the "output.dir" option must be used, not "output.file". To inline dynamic imports, set the "inlineDynamicImports" option'
+				`when building multiple chunks, the "output.dir" option must be used, not "output.file". To inline dynamic imports, set the "inlineDynamicImports" option. The build would generate the chunks ${printChunks(chunks)}`
 			)
 		);
 	if (outputOptions.sourcemapFile)
