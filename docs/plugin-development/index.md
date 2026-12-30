@@ -58,6 +58,25 @@ export default ({
 });
 ```
 
+To get Intellisense for the plugin hooks in JavaScript and TypeScript without adding type annotations, you can wrap the plugin function in the `definePlugin` helper. It returns the function unchanged:
+
+```js twoslash
+// rollup-plugin-my-example.js
+import { definePlugin } from 'rollup';
+
+export default definePlugin(() => ({
+	name: 'my-example',
+	resolveId(source) {
+		return source === 'virtual-module' ? source : null;
+	},
+	load(id) {
+		return id === 'virtual-module'
+			? 'export default "This is virtual!"'
+			: null;
+	}
+}));
+```
+
 ## Conventions and Best Practices
 
 ### Hook filters

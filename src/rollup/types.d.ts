@@ -1457,6 +1457,10 @@ export function defineConfig(options: RollupOptions): RollupOptions;
 export function defineConfig(options: RollupOptions[]): RollupOptions[];
 export function defineConfig(optionsFunction: RollupOptionsFunction): RollupOptionsFunction;
 
+export function definePlugin<Arguments extends any[], A = any>(
+	pluginFactory: (...parameters: Arguments) => Plugin<A>
+): (...parameters: Arguments) => Plugin<A>;
+
 export type RollupOptionsFunction = (
 	commandLineArguments: Record<string, any>
 ) => MaybePromise<RollupOptions | RollupOptions[]>;

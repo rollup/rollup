@@ -354,3 +354,12 @@ export function defineConfig<T extends RollupOptions | RollupOptions[] | RollupO
 ): T {
 	return options;
 }
+
+/**
+ * Auxiliary function for defining a function that returns a plugin
+ * Mainly to provide types for the plugin hooks without type annotations
+ * @param pluginFactory
+ */
+export function definePlugin<T extends (...parameters: any[]) => Plugin>(pluginFactory: T): T {
+	return pluginFactory;
+}

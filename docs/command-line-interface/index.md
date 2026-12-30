@@ -275,6 +275,8 @@ Besides `RollupOptions` and the `defineConfig` helper that encapsulates this typ
 - `Plugin`: A plugin object that provides a `name` and some hooks. All hooks are fully typed to aid in plugin development.
 - `PluginImpl`: A function that maps an options object to a plugin object. Most public Rollup plugins follow this pattern.
 
+When writing such a plugin function, the [`definePlugin`](../plugin-development/index.md#a-simple-example) helper provides the same Intellisense without the need for type annotations.
+
 You can also directly write your config in TypeScript via the [`--configPlugin`](#configplugin-plugin) option. With TypeScript, you can import the `RollupOptions` type directly:
 
 ```typescript twoslash
