@@ -1,5 +1,7 @@
 // troubleshooting
 export const URL_AVOIDING_EVAL = 'troubleshooting/#avoiding-eval';
+export const URL_MISSING_NODE_BUILTINS =
+	'troubleshooting/#warning-missing-shims-for-node-js-built-ins';
 export const URL_NAME_IS_NOT_EXPORTED = 'troubleshooting/#error-name-is-not-exported-by-module';
 export const URL_THIS_IS_UNDEFINED = 'troubleshooting/#error-this-is-undefined';
 export const URL_TREATING_MODULE_AS_EXTERNAL_DEPENDENCY =

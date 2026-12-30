@@ -10,6 +10,7 @@ import relativeId from '../../src/utils/relativeId';
 import { getRollupUrl } from '../../src/utils/url';
 import {
 	URL_AVOIDING_EVAL,
+	URL_MISSING_NODE_BUILTINS,
 	URL_NAME_IS_NOT_EXPORTED,
 	URL_OUTPUT_EXPORTS,
 	URL_OUTPUT_GLOBALS,
@@ -95,6 +96,7 @@ export default function batchWarnings(command: Record<string, any>): BatchWarnin
 const immediateHandlers: Record<string, (warning: RollupLog) => void> = {
 	MISSING_NODE_BUILTINS(warning) {
 		title(`Missing shims for Node.js built-ins`);
+		info(getRollupUrl(URL_MISSING_NODE_BUILTINS));
 
 		stderr(
 			`Creating a browser bundle that depends on ${printQuotedStringList(
