@@ -8,6 +8,7 @@ module.exports = defineTest({
 		assertIncludes(
 			stderr,
 			'(!) Missing shims for Node.js built-ins\n' +
+				'https://rollupjs.org/troubleshooting/#warning-missing-shims-for-node-js-built-ins\n' +
 				'Creating a browser bundle that depends on "url", "assert" and "node:path". You might need to include https://github.com/FredKSchott/rollup-plugin-polyfill-node\n'
 		);
 		assertIncludes(
