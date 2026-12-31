@@ -316,6 +316,8 @@ export default class Module {
 				options: PartialRequired<VariableOptions, 'exportOrReexportModules' | 'sideEffectModules'>
 		  ]
 	>();
+	// null if a synthetic or external module can provide any name
+	private possibleExportNames: Set<string> | null | undefined = undefined;
 	private readonly reexportDescriptions = new Map<string, ReexportDescription>();
 	private relevantDependencies: Set<Module | ExternalModule> | null = null;
 	private scopeDescription: ScopeDescription | null | undefined;
@@ -1471,6 +1473,21 @@ export default class Module {
 		return variable;
 	}
 
+	private getPossibleExportNames(): Set<string> | null {
+		const exportNames = new Set<string>();
+		const modules = new Set<Module>([this]);
+		for (const module of modules) {
+			if (module.info.syntheticNamedExports) return null;
+			for (const name of module.exportDescriptions.keys()) exportNames.add(name);
+			for (const name of module.reexportDescriptions.keys()) exportNames.add(name);
+			for (const exportAllModule of module.exportAllModules) {
+				if (exportAllModule instanceof ExternalModule) return null;
+				modules.add(exportAllModule);
+			}
+		}
+		return exportNames;
+	}
+
 	private getVariableFromNamespaceReexports(
 		name: string,
 		importerForSideEffects: Module | undefined,
@@ -1493,6 +1510,9 @@ export default class Module {
 		for (const module of this.exportAllModules) {
 			// Synthetic namespaces should not hide "regular" exports of the same name
 			if (module.info.syntheticNamedExports === name) {
+				continue;
+			}
+			if (module instanceof Module && !module.mayProvideExport(name)) {
 				continue;
 			}
 			const [variable, options] = getVariableForExportNameRecursive(
@@ -1631,6 +1651,15 @@ export default class Module {
 		if (variableModule && variableModule !== this) {
 			this.includedImports.add(variable);
 		}
+	}
+
+	private mayProvideExport(name: string): boolean {
+		// Shims can be added as exports after the names have been collected
+		if (this.options.shimMissingExports) return true;
+		if (this.possibleExportNames === undefined) {
+			this.possibleExportNames = this.getPossibleExportNames();
+		}
+		return this.possibleExportNames === null || this.possibleExportNames.has(name);
 	}
 
 	private shimMissingExport(name: string): void {
