@@ -852,6 +852,34 @@ describe('rollup.watch', function () {
 		]);
 	});
 
+	it('recovers when a file added in a failing buildEnd hook changes', async () => {
+		const watchedFile = path.join(INPUT_DIR, 'watched');
+		await copy(path.join(SAMPLES_DIR, 'watch-files'), INPUT_DIR);
+		watcher = rollup.watch({
+			input: ENTRY_FILE,
+			plugins: {
+				name: 'validate',
+				buildEnd() {
+					this.addWatchFile(watchedFile);
+					if (readFileSync(watchedFile, 'utf8') !== 'valid') this.error('Invalid configuration');
+				}
+			},
+			output: { file: BUNDLE_FILE, format: 'cjs', exports: 'auto' }
+		});
+		return sequence(watcher, [
+			'START',
+			'BUNDLE_START',
+			'ERROR:[plugin validate] Invalid configuration',
+			'END',
+			() => atomicWriteFileSync(watchedFile, 'valid'),
+			'START',
+			'BUNDLE_START',
+			'BUNDLE_END',
+			'END',
+			() => assert.strictEqual(run(BUNDLE_FILE), 42)
+		]);
+	});
+
 	it('awaits and recovers from a plugin error in the watchChange hook', async () => {
 		let fail = true;
 		await copy(path.join(SAMPLES_DIR, 'basic'), INPUT_DIR);

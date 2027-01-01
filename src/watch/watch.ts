@@ -261,10 +261,12 @@ export class Task {
 		if (this.watcher.closed) {
 			return;
 		}
+		let getWatchFiles: (() => string[]) | undefined;
 		let result: RollupBuild | null = null;
 
 		try {
 			result = await rollupInternal(options, watchHooks => {
+				getWatchFiles = watchHooks.getWatchFiles;
 				if (!this.watcher.closed) this.watchHooks = watchHooks;
 			});
 			if (this.watcher.closed) {
@@ -287,11 +289,11 @@ export class Task {
 			});
 		} catch (error: any) {
 			if (!this.watcher.closed) {
-				if (Array.isArray(error.watchFiles)) {
-					for (const id of error.watchFiles) {
-						this.watchFile(id);
-					}
+				const watchFiles = new Set<string>(Array.isArray(error.watchFiles) ? error.watchFiles : []);
+				if (!result && getWatchFiles) {
+					for (const id of getWatchFiles()) watchFiles.add(id);
 				}
+				for (const id of watchFiles) this.watchFile(id);
 				if (error.id) {
 					this.cache.modules = this.cache.modules.filter(module => module.id !== error.id);
 				}

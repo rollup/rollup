@@ -54,6 +54,7 @@ function normalizeEntryModules(
 
 export interface GraphWatchHooks {
 	closeWatcher(): Promise<void>;
+	getWatchFiles(): string[];
 	watchChange(...parameters: Parameters<WatchChangeHook>): Promise<void>;
 }
 
@@ -100,6 +101,7 @@ export default class Graph {
 			this.watchMode = true;
 			registerWatchHooks({
 				closeWatcher: () => this.pluginDriver.hookParallel('closeWatcher', []),
+				getWatchFiles: () => Object.keys(this.watchFiles),
 				watchChange: (...parameters) => this.pluginDriver.hookParallel('watchChange', parameters)
 			});
 		}
