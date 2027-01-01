@@ -757,6 +757,19 @@ export default class Module {
 			}
 			if (this.info.moduleSideEffects) {
 				sideEffectModules?.add(this);
+			} else if (importerForSideEffects) {
+				// An impure reexport can depend on another exported module
+				// that is not on the resolved export path.
+				const dependencies = getOrCreate(
+					importerForSideEffects.sideEffectDependenciesByVariable,
+					variable,
+					getNewSet<Module>
+				);
+				for (const { localName, module } of this.reexportDescriptions.values()) {
+					if (localName !== '*' && module instanceof Module && module.info.moduleSideEffects) {
+						dependencies.add(module);
+					}
+				}
 			}
 			exportOrReexportModules?.add(this);
 			return [variable];
