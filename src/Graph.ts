@@ -77,6 +77,7 @@ export default class Graph {
 	private readonly externalModules: ExternalModule[] = [];
 	private implicitEntryModules: Module[] = [];
 	private modules: Module[] = [];
+	declare private orderedModuleIds?: string[];
 	declare private pluginCache?: Record<string, SerializablePluginCache>;
 
 	constructor(
@@ -142,6 +143,23 @@ export default class Graph {
 			plugins: this.pluginCache
 		};
 	}
+
+	getModuleIds = (): IterableIterator<string> => {
+		if (this.phase === BuildPhase.LOAD_AND_PARSE) return this.modulesById.keys();
+		if (this.orderedModuleIds?.length !== this.modulesById.size) {
+			const orderedIds: string[] = [];
+			const additionalIds: string[] = [];
+			for (const { execIndex, id } of this.modulesById.values()) {
+				if (execIndex === Infinity) {
+					additionalIds.push(id);
+				} else {
+					orderedIds[execIndex] = id;
+				}
+			}
+			this.orderedModuleIds = orderedIds.concat(additionalIds);
+		}
+		return this.orderedModuleIds.values();
+	};
 
 	getModuleInfo = (moduleId: UniqueModuleId): ModuleInfo | null => {
 		const normalizedModuleId = normalizeModuleId(moduleId);
