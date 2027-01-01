@@ -140,7 +140,7 @@ export default class Bundle {
 	private assignManualChunks(getManualChunk: GetManualChunk): Map<Module, string> {
 		const manualChunkAliasByEntry = new Map<Module, string>();
 		const manualChunksApi = {
-			getModuleIds: () => this.graph.modulesById.keys(),
+			getModuleIds: this.graph.getModuleIds,
 			getModuleInfo: this.graph.getModuleInfo
 		};
 		for (const module of this.graph.modulesById.values()) {

@@ -1774,6 +1774,8 @@ for (const moduleId of this.getModuleIds()) {
 
 or converted into an Array via `Array.from(this.getModuleIds())`.
 
+While Rollup is loading the graph, the iterator follows discovery order and can pick up newly loaded modules. After analysis, each call returns a snapshot in execution order, followed by modules without an execution index in discovery order. Call `this.getModuleIds()` again to include modules loaded after that snapshot.
+
 ### this.getModuleInfo
 
 |       |                                                      |

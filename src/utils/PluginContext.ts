@@ -115,7 +115,7 @@ export function getPluginContext(
 		},
 		fs: options.fs,
 		getFileName: fileEmitter.getFileName,
-		getModuleIds: () => graph.modulesById.keys(),
+		getModuleIds: graph.getModuleIds,
 		getModuleInfo: graph.getModuleInfo,
 		getWatchFiles: () => Object.keys(graph.watchFiles),
 		info: getLogHandler(LOGLEVEL_INFO, 'PLUGIN_LOG', onLog, plugin.name, logLevel),
