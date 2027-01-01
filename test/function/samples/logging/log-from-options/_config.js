@@ -21,7 +21,7 @@ module.exports = defineTest({
 	],
 	error: {
 		code: 'PLUGIN_ERROR',
-		hook: 'onLog',
+		hook: 'options',
 		message: '[plugin test] error',
 		plugin: 'test'
 	}

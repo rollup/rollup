@@ -186,7 +186,7 @@ async function getProcessedInputOptions(
 			{
 				debug: getLogHandler(LOGLEVEL_DEBUG, 'PLUGIN_LOG', logger, name, logLevel),
 				error: (error_): never =>
-					error(logPluginError(normalizeLog(error_), name, { hook: 'onLog' })),
+					error(logPluginError(normalizeLog(error_), name, { hook: 'options' })),
 				info: getLogHandler(LOGLEVEL_INFO, 'PLUGIN_LOG', logger, name, logLevel),
 				meta: { rollupVersion, watchMode },
 				warn: getLogHandler(LOGLEVEL_WARN, 'PLUGIN_WARNING', logger, name, logLevel)
