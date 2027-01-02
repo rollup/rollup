@@ -15,6 +15,7 @@ export function getOriginalLocation(
 			const filteredLine = line.filter(
 				(segment): segment is [number, number, number, number] => segment.length > 1
 			);
+			if (filteredLine.length === 0) return null;
 			const lastSegment = filteredLine[filteredLine.length - 1];
 			let previousSegment = filteredLine[0];
 			for (let segment of filteredLine) {
