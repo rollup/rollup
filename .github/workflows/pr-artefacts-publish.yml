@@ -166,7 +166,7 @@ jobs:
             echo "safe=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Find comment
-        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
+        uses: peter-evans/find-comment@7bb51b3866e660a7eb06e08a0cf7d91463c82b67 # v4.0.1
         id: findComment
         with:
           issue-number: ${{ needs.prepare.outputs.pr-number }}
@@ -192,7 +192,7 @@ jobs:
           echo "repl-url=${PREVIEW_URL:-https://rollupjs.org}/repl/?pr=$PR_NUMBER" >> "$GITHUB_OUTPUT"
       - name: Create or update comment
         if: ${{ steps.validate.outputs.safe == 'true' }}
-        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
+        uses: peter-evans/create-or-update-comment@e9ce7558a3004160b6faead2e02f5b034f67f4ce # v5.0.2
         with:
           comment-id: ${{ steps.findComment.outputs.comment-id }}
           issue-number: ${{ needs.prepare.outputs.pr-number }}
@@ -224,7 +224,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Find comment
-        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
+        uses: peter-evans/find-comment@7bb51b3866e660a7eb06e08a0cf7d91463c82b67 # v4.0.1
         id: findComment
         with:
           issue-number: ${{ needs.prepare.outputs.pr-number }}
@@ -293,7 +293,7 @@ jobs:
           fi
       - name: Update comment
         if: ${{ steps.warn.outputs.updated == 'true' }}
-        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
+        uses: peter-evans/create-or-update-comment@e9ce7558a3004160b6faead2e02f5b034f67f4ce # v5.0.2
         with:
           comment-id: ${{ steps.findComment.outputs.comment-id }}
           issue-number: ${{ needs.prepare.outputs.pr-number }}
@@ -317,14 +317,14 @@ jobs:
           pattern: performance-report
           path: performance-report
       - name: Find performance report comment
-        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
+        uses: peter-evans/find-comment@7bb51b3866e660a7eb06e08a0cf7d91463c82b67 # v4.0.1
         id: findPerformanceReport
         with:
           issue-number: ${{ needs.prepare.outputs.pr-number }}
           comment-author: 'github-actions[bot]'
           body-includes: 'Performance report'
       - name: Create or update performance report comment
-        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
+        uses: peter-evans/create-or-update-comment@e9ce7558a3004160b6faead2e02f5b034f67f4ce # v5.0.2
         with:
           comment-id: ${{ steps.findPerformanceReport.outputs.comment-id }}
           issue-number: ${{ needs.prepare.outputs.pr-number }}
