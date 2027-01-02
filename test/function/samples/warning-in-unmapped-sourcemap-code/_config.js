@@ -13,9 +13,9 @@ module.exports = defineTest({
 				name: 'prepend-generated-line',
 				transform(code, id) {
 					return {
-						code: code.repeat(2),
+						code: code.repeat(3),
 						map: {
-							mappings: [[], [[0, 0, 0, 0]]],
+							mappings: [[], [[0], [13]], [[0, 0, 0, 0]]],
 							names: [],
 							sources: [id],
 							sourcesContent: [code],
@@ -29,6 +29,7 @@ module.exports = defineTest({
 	bundle() {
 		assert.deepEqual(warnings, [
 			['THIS_IS_UNDEFINED', 1, 13],
+			['THIS_IS_UNDEFINED', 2, 13],
 			['THIS_IS_UNDEFINED', 1, 0]
 		]);
 	}
